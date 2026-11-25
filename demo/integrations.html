@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الربط والتكاملات — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.fm{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}.fm label{font-size:13px;font-weight:600;color:#33476a;display:block;margin-bottom:5px}.fm .full{grid-column:1/-1}
+.fm .input{width:100%}.ltr{direction:ltr;text-align:left}
+.modes{display:flex;gap:8px;flex-wrap:wrap}.modes button{flex:1;min-width:120px;padding:12px;border-radius:14px;border:1.5px solid #d6e2f0;background:#fff;cursor:pointer;font:600 14px 'IBM Plex Sans Arabic';color:#33476a;text-align:center}
+.modes button small{display:block;font-weight:500;font-size:11.5px;color:#8a9bb5;margin-top:2px}
+.modes button.on{border-color:#1d5fb4;background:#eaf2fc;color:#0a1f44}.modes button.on.lv{border-color:#0e7c4a;background:#e7f7ee}
+.copy{display:flex;gap:6px;align-items:center}.copy code{flex:1;direction:ltr;text-align:left;background:#f1f5fa;border-radius:10px;padding:9px 12px;font-size:12.5px;overflow:auto;white-space:nowrap}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:9px;font-size:13.5px;line-height:1.75;color:#33476a}
+.steps li{counter-increment:s;display:flex;gap:10px}.steps li::before{content:counter(s);width:24px;height:24px;border-radius:8px;background:#0a1f44;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;flex-shrink:0;margin-top:2px}
+.tb{width:100%;border-collapse:collapse;font-size:13px}.tb td,.tb th{padding:8px 10px;border-bottom:1px solid #eef2f7;text-align:right}.tb th{color:#6b7d99;font-weight:600;font-size:12px;background:#f7fafd}
+.dev{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:#f7fafd;margin-bottom:8px}.dev b{color:#0a1f44}.dev small{display:block;color:#6b7d99;font-size:12px}
+.note{background:#fff7e6;color:#8a5a00;border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8}
+.ok-t{color:#0e7c4a;font-weight:600}.bad-t{color:#d92d20;font-weight:600}
+@media (max-width:760px){.fm{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الربط والتكاملات</h1><p>ربط المنظومة بالواتساب الرسمي (ميتا) وأجهزة البصمة — كل رسالة وكل بصمة توصل للشاشات لحظياً.</p></div>
+      <div class="end"><div class="seg" id="tab"><button data-v="wa" class="on">واتساب</button><button data-v="att">أجهزة البصمة</button></div></div></header>
+    <div id="view"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+if (!window.ME || !ME.admin) location.replace('denied.html');
+let V = 'wa', I = null;
+const api = async (u, b) => { const r = await fetch(u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
+async function load() { I = await api('/api/admin/integrations'); render(); }
+const host = () => (I.ips[0] || location.hostname) + ':' + I.port;
+function render() {
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
+  if (V === 'wa') {
+    const w = I.wa, st = w.stats || {};
+    $('view').innerHTML = `<section class="grid2">
+      <div class="card"><div class="card-h"><h3><i data-lucide="message-circle"></i>واتساب — واجهة ميتا الرسمية</h3></div><div class="card-b">
+        <label style="font-size:13px;font-weight:600;color:#33476a;display:block;margin-bottom:8px">وضع التشغيل</label>
+        <div class="modes" id="modes">${[['off', 'موقّف', 'ما ينبعت شي'], ['test', 'تجربة', 'يتسجّل بس — ما ينبعتش فعلياً'], ['live', 'تشغيل فعلي', 'الرسائل تنبعت للناس']].map(([k, n, s]) => `<button data-mode="${k}" class="${w.mode === k ? 'on' : ''} ${k === 'live' ? 'lv' : ''}">${n}<small>${s}</small></button>`).join('')}</div>
+        <div class="fm" style="margin-top:16px">
+          <div><label>Phone Number ID</label><input class="input ltr" id="phoneId" value="${esc(w.phoneId)}" placeholder="مثلاً 1234567890123"></div>
+          <div><label>Access Token (دائم)</label><input class="input ltr" id="token" value="${esc(w.token)}" placeholder="EAAG…"></div>
+          <div><label>اسم القالب المعتمد (للرسائل اللي تبدأها المستشفى)</label><input class="input ltr" id="template" value="${esc(w.template)}" placeholder="hospital_notice"></div>
+          <div><label>لغة القالب</label><input class="input ltr" id="lang" value="${esc(w.lang)}" placeholder="ar"></div>
+          <div class="full"><label>App Secret (اختياري — لحماية الـ Webhook)</label><input class="input ltr" id="appSecret" value="${esc(w.appSecret)}" placeholder="من إعدادات التطبيق في Meta"></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn ok" id="saveWa"><i data-lucide="save"></i>حفظ الإعدادات</button></div>
+        <div style="margin-top:18px;border-top:1px dashed #e1e8f2;padding-top:14px"><label style="font-size:13px;font-weight:600;color:#33476a">رسالة تجربة</label>
+          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><input class="input ltr" id="tPhone" placeholder="091xxxxxxx" style="flex:1;min-width:150px"><button class="btn primary" id="tSend"><i data-lucide="send"></i>ابعت تجربة</button></div><div id="tRes" style="margin-top:8px;font-size:13px"></div></div>
+      </div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="list-checks"></i>خطوات التجهيز مع ميتا</h3></div><div class="card-b">
+        <ol class="steps">
+          <li><span>المستشفى تفتح حساب <b>Meta Business</b> وتوثّقه (السجل التجاري)، وتجهّز <b>رقم مخصص</b> للمنظومة (ما يكونش عليه واتساب عادي).</span></li>
+          <li><span>من <b>developers.facebook.com</b> تعمل تطبيق نوعه Business وتضيف له منتج <b>WhatsApp</b>، وتسجّل الرقم.</span></li>
+          <li><span>تنسخ <b>Phone Number ID</b>، وتعمل <b>Access Token دائم</b> من System User في إعدادات الأعمال، وتحطهم هنا.</span></li>
+          <li><span>تعمل <b>قالب رسالة</b> (Utility) نصه مثلاً: «إشعار من مستشفى بيروت: {{1}}» وتستنى موافقة ميتا، وتكتب اسمه هنا.</span></li>
+          <li><span>للرسائل الواردة وحالة الوصول: في إعدادات Webhook تحط الرابط والرمز هذول (لازم السيرفر يكون عليه رابط https عام — يجهز في مرحلة السحابة):
+            <div class="copy" style="margin-top:6px"><code id="hookUrl">https://&lt;رابط-السيرفر&gt;/api/wa/webhook</code></div>
+            <div class="copy" style="margin-top:6px"><code>${esc(w.verify)}</code><button class="btn sm" data-copy="${esc(w.verify)}">نسخ</button><button class="btn sm" id="newVerify">رمز جديد</button></div></span></li>
+          <li><span>جرّب برسالة تجربة، وبعدها حوّل الوضع لـ <b>تشغيل فعلي</b>.</span></li>
+        </ol>
+        <p class="note" style="margin-top:12px">ميتا تحاسب على كل محادثة تبدأها المستشفى (حسب سعر ليبيا عندهم). الرد على رسالة المريض خلال 24 ساعة مجاني ويتبعت نص عادي بدون قالب.</p>
+      </div></div></section>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h3><i data-lucide="scroll-text"></i>سجل الإرسال</h3><span class="end" style="font-size:13px">آخر 24 ساعة: <span class="ok-t">${st.ok || 0} نجحت</span> • <span class="bad-t">${st.bad || 0} فشلت</span></span></div>
+        <div style="overflow:auto"><table class="tb"><tr><th>الوقت</th><th>الرقم</th><th>النتيجة</th><th>التفاصيل</th></tr>${w.log.map(l => `<tr><td style="white-space:nowrap">${new Date(l.at).toLocaleString('en-GB')}</td><td class="ltr">${esc(l.phone)}</td><td>${l.ok ? '<span class="ok-t">✓</span>' : '<span class="bad-t">✗</span>'}</td><td>${esc(l.info)}</td></tr>`).join('') || '<tr><td colspan="4" style="color:#8a9bb5">ما فيش رسائل لسه</td></tr>'}</table></div></div>`;
+    $('hookUrl').textContent = (location.protocol === 'https:' ? location.origin : 'https://<رابط-السيرفر>') + '/api/wa/webhook';
+  } else {
+    const a = I.att, devs = Object.entries(a.devices);
+    const mapTxt = Object.entries(a.cfg.map).map(([k, v]) => k + ' = ' + v).join('\n');
+    $('view').innerHTML = `<section class="grid2">
+      <div class="card"><div class="card-h"><h3><i data-lucide="fingerprint"></i>أجهزة البصمة المتصلة</h3></div><div class="card-b">
+        ${devs.length ? devs.map(([sn, d]) => `<div class="dev"><span class="ico ${d.approved ? 't-green' : 't-amber'}"><i data-lucide="fingerprint" class="sm"></i></span><div style="flex:1;min-width:0"><b>${esc(d.name)}</b><small>الرقم التسلسلي ${esc(sn)} • آخر اتصال ${d.last ? AB.ago(d.last) : '—'} • ${d.count || 0} بصمة ${d.ip ? '• ' + esc(d.ip) : ''}</small></div>
+          ${d.approved ? '<span class="chip green">معتمد</span>' : `<button class="btn ok sm" data-approve="${esc(sn)}">اعتماد الجهاز</button>`}<button class="btn sm" data-rename="${esc(sn)}">تسمية</button>${d.approved ? `<button class="btn sm" data-unapprove="${esc(sn)}">إيقاف</button>` : ''}</div>`).join('')
+          : '<p style="color:#8a9bb5;font-size:14px">ما فيش أجهزة اتصلت لسه. أول ما الجهاز يتصل يطلع هنا وتعتمده.</p>'}
+        ${a.pending ? `<p class="note" style="margin-top:8px">فيه ${a.pending} بصمة مستنية — من جهاز مش معتمد، أو رقم بصمة مش مربوط بموظف.</p>` : ''}
+        <h4 style="margin:16px 0 8px;font-size:14px;color:#0a1f44">ربط جهاز ZKTeco (بدون أي برنامج إضافي)</h4>
+        <ol class="steps">
+          <li><span>الجهاز والسيرفر على نفس شبكة المستشفى.</span></li>
+          <li><span>في الجهاز: <b>القائمة ← الاتصال ← Cloud Server / ADMS</b>.</span></li>
+          <li><span>عنوان السيرفر: <b class="ltr" style="display:inline-block">${esc(I.ips[0] || 'IP جهاز السيرفر')}</b> — المنفذ: <b>${I.port}</b> — HTTPS: لا.</span></li>
+          <li><span>الجهاز يطلع هنا خلال دقيقة ← اضغط <b>اعتماد الجهاز</b>، ومن بعدها كل بصمة تنزل في شاشة الحضور لحظياً.</span></li>
+          <li><span>رقم الموظف في الجهاز = رقمه في المنظومة (مثلاً الموظف E012 رقمه في الجهاز 12). لو مختلف، اربطه في الجدول تحت.</span></li>
+        </ol>
+      </div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="settings-2"></i>الدوام وربط الأرقام</h3></div><div class="card-b">
+        <div class="fm"><div><label>بداية الدوام (الساعة)</label><input class="input" type="number" id="shift" min="0" max="23" value="${a.cfg.shiftStart}"></div><div><label>دقايق السماح قبل التأخير</label><input class="input" type="number" id="grace" min="0" max="120" value="${a.cfg.grace}"></div>
+          <div class="full"><label>أرقام بصمة مختلفة عن رقم الموظف (سطر لكل موظف: رقم البصمة = رقم الموظف)</label><textarea class="input ltr" id="map" rows="5" style="height:auto;padding:10px;font-family:monospace" placeholder="1001 = E012&#10;1002 = E013">${esc(mapTxt)}</textarea></div></div>
+        <button class="btn ok" id="saveAtt" style="margin-top:12px"><i data-lucide="save"></i>حفظ</button>
+        <h4 style="margin:18px 0 8px;font-size:14px;color:#0a1f44">استيراد من ملف (أي نوع جهاز)</h4>
+        <p style="font-size:13px;color:#5d7090;line-height:1.8">صدّر سجل الحضور من برنامج الجهاز كملف <b>CSV</b> (أو احفظ ملف Excel كـ CSV). لازم فيه عمود <b>رقم الموظف</b> وعمود <b>التاريخ والوقت</b>.</p>
+        <input type="file" id="csv" accept=".csv,.txt" class="input" style="padding:8px"><div id="impRes" style="margin-top:8px;font-size:13px"></div>
+      </div></div></section>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h3><i data-lucide="list"></i>آخر البصمات الواردة</h3></div><div style="overflow:auto"><table class="tb"><tr><th>الوقت</th><th>رقم البصمة</th><th>الموظف</th><th>المصدر</th><th>الحالة</th></tr>
+        ${a.raw.map(r => { const sid = a.cfg.map[r.pin] || (/^\d+$/.test(r.pin) ? 'E' + String(+r.pin).padStart(3, '0') : r.pin), s = a.staff.find(x => x[0] === sid); return `<tr><td style="white-space:nowrap">${new Date(r.at).toLocaleString('en-GB')}</td><td>${esc(r.pin)}</td><td>${s ? esc(s[1]) : '<span class="bad-t">مش مربوط</span>'}</td><td>${r.src === 'file' ? 'ملف' : esc((a.devices[r.sn] || {}).name || r.sn)}</td><td>${r.done ? (r.note ? `<span class="bad-t">${esc(r.note)}</span>` : '<span class="ok-t">نزلت في الحضور ✓</span>') : 'مستنية اعتماد الجهاز'}</td></tr>`; }).join('') || '<tr><td colspan="5" style="color:#8a9bb5">ما فيش بصمات لسه</td></tr>'}</table></div></div>`;
+  }
+  UI.icons();
+}
+// قراءة CSV: يلقى عمود الرقم وعمود التاريخ وحده
+function parseCSV(txt) {
+  const lines = txt.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim()); if (!lines.length) return [];
+  const sep = [',', ';', '\t'].sort((a, b) => lines[0].split(b).length - lines[0].split(a).length)[0];
+  const rows = lines.map(l => l.split(sep).map(c => c.replace(/^"|"$/g, '').trim()));
+  const isDate = s => /\d{4}[-/]\d{1,2}[-/]\d{1,2}[ T]\d{1,2}:\d{2}/.test(s) || /\d{1,2}[-/]\d{1,2}[-/]\d{4}[ T]\d{1,2}:\d{2}/.test(s);
+  const sample = rows.find(r => r.some(isDate)) || rows[0];
+  let di = sample.findIndex(isDate), dateOnly = -1, timeOnly = -1;
+  if (di < 0) { dateOnly = sample.findIndex(s => /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$|^\d{1,2}[-/]\d{1,2}[-/]\d{4}$/.test(s)); timeOnly = sample.findIndex(s => /^\d{1,2}:\d{2}(:\d{2})?$/.test(s)); }
+  const pi = sample.findIndex((s, i) => i !== di && i !== dateOnly && i !== timeOnly && /^[A-Za-z]?\d{1,8}$/.test(s));
+  const norm = s => { let m = s.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})(.*)/); if (m) s = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}${m[4]}`; m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')} ${m[4].padStart(2, '0')}:${m[5]}:${m[6] || '00'}` : ''; };
+  return rows.map(r => [r[pi], norm(di >= 0 ? r[di] : (r[dateOnly] || '') + ' ' + (r[timeOnly] || ''))]).filter(r => r[0] && r[1]);
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.v) { V = b.dataset.v; return render(); }
+    if (b.dataset.mode) { if (b.dataset.mode === 'live' && !confirm('في وضع التشغيل الفعلي كل رسالة تطلع من المنظومة تنبعت فعلياً للناس، وميتا تحاسب عليها. نكمّلوا؟')) return; I = await api('/api/admin/integrations', { wa: { mode: b.dataset.mode } }); UI.toast('✓ اتغير الوضع'); return render(); }
+    if (b.id === 'saveWa') { I = await api('/api/admin/integrations', { wa: { phoneId: $('phoneId').value, token: $('token').value, template: $('template').value, lang: $('lang').value || 'ar', appSecret: $('appSecret').value } }); UI.toast('✓ اتحفظت إعدادات الواتساب'); return render(); }
+    if (b.id === 'newVerify') { if (!confirm('نعملوا رمز تحقق جديد؟ لازم تحدّثه في إعدادات ميتا بعدها.')) return; I = await api('/api/admin/integrations', { wa: { newVerify: true } }); return render(); }
+    if (b.dataset.copy) { await navigator.clipboard.writeText(b.dataset.copy).catch(() => {}); return UI.toast('✓ اتنسخ'); }
+    if (b.id === 'tSend') { const ph = $('tPhone').value.trim(); if (!ph) return UI.toast('اكتب رقم'); $('tRes').textContent = '⏳ جاري الإرسال…'; const r = await api('/api/admin/wa-test', { phone: ph }); $('tRes').innerHTML = r && r.ok ? `<span class="ok-t">✓ ${esc(r.info)}</span>` : `<span class="bad-t">✗ ${esc(r ? r.info : 'ما نجحتش')}</span>`; I = await api('/api/admin/integrations'); return; }
+    if (b.dataset.approve || b.dataset.unapprove) { I = await api('/api/admin/integrations', { device: { sn: b.dataset.approve || b.dataset.unapprove, approved: !!b.dataset.approve } }); UI.toast(b.dataset.approve ? '✓ اتعتمد الجهاز — البصمات تنزل في الحضور' : 'اتوقف الجهاز'); return render(); }
+    if (b.dataset.rename) { const n = prompt('اسم الجهاز (مثلاً: بوابة الموظفين — الدور الأرضي)'); if (!n) return; I = await api('/api/admin/integrations', { device: { sn: b.dataset.rename, name: n } }); return render(); }
+    if (b.id === 'saveAtt') { const map = {}; $('map').value.split('\n').forEach(l => { const [k, v] = l.split('=').map(s => (s || '').trim()); if (k && v) map[k] = v.toUpperCase(); }); I = await api('/api/admin/integrations', { att: { shiftStart: +$('shift').value, grace: +$('grace').value, map } }); UI.toast('✓ اتحفظت إعدادات البصمة'); return render(); }
+  } catch (err) { UI.toast('⚠ ' + err.message); }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'csv' || !e.target.files[0]) return;
+  const rows = parseCSV(await e.target.files[0].text());
+  if (!rows.length) { $('impRes').innerHTML = '<span class="bad-t">ما لقيناش أعمدة رقم وتاريخ في الملف</span>'; return; }
+  if (!confirm(`لقينا ${rows.length} بصمة في الملف (أول وحدة: رقم ${rows[0][0]} — ${rows[0][1]}). نستوردوهم؟`)) return;
+  try { const r = await api('/api/admin/att-import', { rows }); I = await api('/api/admin/integrations'); render(); $('impRes').innerHTML = `<span class="ok-t">✓ ${r.applied} بصمة نزلت في الحضور</span>${r.bad ? ` • ${r.bad} سطر مش واضح` : ''}${r.unknown.length ? ` • <span class="bad-t">أرقام مش مربوطة بموظف: ${r.unknown.slice(0, 10).map(esc).join('، ')}</span>` : ''}`; }
+  catch (err) { $('impRes').innerHTML = `<span class="bad-t">${esc(err.message)}</span>`; }
+});
+load(); setInterval(() => { if (!document.querySelector('#modal.open') && !document.activeElement.closest('input,textarea')) load(); }, 20000);
+</script>
+</body>
+</html>

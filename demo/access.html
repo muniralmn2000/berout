@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التسهيلات والمرافقين — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.hero{border-radius:22px;padding:22px;background:linear-gradient(120deg,#1e3a8a,#1d5fb4);color:#fff;display:flex;gap:18px;align-items:center;margin-bottom:16px}
+.hero .ic{width:64px;height:64px;border-radius:20px;background:rgba(255,255,255,.15);display:grid;place-items:center;flex-shrink:0}
+.hero .ic svg{width:34px;height:34px}
+.svc{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+.sv{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;cursor:pointer;transition:.15s}
+.sv:hover{box-shadow:var(--shadow-lg);transform:translateY(-2px)}
+.sv .ico{width:52px;height:52px;border-radius:16px}
+.sv b{font-size:13px;line-height:1.4}
+.rq{display:flex;gap:12px;padding:13px 18px;align-items:center}
+.rq+.rq{border-top:1px solid #f4f5f7}
+.rq.new{background:linear-gradient(90deg,transparent,#eff6ff)}
+.pass{display:flex;gap:12px;padding:12px 18px;align-items:center}
+.pass+.pass{border-top:1px solid #f4f5f7}
+@media (max-width:1300px){.svc{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <div class="hero"><span class="ic"><i data-lucide="accessibility"></i></span><div><h1 style="font-size:22px;font-weight:700">مستشفى صديق لذوي الإعاقة وكبار السن</h1><p style="opacity:.85;font-size:13.5px">من التطبيق أو الكشك أو الاستقبال: كرسي متحرك يستناك عند الباب، موظف يرافقك، أولوية في الطابور، مترجم لغة إشارة — والمرافقين بتصريح QR</p></div><span class="live" style="color:#a7f3d0;margin-inline-start:auto">الفريق متاح</span></div>
+    <section class="kpis" id="kpis"></section>
+    <section class="svc" id="svc"></section>
+    <section class="g-21">
+      <div class="stack">
+        <div class="card"><div class="card-h"><h3><i data-lucide="inbox"></i>الطلبات المباشرة</h3><span class="end live">من التطبيق والكشك</span></div><div id="rq"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="person-standing"></i>كبار السن في الطابور — أولوية</h3><span class="meta">65 سنة فما فوق يتقدّموا وحدهم</span></div><div id="eld"></div></div>
+      </div>
+      <div class="stack">
+        <div class="card"><div class="card-h"><h3><i data-lucide="id-card"></i>تصاريح المرافقين</h3><button class="btn sm primary end" id="np"><i data-lucide="plus"></i>تصريح جديد</button></div><div id="cp"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="users"></i>فريق التسهيلات</h3></div><div id="team"></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const TEAM = [['عبدالرزاق', 'مرافق ونقل مرضى'], ['منصور', 'مرافق ونقل مرضى'], ['زكية', 'مرافقة كبار السن'], ['أ. هالة', 'مترجمة لغة إشارة (فيديو)']];
+function render() {
+  const d = AB.read(), A = d.assist.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.at - a.at), K = AB.ASSIST;
+  UI.kpis($('kpis'), [['accessibility', 't-blue', 'طلبات اليوم', A.length + AB.pad(21), 'كرسي، مرافقة، لغة إشارة'], ['timer', 't-green', 'متوسط الوصول للباب', '3.5<small>دقيقة</small>', 'الهدف أقل من 5'], ['id-card', 't-violet', 'مرافقين بتصريح', d.comp.filter(c => c.until > Date.now()).length + AB.pad(34), `${d.comp.filter(c => c.night).length + AB.pad(12)} مبيت الليلة`], ['person-standing', 't-amber', 'كبار السن اليوم', d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey() && AB.person(d, b.mrn).age >= 60).length + AB.pad(18), 'أولوية في كل الطوابير']]);
+  $('svc').innerHTML = Object.entries(K).map(([k, [n, ic, c]]) => `<div class="sv" data-ask="${k}"><span class="ico ${c}"><i data-lucide="${ic}"></i></span><b>${n}</b></div>`).join('');
+  $('rq').innerHTML = A.map(a => { const [n, ic, c] = K[a.kind]; return `<div class="rq ${a.status === 'new' ? 'new' : ''}"><span class="ico ${c}"><i data-lucide="${ic}"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${n} — ${UI.esc(a.name)}</b><small style="display:block;color:var(--text3);font-size:12.5px">${UI.esc(a.where)}${a.to ? ' ← ' + UI.esc(a.to) : ''}${a.notes ? ' • ' + UI.esc(a.notes) : ''} • ${({ app: 'التطبيق', kiosk: 'الكشك', reception: 'الاستقبال' })[a.source] || a.source} • ${AB.ago(a.at)}</small></div>
+    ${a.status === 'new' ? `<select class="select sm" data-as="${a.id}"><option value="">وزّع على…</option>${TEAM.map(([t]) => `<option>${t}</option>`).join('')}</select>` : a.status === 'assigned' ? `<span class="chip blue">${a.staff} في الطريق</span><button class="btn sm" data-done="${a.id}">خلص</button>` : '<span class="chip green">تم</span>'}</div>`; }).join('');
+  const W = d.bookings.filter(b => b.status === 'waiting').map(b => ({ b, p: AB.person(d, b.mrn) })).filter(x => x.p.age >= 60).sort((a, b) => b.p.age - a.p.age);
+  $('eld').innerHTML = W.map(({ b, p }) => `<div class="rq">${UI.av(p.name)}<div style="flex:1"><b style="font-weight:600">${p.name} — ${p.age} سنة</b><small style="display:block;color:var(--text3);font-size:12.5px">رقم ${b.ticket} • ${HD.doc(b.doctor).name}${(p.chronic || []).length ? ' • ' + p.chronic.join('، ') : ''}</small></div>${b.prio ? '<span class="chip green">متقدّم ✓</span>' : `<button class="btn sm primary" data-prio="${b.id}"><i data-lucide="arrow-up"></i>قدّمه</button>`}</div>`).join('') || '<div class="empty">ما فيش كبار سن ينتظروا توا</div>';
+  $('cp').innerHTML = d.comp.slice().reverse().map(c => { const p = AB.person(d, c.mrn); return `<div class="pass"><span class="qrbox-wrap" style="flex-shrink:0">${UI.qr('HSP-COMP:' + c.no + ':' + c.code, 64)}</span><div style="flex:1;min-width:0"><b style="font-weight:600">${UI.esc(c.name)} <small class="muted">(${c.rel})</small></b><small style="display:block;color:var(--text3);font-size:12.5px">مرافق ${UI.esc(p.name)}${c.bed ? ' — ' + HD.bedLabel(c.bed) : ''}</small><small style="display:block;color:var(--text3);font-size:12px">${c.no} • لحد ${AB.dateLabel(c.until)}${c.night ? ' • مبيت' : ''}</small></div><span class="chip ${c.until > Date.now() ? 'green' : ''}">${c.until > Date.now() ? 'ساري' : 'منتهي'}</span></div>`; }).join('');
+  $('team').innerHTML = TEAM.map(([n, r]) => { const busy = A.find(a => a.staff === n && a.status === 'assigned'); return `<div class="pass">${UI.av(n)}<div style="flex:1"><b style="font-weight:600">${n}</b><small style="display:block;color:var(--text3);font-size:12px">${r}</small></div><span class="chip ${busy ? 'amber' : 'green'}">${busy ? 'مع ' + busy.name.split(' ')[0] : 'متاح'}</span></div>`; }).join('');
+  UI.icons();
+}
+document.addEventListener('change', e => { const s = e.target.closest('[data-as]'); if (s && s.value) { const id = s.dataset.as, st = s.value; AB.update(d => { const a = d.assist.find(x => x.id === id); a.status = 'assigned'; a.staff = st; if (a.mrn) { const p = AB.person(d, a.mrn); AB.wa(d, { to: p.phone, name: p.name, kind: 'track', text: `${st} من فريق التسهيلات جاي ليك — ${a.where} 🤍\nخليك في مكانك، يوصلك خلال 3 دقايق.` }); } }); if (st === 'أ. هالة') signCall(); else UI.waToast(`${st} وصله الطلب على جهازه، والمريض وصلته رسالة`); } });
+function signCall() { UI.modal('hand', 't-violet', 'مترجم لغة الإشارة', 'مكالمة فيديو بين المريض والطبيب والمترجمة', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="aspect-ratio:4/3;border-radius:14px;background:radial-gradient(circle,#1e3a5f,#0b1220);color:#fff;display:grid;place-items:center;text-align:center"><div><div class="av t-violet" style="width:60px;height:60px;margin:0 auto">هـ</div><small>أ. هالة — تترجم</small></div></div><div style="aspect-ratio:4/3;border-radius:14px;background:radial-gradient(circle,#334155,#0f172a);color:#fff;display:grid;place-items:center;text-align:center"><div><div class="av t-blue" style="width:60px;height:60px;margin:0 auto">ك ص</div><small>المريض — الاستقبال</small></div></div></div><div style="background:var(--violet-bg);border-radius:12px;padding:10px;font-size:13px;color:var(--violet)">● متصل — الترجمة الفورية شغالة • التسجيل يتحفظ في الملف الطبي</div>`); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-ask],[data-done],[data-prio],#np,[data-npgo],[data-askgo]'); if (!t) return; const ds = t.dataset;
+  if (ds.ask) { const [n] = AB.ASSIST[ds.ask]; return UI.modal(AB.ASSIST[ds.ask][1], AB.ASSIST[ds.ask][2], n, 'الطلب يوصل الفريق على أجهزتهم فوراً', `<div class="field"><label>المريض</label><select class="input" id="am">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.age} سنة</option>`).join('')}</select></div><div class="grid2" style="gap:10px"><div class="field"><label>وين هو توا؟</label><input class="input" id="aw" data-must placeholder="مثلاً: البوابة الرئيسية"></div><div class="field"><label>رايح وين؟</label><input class="input" id="at" data-must placeholder="مثلاً: عيادة العظام 202"></div></div><input class="input" id="an" placeholder="ملاحظة (مثلاً: يستعمل عكاز، معاه مرافق)">`, `<button class="btn primary" data-askgo="${ds.ask}"><i data-lucide="send"></i>اطلب</button>`); }
+  if (ds.askgo) { AB.update(d => AB.assist(d, { kind: ds.askgo, mrn: $('am').value, where: $('aw').value, to: $('at').value, notes: $('an').value, source: 'reception' })); UI.close(); return UI.toast('الطلب وصل فريق التسهيلات'); }
+  if (ds.done) { AB.update(d => { const a = d.assist.find(x => x.id === ds.done); a.status = 'done'; a.doneAt = Date.now(); AB.log(d, 'circle-check', `${AB.ASSIST[a.kind][0]}: ${a.name} وصل ${a.to || 'وجهته'}`, 'assist'); }); return; }
+  if (ds.prio) { AB.update(d => { const b = d.bookings.find(x => x.id === ds.prio); b.prio = true; b.arrived = Math.min(...d.bookings.filter(x => x.doctor === b.doctor && x.status === 'waiting').map(x => x.arrived)) - 60000; AB.log(d, 'arrow-up', `أولوية كبار السن: ${AB.patName(d, b.mrn)} اتقدّم لأول الطابور عند ${HD.doc(b.doctor).name}`, 'assist'); }); return UI.toast('اتقدّم لأول الطابور — الطبيب شافه في شاشته'); }
+  if (t.id === 'np') { const d = AB.read(), occ = Object.entries(d.beds).filter(([, b]) => b.status === 'occ').slice(0, 30); return UI.modal('id-card', 't-violet', 'تصريح مرافق جديد', 'يوصله QR على الواتساب ويوريه للأمن', `<div class="grid2" style="gap:10px"><div class="field"><label>اسم المرافق</label><input class="input" id="cn" data-must placeholder="مثلاً: سالم عبدالله"></div><div class="field"><label>الصلة</label><select class="input" id="cr"><option>ابن</option><option>بنت</option><option>زوج</option><option>زوجة</option><option>أب</option><option>أم</option></select></div><div class="field"><label>الهاتف</label><input class="input" id="cph" value="0925518877"></div><div class="field"><label>المدة</label><select class="input" id="cd"><option value="1">يوم</option><option value="3" selected>3 أيام</option><option value="7">أسبوع</option></select></div></div><div class="field"><label>المريض والسرير</label><select class="input" id="cb">${occ.map(([b, x]) => `<option value="${b}">${HD.bedLabel(b)} — ${AB.patName(d, x.mrn)}</option>`).join('')}</select></div><label class="chk" style="border:0"><input type="checkbox" id="cnt" checked> مبيت بالليل (كرسي سرير + وجبة)</label>`, '<button class="btn primary" data-npgo><i data-lucide="qr-code"></i>أصدر التصريح</button>'); }
+  if ('npgo' in ds) { const c = AB.update(d => AB.companion(d, { name: $('cn').value, rel: $('cr').value, phone: $('cph').value, bed: $('cb').value, mrn: d.beds[$('cb').value].mrn, night: $('cnt').checked, days: +$('cd').value })); UI.close(); UI.waToast('التصريح وكود الـ QR وصلوا المرافق على الواتساب'); return UI.modal('id-card', 't-violet', 'تصريح مرافق', c.no, `<div style="display:flex;flex-direction:column;align-items:center;gap:8px">${UI.qr('HSP-COMP:' + c.no + ':' + c.code, 180)}<b style="font-size:17px">${UI.esc(c.name)}</b><span class="muted">${HD.bedLabel(c.bed)} • لحد ${AB.dateLabel(c.until)}</span></div>`); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

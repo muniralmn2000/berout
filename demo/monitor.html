@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة المراقبة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.zg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.zt{border-radius:18px;padding:14px 16px;color:#fff;position:relative;overflow:hidden;min-height:118px;transition:background .4s}
+.zt.ok{background:linear-gradient(135deg,#0e7c4a,#22c55e)}.zt.mid{background:linear-gradient(135deg,#b45309,#f59e0b)}.zt.bad{background:linear-gradient(135deg,#9b1c1c,#e5484d);animation:pz 1.6s infinite}.zt.off{background:linear-gradient(135deg,#64748b,#94a3b8)}
+@keyframes pz{50%{box-shadow:0 0 0 6px rgba(229,72,77,.25)}}
+.zt small{display:block;opacity:.85;font-size:12px}.zt b{display:block;font-size:16px;margin:2px 0 8px}.zt .v{font-size:28px;font-weight:700;line-height:1}.zt .u{font-size:12.5px;opacity:.9;margin-top:4px}
+.zt i.ty{position:absolute;left:12px;top:12px;opacity:.35}
+.cams{display:flex;flex-direction:column;gap:8px}.cm{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:#f7fafd;font-size:13.5px}
+.dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}.d-ok{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18)}.d-warn{background:#f59e0b}.d-down{background:#e5484d;box-shadow:0 0 0 4px rgba(229,72,77,.2)}.d-never,.d-off{background:#c4cfdd}
+.al{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid #eef2f7}.al img{width:84px;height:64px;object-fit:cover;border-radius:10px;background:#eef2f7;cursor:zoom-in;flex-shrink:0}
+.al .ic{width:84px;height:64px;border-radius:10px;display:grid;place-items:center;flex-shrink:0}.al b{font-size:14px;color:#0a1f44;display:block}.al small{color:#6b7d99;font-size:12px}
+.al.danger{background:linear-gradient(90deg,transparent,#fff5f5)}.al.acked{opacity:.55}
+.bars{display:flex;align-items:flex-end;gap:4px;height:150px;padding-top:10px}.bars div{flex:1;background:linear-gradient(180deg,#5b9bd5,#1d5fb4);border-radius:6px 6px 0 0;position:relative;min-height:2px}
+.bars div span{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:11px;color:#33476a;font-weight:600}
+.hrs{display:flex;gap:4px;font-size:10.5px;color:#8a9bb5;margin-top:4px}.hrs span{flex:1;text-align:center}
+.upd{font-size:12px;color:#9fb8da}.big-img{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:300}.big-img.open{display:grid}.big-img img{max-width:92vw;max-height:88vh;border-radius:14px}
+.lay3{display:grid;grid-template-columns:2fr 1fr;gap:16px}@media (max-width:1000px){.lay3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>لوحة المراقبة</h1><p>الداخلين والموجودين، حضور الموظفين، المناطق، التنبيهات، وحالة الكاميرات — تتحدث كل 10 ثواني. <span class="upd" id="upd"></span></p></div>
+      <div class="end" id="hbtn"></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay3">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card"><div class="card-h"><h3><i data-lucide="layout-grid"></i>المناطق الآن</h3><span class="end" style="font-size:12px;color:#6b7d99">🟢 طبيعي • 🟡 يقترب من الحد • 🔴 تنبيه</span></div><div class="card-b"><div class="zg" id="zones"></div></div></div>
+        <div class="card" id="hourCard"><div class="card-h"><h3><i data-lucide="bar-chart-3"></i>الداخلين حسب الساعة — اليوم</h3><span class="end" id="peak" style="font-size:13px"></span></div><div class="card-b"><div class="bars" id="bars"></div><div class="hrs" id="hrs"></div></div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card"><div class="card-h"><h3><i data-lucide="bell-ring"></i>آخر التنبيهات</h3></div><div id="alerts" style="max-height:520px;overflow:auto"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="cctv"></i>حالة الكاميرات</h3></div><div class="card-b"><div class="cams" id="cams"></div></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="big-img" id="big"><img id="bigI" alt=""></div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+const FULL = window.ME && (ME.admin || (ME.pages || []).includes('*')), HRV = FULL; // الأمن: المناطق والتنبيهات والكاميرات بس — حضور الموظفين للمدير
+const TY = { wait: ['hourglass', 'انتظار'], desk: ['armchair', 'مكتب'], forbidden: ['ban', 'ممنوعة'] };
+const ST = { ok: 'شغالة', warn: 'فيها مشكلة', down: 'متوقفة', never: 'ما اتصلتش', off: 'موقوفة' };
+const mins = s => s >= 60 ? Math.round(s / 60) + ' د' : s + ' ث';
+if (HRV) $('hbtn').innerHTML = '<a class="btn" href="report-day.html"><i data-lucide="file-text"></i>التقرير اليومي</a>' + (FULL ? '<a class="btn" href="cameras.html"><i data-lucide="settings"></i>الكاميرات</a>' : '');
+let L = null, B = null;
+async function load() {
+  try {
+    L = await (await fetch('/api/mon/live')).json();
+    if (HRV) B = await (await fetch('/api/presence/hr/board')).json().catch(() => null);
+    render(); $('upd').textContent = '• آخر تحديث ' + new Date().toLocaleTimeString('en-GB');
+  } catch (e) { $('upd').textContent = '• ما قدرناش نحدّثوا — نعيدوا المحاولة'; }
+}
+function render() {
+  const open = L.events.filter(e => !e.ack_by && e.type !== 'up' && Date.now() - e.at < 864e5).length, down = L.cameras.filter(c => c.status === 'down').length;
+  const k = [['log-in', 't-blue', 'الداخلين اليوم', L.totIn, `الخارجين ${L.totOut}`], ['users', 't-accent', 'الموجودين الآن', L.inside, 'حسب خط المدخل']];
+  if (B) { const en = B.staff.filter(s => s.enrolled), pres = en.filter(s => s.rep && s.rep.in && !s.rep.out).length, abs = en.filter(s => s.rep && s.rep.st === 'absent').length, late = en.filter(s => s.rep && (s.rep.st === 'late' || s.rep.st === 'notyet-late')).length;
+    k.push(['user-check', 't-green', 'الموظفين الحاضرين', pres, `من ${en.length} • متأخرين ${late}`], ['user-x', abs ? 't-red' : 't-gray', 'الغايبين اليوم', abs, 'خلصت ورديتهم بدون تسجيل']); }
+  k.push(['bell-ring', open ? 't-red' : 't-green', 'تنبيهات مفتوحة', open, down ? `${down} كاميرا متوقفة` : 'كل الكاميرات شغالة']);
+  UI.kpis($('kpis'), k);
+  const Z = L.cameras.flatMap(c => c.zones.map(z => Object.assign({ cam: c.name, camOff: c.status !== 'ok' }, z)));
+  $('zones').innerHTML = Z.map(z => { const lv = z.camOff ? 'off' : z.level, t = TY[z.type] || TY.wait;
+    const v = z.type === 'wait' ? [z.count, 'شخص ينتظر', z.maxWait ? 'أطول انتظار ' + mins(z.maxWait) + ' (الحد ' + Math.round(z.limit / 60) + ' د)' : 'ما فيش انتظار'] : z.type === 'desk' ? [z.count ? '✓' : '✗', z.count ? 'فيه موظف' : 'فاضي', z.count ? '' : 'فاضي من ' + mins(z.emptyFor)] : [z.count, z.count ? 'شخص داخل!' : 'ما فيش حد', ''];
+    return `<div class="zt ${lv}"><i class="ty" data-lucide="${t[0]}"></i><small>${esc(z.cam)} • ${t[1]}</small><b>${esc(z.name)}</b><div class="v">${v[0]}</div><div class="u">${lv === 'off' ? 'الكاميرا مش شغالة' : v[1] + (v[2] ? ' • ' + v[2] : '')}</div></div>`; }).join('') || '<p style="color:#8a9bb5">ما فيش مناطق مرسومة — ارسمها من شاشة الكاميرات.</p>';
+  const H = Array.from({ length: 24 }, (_, h) => (L.hours.find(x => x.hour === h) || { i: 0 }).i), from = Math.min(7, ...H.map((v, h) => v ? h : 24)), hs = H.slice(from), mx = Math.max(1, ...hs);
+  $('bars').innerHTML = hs.map(v => `<div style="height:${Math.round(v / mx * 100)}%"><span>${v || ''}</span></div>`).join(''); $('hrs').innerHTML = hs.map((_, i) => `<span>${from + i}</span>`).join('');
+  const pk = H.indexOf(Math.max(...H)); $('peak').textContent = Math.max(...H) ? `وقت الذروة: ${pk}:00 — ${pk + 1}:00 (${H[pk]} شخص)` : '';
+  $('alerts').innerHTML = L.events.map(e => `<div class="al ${e.level === 'danger' ? 'danger' : ''} ${e.ack_by ? 'acked' : ''}">${e.hasThumb ? `<img loading="lazy" src="/api/mon/thumb?id=${e.id}" data-big alt="">` : `<span class="ic ${e.type === 'up' ? 't-green' : e.type === 'down' ? 't-red' : 't-amber'}"><i data-lucide="${e.type === 'down' ? 'video-off' : e.type === 'up' ? 'video' : 'bell'}"></i></span>`}<div style="flex:1;min-width:0"><b>${esc(e.msg)}</b><small>${esc(e.camName)} • ${new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} (${AB.ago(e.at)})${e.ack_by ? ' • اطّلع: ' + esc(e.ack_by) : ''}</small>${!e.ack_by && e.type !== 'up' ? `<div style="margin-top:6px"><button class="btn sm" data-ack="${e.id}">تم الاطلاع</button></div>` : ''}</div></div>`).join('') || '<p style="padding:16px;color:#8a9bb5">ما فيش تنبيهات</p>';
+  $('cams').innerHTML = L.cameras.map(c => `<div class="cm"><span class="dot d-${c.status}"></span><div style="flex:1"><b>${esc(c.name)}</b>${c.demo && !c.name.includes('تجربة') ? ' <small style="color:#8a9bb5">(تجربة)</small>' : ''}<br><small style="color:#6b7d99">${ST[c.status]}${c.at ? ' • ' + AB.ago(c.at) : ''}${c.status === 'ok' ? ' • ' + c.people + ' شخص في الصورة' : ''}${c.err ? ' • ' + esc(c.err) : ''}</small></div></div>`).join('') || '<p style="color:#8a9bb5">ما فيش كاميرات</p>';
+  UI.icons();
+}
+document.addEventListener('click', async e => {
+  const im = e.target.closest('[data-big]'); if (im) { $('bigI').src = im.src; return $('big').classList.add('open'); }
+  if (e.target.closest('#big')) return $('big').classList.remove('open');
+  const b = e.target.closest('[data-ack]'); if (b) { await fetch('/api/mon/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: +b.dataset.ack }) }); load(); }
+});
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>

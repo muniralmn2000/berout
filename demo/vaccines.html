@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التطعيمات — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+.ch{display:flex;gap:10px;padding:12px 14px;cursor:pointer;align-items:center}
+.ch+.ch{border-top:1px solid #f4f5f7}
+.ch.on{background:var(--accent-bg)}
+.sc{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px;padding:16px}
+.vx{border-radius:14px;padding:11px 12px;background:var(--soft);display:flex;flex-direction:column;gap:4px;font-size:12px;border-inline-start:4px solid var(--line3)}
+.vx b{font-size:13px;font-weight:600}
+.vx.done{border-color:#10b981;background:#f0fdf4}.vx.due{border-color:#1d5fb4;background:var(--accent-bg)}.vx.late{border-color:#ef4444;background:var(--red-bg)}
+.cp{display:flex;gap:12px;padding:14px 18px;align-items:center}
+.cp+.cp{border-top:1px solid #f4f5f7}
+@media (max-width:1200px){.lay{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>التطعيمات</h1><p>جدول التطعيم الوطني لكل طفل من يوم الولادة — داخل المستشفى، وفي البيت، والمدارس، وتطعيمات السفر — والأهل يوصلهم تذكير وشهادة رقمية بالـ QR</p></div>
+      <div class="end"><div class="seg" id="tab"><button data-t="in" class="on">داخل المستشفى</button><button data-t="out">خارج المستشفى</button></div><button class="btn" id="remind"><i data-lucide="bell"></i>ذكّر كل المتأخرين</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div id="body"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let tab = 'in', sel = 'G9002';
+const D = 864e5, NURSE = ['ممرضة سلوى', 'ممرضة هاجر', 'ممرضة إيمان'];
+const KIDS = ['G9002', 'G9003', 'G9004', 'G9005', '100612', '100492'];
+// في التشغيل الفعلي: الأطفال المسجلين حقيقياً (بتاريخ ميلاد) واللي عندهم تطعيمات — مش القائمة التجريبية
+const kids = d => d.seeded === 'live' ? [...new Set([...Object.keys(d.guests || {}).filter(m => (d.guests[m] || {}).born), ...d.vax.map(x => x.mrn)])] : KIDS;
+const born = (d, m) => ((d.guests || {})[m] || {}).born || Date.now() - (AB.person(d, m).age || 0) * 365 * D;
+const ageTxt = days => days < 31 ? `${Math.floor(days)} يوم` : days < 365 ? `${Math.floor(days / 30)} شهور` : `${Math.floor(days / 365)} سنة${days % 365 > 60 ? ' و' + Math.floor(days % 365 / 30) + ' شهور' : ''}`;
+function sched(d, m) { const b = born(d, m), age = (Date.now() - b) / D, got = d.vax.filter(x => x.mrn === m); return AB.VAX.map(v => { const g = got.find(x => x.vac === v.id), due = b + v.day * D; return { v, g, due, st: g ? 'done' : v.day <= age - 14 ? 'late' : v.day <= age + 3 ? 'due' : 'next' }; }); }
+const CAMP = UI.load('hosp.vax.camp', () => [{ n: 'مدرسة الفجر الابتدائية — منشطة الثلاثي (6 سنوات)', ic: 'school', target: 140, done: 96, at: 'اليوم' }, { n: 'مدرسة النور — الحصبة MMR (استدراك)', ic: 'school', target: 85, done: 30, at: 'بكرة' }, { n: 'دار المسنين — الإنفلونزا الموسمية', ic: 'person-standing', target: 60, done: 60, at: 'أمس' }, { n: 'موظفي شركة الخليج — الإنفلونزا', ic: 'building-2', target: 220, done: 151, at: 'هذا الأسبوع' }]);
+const TRAV = [['الحمى الشوكية ACWY', 'الحج والعمرة — إجباري', 120], ['الحمى الصفراء', 'السفر لأفريقيا جنوب الصحراء', 180], ['التيفويد', 'السفر لآسيا', 90], ['الإنفلونزا الموسمية', 'كبار السن والأمراض المزمنة', 45]];
+function render() {
+  const d = AB.read(), S = kids(d).map(m => ({ m, s: sched(d, m) })), late = S.filter(x => x.s.some(y => y.st === 'late')), due = S.filter(x => x.s.some(y => y.st === 'due'));
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  UI.kpis($('kpis'), [['syringe', 't-blue', 'جرعات هذا الشهر', d.vax.filter(x => Date.now() - x.at < 30 * D).length + AB.pad(412), 'داخل وخارج المستشفى'], ['calendar-check', 't-green', 'مستحقة هذا الأسبوع', due.length + AB.pad(23), 'الأهل وصلهم تذكير'], ['calendar-x', 't-red', 'متأخرة', late.length + AB.pad(4), 'رسالة متابعة أوتوماتيك'], ['thermometer', 't-accent', 'ثلاجة التطعيمات', '4.6°', 'ضمن 2–8° • مراقبة لحظية']]);
+  if (tab === 'in' && !S.length) { $('body').innerHTML = '<div class="card"><div class="card-h"><h3><i data-lucide="baby"></i>الأطفال</h3><button class="btn sm end" id="addk"><i data-lucide="plus"></i>طفل جديد</button></div><div class="card-b muted" style="padding:30px;text-align:center">ما فيش أطفال مسجلين لسه — اضغط «طفل جديد» وسجّل تاريخ الميلاد، وجدول التطعيمات يتحسب وحده.</div></div>'; return UI.icons(); }
+  if (tab === 'in') {
+    const k = S.find(x => x.m === sel) || S[0], p = AB.person(d, k.m), age = (Date.now() - born(d, k.m)) / D;
+    $('body').innerHTML = `<div class="lay"><div class="card"><div class="card-h"><h3><i data-lucide="baby"></i>الأطفال</h3><button class="btn sm end" id="addk"><i data-lucide="plus"></i>طفل جديد</button></div>${S.map(x => { const q = AB.person(d, x.m), n = x.s.filter(y => y.st === 'done').length, nx = x.s.find(y => y.st !== 'done'); return `<div class="ch ${x.m === sel ? 'on' : ''}" data-k="${x.m}">${UI.av(q.name)}<div style="flex:1;min-width:0"><b style="font-size:13.5px;font-weight:600">${UI.esc(q.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${ageTxt((Date.now() - born(d, x.m)) / D)} • ${n} جرعة</small></div>${x.s.some(y => y.st === 'late') ? '<span class="chip red">متأخر</span>' : x.s.some(y => y.st === 'due') ? '<span class="chip accent">مستحق</span>' : nx ? `<small class="muted">${AB.dateLabel(nx.due)}</small>` : '<span class="chip green">مكتمل</span>'}</div>`; }).join('')}</div>
+      <div class="stack"><div class="card"><div class="card-h">${UI.av(p.name, 46)}<div><h3>${UI.esc(p.name)}</h3><small class="muted">العمر ${ageTxt(age)} • ولي الأمر ${p.phone}</small></div><div class="end"><button class="btn sm" data-cert><i data-lucide="file-badge"></i>شهادة التطعيم</button><button class="btn sm" data-rem><i data-lucide="bell"></i>ذكّر الأهل</button><button class="btn sm" data-home><i data-lucide="house-plus"></i>تطعيم بالبيت</button></div></div>
+        <div class="sc">${k.s.map(x => `<div class="vx ${x.st}"><b>${x.v.name}</b>${x.g ? `<span>✓ ${AB.dateLabel(x.g.at)} • ${x.g.by}</span><span class="muted">${x.g.lot} • ${x.g.site}${x.g.where !== 'in' ? ' • ' + ({ home: 'في البيت', school: 'المدرسة', travel: 'سفر' })[x.g.where] : ''}</span>` : `<span>${x.st === 'late' ? 'متأخر من ' + AB.dateLabel(x.due) : x.st === 'due' ? 'مستحق توا' : 'موعده ' + AB.dateLabel(x.due)}</span>${x.st !== 'next' ? `<button class="btn sm primary" style="margin-top:4px" data-give="${x.v.id}"><i data-lucide="syringe"></i>طعّم توا</button>` : ''}`}</div>`).join('')}</div></div></div></div>`;
+  } else {
+    $('body').innerHTML = `<section class="g-21"><div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="school"></i>حملات خارج المستشفى</h3><button class="btn sm primary end" id="newc"><i data-lucide="plus"></i>حملة جديدة</button></div>${CAMP.map((c, i) => `<div class="cp"><span class="ico t-blue"><i data-lucide="${c.ic}"></i></span><div style="flex:1"><b style="font-weight:600">${c.n}</b><small style="display:block;color:var(--text3);font-size:12.5px">${c.at} • ${c.done} من ${c.target}</small><div class="bar" style="margin-top:6px;height:7px"><i style="width:${c.done / c.target * 100}%;background:${c.done >= c.target ? 'var(--green)' : 'var(--blue)'}"></i></div></div>${c.done < c.target ? `<button class="btn sm" data-dose="${i}">+ جرعة</button>` : '<span class="chip green">اكتملت</span>'}</div>`).join('')}</div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="house-plus"></i>تطعيم المواليد في البيت</h3></div><div class="cp"><span class="ico t-pink"><i data-lucide="baby"></i></span><div style="flex:1;font-size:13px;line-height:1.8">ممرضة التطعيم تجي للبيت للمواليد أول 3 شهور، أو للأطفال اللي عندهم إعاقة — بنفس الثلاجة المتنقلة (حرارة مراقبة) والشهادة توصل الواتساب.</div><a class="btn sm" href="care.html">احجز من تطبيق رعاية في بيتك</a></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="plane"></i>تطعيمات السفر والكبار</h3></div>${TRAV.map(([n, s, pr], i) => `<div class="cp"><span class="ico t-amber"><i data-lucide="${i === 0 ? 'moon-star' : i === 3 ? 'person-standing' : 'plane'}"></i></span><div style="flex:1"><b style="font-weight:600">${n}</b><small style="display:block;color:var(--text3);font-size:12.5px">${s} • ${pr} د.ل</small></div><button class="btn sm" data-trav="${i}">سجّل مسافر</button></div>`).join('')}<div class="card-b" style="font-size:12.5px;color:var(--text2);background:var(--soft)">شهادة التطعيم الدولية تطلع PDF بـ QR تتحقق منه أي جهة — مقبولة للحج والعمرة.</div></div></section>`;
+  }
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-k],[data-give],[data-gogive],[data-cert],[data-rem],[data-home],#remind,[data-dose],[data-trav],[data-tgo],#addk,[data-kgo],#newc'); if (!t) return; const ds = t.dataset;
+  if (ds.t) { tab = ds.t; return render(); }
+  if (ds.k) { sel = ds.k; return render(); }
+  if (ds.give) { const V = AB.VAX.find(v => v.id === ds.give); return UI.modal('syringe', 't-blue', 'تسجيل تطعيم', V.name + ' — ' + AB.patName(AB.read(), sel), `<div class="grid2" style="gap:10px"><div class="field"><label>الممرضة</label><select class="input" id="gn">${NURSE.map(n => `<option>${n}</option>`).join('')}</select></div><div class="field"><label>مكان الحقن</label><select class="input" id="gs"><option>الفخذ الأيسر</option><option>الفخذ الأيمن</option><option>الذراع</option><option>بالفم</option></select></div></div><div class="field"><label>رقم الدفعة (يتمسح من العلبة)</label><input class="input" id="gl" value="LOT-24117"></div><div style="background:var(--green-bg);border-radius:12px;padding:10px;font-size:12.5px">✓ عمر الطفل مناسب • ✓ الصلاحية سارية (26 يوم) • ✓ الثلاجة 4.6°</div>`, `<button class="btn primary" data-gogive="${ds.give}"><i data-lucide="check"></i>سجّل وابعت الشهادة</button>`); }
+  if (ds.gogive) { AB.update(d => AB.vaccinate(d, { mrn: sel, vac: ds.gogive, by: $('gn').value, site: $('gs').value, lot: $('gl').value })); UI.close(); return UI.waToast('تسجل في ملف الطفل، والشهادة بالـ QR وصلت الأهل'); }
+  if ('cert' in ds) { const d = AB.read(), p = AB.person(d, sel), G = d.vax.filter(x => x.mrn === sel); return PDF.doc({ file: 'شهادة-تطعيم-' + p.name + '.pdf', title: 'شهادة التطعيم', no: 'VX-' + sel, party: [['الطفل', p.name], ['تاريخ الميلاد', PDF.date(born(d, sel))], ['ولي الأمر', p.phone], ['عدد الجرعات', G.length]], table: { head: ['التطعيم', 'التاريخ', 'الدفعة', 'بيد'], rows: G.map(x => [x.name, PDF.date(x.at), x.lot, x.by]) }, qr: 'HSP-VAXCERT:' + sel, sigs: [{ label: 'عيادة التطعيم', name: 'ممرضة سلوى' }, { label: 'ختم المستشفى', name: HOSP.name }] }); }
+  if ('rem' in ds) { const d = AB.read(), p = AB.person(d, sel), nx = sched(d, sel).find(x => x.st !== 'done'); AB.update(x => AB.wa(x, { to: p.phone, name: 'أهل ' + p.name, kind: 'vax', text: nx ? `💉 تذكير: ${p.name} عنده تطعيم ${nx.v.name} ${nx.st === 'late' ? 'متأخر — تعالوا في أقرب وقت' : 'يوم ' + AB.dateLabel(nx.due)}.\nعيادة التطعيم مفتوحة 8 الصبح لـ 2.\nتبوا ممرضة تجيكم للبيت؟ رد بـ "بيت".` : 'تطعيمات طفلكم مكتملة ✅' })); return UI.waToast('التذكير وصل الأهل'); }
+  if ('home' in ds) { AB.update(d => AB.homeReq(d, { mrn: sel, kind: 'nurse', area: 'الحدائق', notes: 'تطعيم مولود في البيت — ثلاجة متنقلة' })); return UI.toast('ممرضة التطعيم انحجزت للبيت — في شاشة الرعاية المنزلية'); }
+  if (t.id === 'remind') { const d = AB.read(); let n = 0; AB.update(x => kids(d).forEach(m => { const s = sched(d, m).find(y => y.st === 'late' || y.st === 'due'); if (s) { const p = AB.person(d, m); AB.wa(x, { to: p.phone, name: 'أهل ' + p.name, kind: 'vax', text: `💉 ${p.name} عنده تطعيم ${s.v.name} ${s.st === 'late' ? 'متأخر' : 'مستحق هذا الأسبوع'}. احجز من التطبيق أو تعالوا للعيادة.` }); n++; } })); return UI.waToast(`انبعت تذكير لـ ${n} عائلات`); }
+  if (ds.dose) { CAMP[ds.dose].done++; UI.save('hosp.vax.camp', CAMP); AB.update(d => AB.log(d, 'syringe', `حملة تطعيم: ${CAMP[ds.dose].n} — ${CAMP[ds.dose].done}/${CAMP[ds.dose].target}`, 'vax')); return render(); }
+  if (ds.trav) { const [n, s, pr] = TRAV[ds.trav]; return UI.modal('plane', 't-amber', n, s, `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم</label><input class="input" id="tn" data-must placeholder="مثلاً: الحاج عبدالسلام الفيتوري"></div><div class="field"><label>رقم الجواز</label><input class="input" id="tp" value="LY4471823"></div><div class="field"><label>الهاتف</label><input class="input" id="tph" value="0913345521"></div><div class="field"><label>تاريخ السفر</label><input class="input" type="date" id="td" value="2026-12-20"></div></div>`, `<button class="btn primary" data-tgo="${ds.trav}"><i data-lucide="check"></i>طعّم وأصدر الشهادة الدولية</button>`); }
+  if (ds.tgo) { const [n] = TRAV[ds.tgo], nm = $('tn').value, ph = $('tph').value; AB.update(d => { const m = 'G' + Math.floor(5000 + Math.random() * 4000); d.guests[m] = { mrn: m, name: nm, phone: ph, age: 58, sex: 'ذكر', insurer: 'cash', allergies: [], chronic: [], guest: true, passport: $('tp').value }; AB.vaccinate(d, { mrn: m, vac: n, where: 'travel', by: 'ممرضة إيمان', site: 'الذراع' }); AB.charge(d, m, 'تطعيم سفر: ' + n, TRAV[ds.tgo][2], 'other'); }); UI.close(); return UI.waToast('الشهادة الدولية بالـ QR وصلت المسافر على الواتساب'); }
+  if (t.id === 'addk') return UI.modal('baby', 't-pink', 'تسجيل مولود جديد', 'ملف التطعيم يتفتح من يوم الولادة', `<div class="grid2" style="gap:10px"><div class="field"><label>اسم الطفل</label><input class="input" id="kn" data-must placeholder="مثلاً: يوسف أحمد المغربي"></div><div class="field"><label>هاتف ولي الأمر</label><input class="input" id="kp" value="0924471155"></div><div class="field"><label>تاريخ الميلاد</label><input class="input" type="date" id="kb" value="${new Date(Date.now() - 2 * D).toISOString().slice(0, 10)}"></div><div class="field"><label>الجنس</label><select class="input" id="ks"><option>ذكر</option><option>أنثى</option></select></div></div>`, '<button class="btn primary" data-kgo><i data-lucide="check"></i>سجّل</button>');
+  if ('kgo' in ds) { const m = AB.update(d => { const m = 'G' + Math.floor(9100 + Math.random() * 800); d.guests[m] = { mrn: m, name: $('kn').value, phone: $('kp').value, born: new Date($('kb').value).getTime(), age: 0, sex: $('ks').value, insurer: 'cash', allergies: [], chronic: [], guest: true }; AB.wa(d, { to: $('kp').value, name: 'أهل ' + $('kn').value, kind: 'vax', text: `مبروك المولود 🤍 فتحنا ملف التطعيم لـ ${$('kn').value}.\nنذكروكم قبل كل تطعيم بـ 3 أيام، والشهادة الرقمية تتحدث وحدها.` }); return m; }); KIDS.unshift(m); sel = m; UI.close(); return UI.waToast('ملف التطعيم اتفتح — الأهل وصلتهم رسالة'); }
+  if (t.id === 'newc') { CAMP.unshift({ n: 'حملة جديدة — مدرسة الإيمان (شلل الأطفال)', ic: 'school', target: 120, done: 0, at: 'الأسبوع الجاي' }); UI.save('hosp.vax.camp', CAMP); return render(); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

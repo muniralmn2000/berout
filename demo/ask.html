@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اسأل المنظومة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.chat{display:flex;flex-direction:column;height:calc(100vh - 52px);max-width:900px;margin:0 auto}
+.hd{display:flex;align-items:center;gap:14px;padding-bottom:14px}
+.hd .lm{width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,#1d5fb4,#7c3aed);color:#fff;display:grid;place-items:center}
+.hd h1{font-size:22px;font-weight:700}
+.ms{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:6px 2px 20px}
+.m{max-width:85%;border-radius:18px;padding:13px 16px;font-size:14.5px;line-height:1.9}
+.m.u{align-self:flex-start;background:var(--accent);color:#fff;border-bottom-right-radius:6px}
+.m.a{align-self:flex-end;background:#fff;box-shadow:var(--shadow);border-bottom-left-radius:6px;width:85%}
+.m.a .src{font-size:11.5px;color:var(--text3);margin-top:8px;display:flex;gap:6px;align-items:center}
+.m .big{font-size:30px;font-weight:800;color:var(--accent);line-height:1.3}
+.m table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+.m td{padding:6px 4px;border-bottom:1px solid var(--line)}
+.dots span{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--text3);margin:0 2px;animation:bl 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{opacity:.2}}
+.sg{display:flex;gap:8px;flex-wrap:wrap;padding:8px 0}
+.sg button{height:34px;padding:0 14px;border-radius:99px;background:#fff;box-shadow:var(--shadow);font-size:13px;color:var(--text2)}
+.sg button:hover{color:var(--accent)}
+.in{display:flex;gap:8px;background:#fff;border-radius:18px;box-shadow:var(--shadow-lg);padding:8px}
+.in input{flex:1;border:0;outline:0;font-size:15px;padding:0 10px;background:none}
+.in .btn{border-radius:12px}
+.mic.on{background:var(--red);color:#fff;box-shadow:none}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <div class="chat">
+      <div class="hd"><span class="lm"><i data-lucide="sparkles"></i></span><div><h1>اسأل المنظومة</h1><p class="muted" style="font-size:13.5px">اسأل بالليبي على أي حاجة في المستشفى — الإجابة من الأرقام الحقيقية لحظياً</p></div><span class="live" style="margin-inline-start:auto">متصل بكل الأقسام</span></div>
+      <div class="ms" id="ms"></div>
+      <div class="sg" id="sg"></div>
+      <form class="in" id="f"><button type="button" class="btn icon mic" id="mic" title="اسأل بالصوت"><i data-lucide="mic"></i></button><input id="q" placeholder="مثلاً: كم دخلنا اليوم؟" autocomplete="off"><button class="btn primary"><i data-lucide="send"></i>اسأل</button></form>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const SUG = ['كم دخلنا اليوم؟', 'كيف الطوارئ توا؟', 'كم نسبة الإشغال؟', 'شنو الأدوية الناقصة؟', 'أكثر طبيب عنده مرضى اليوم؟', 'كم فلوسنا عند التأمين؟', 'فيه نقص في الدم؟', 'عطيني ملخص اليوم'];
+const KIND = { visit: 'الكشوفات', lab: 'المختبر', rad: 'الأشعة', pharmacy: 'الصيدلية', er: 'الطوارئ', stay: 'الإقامة', blood: 'بنك الدم', home: 'الرعاية المنزلية', checkup: 'باقات الفحص', dialysis: 'غسيل الكلى', other: 'أخرى' };
+const tbl = rows => `<table>${rows.map(r => `<tr>${r.map((c, i) => `<td style="${i ? 'text-align:left;font-weight:600' : ''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const today = t => AB.todayKey(t) === AB.todayKey();
+/* كل سؤال له كلمات مفتاحية، والإجابة تنحسب من بيانات المنظومة الحالية */
+const INTENTS = [
+  [/ملخص|تقرير اليوم|كيف الحال|شن الجو|الوضع/, d => { const inv = d.invoices.filter(i => today(i.at)), rev = inv.reduce((s, i) => s + AB.invTotal(i), 0), beds = HD.bedIds(), occ = beds.filter(b => d.beds[b] && d.beds[b].status === 'occ').length;
+    return [`<b>ملخص ${HOSP.name} لحد الساعة ${AB.fmt(Date.now())}:</b>${tbl([['الدخل', UI.money(rev)], ['مرضى العيادات', d.bookings.filter(b => today(b.at)).length], ['في الطوارئ توا', d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status)).length], ['الإشغال', Math.round(occ / beds.length * 100) + '%'], ['مهام الإسعاف', d.sos.filter(s => today(s.at)).length], ['شكاوي مفتوحة', d.feedback.filter(f => f.kind !== 'praise' && !['resolved', 'closed'].includes(f.status)).length]])}<div style="margin-top:8px">${occ / beds.length > .85 ? 'تنبيه: الإشغال عالي — راجعوا الخروج المتوقع اليوم.' : 'اليوم ماشي تمام، ما فيش حاجة حرجة.'}</div>`, 'الفواتير • العيادات • الطوارئ • الأسرّة']; }],
+  [/تأمين|تامين|مستحق|شركات|مطالب/, d => { const by = {}; d.invoices.forEach(i => { const s = AB.invSplit(i); if (s.insurer) by[s.I.name] = (by[s.I.name] || 0) + s.insurer; }); const tot = Object.values(by).reduce((a, b) => a + b, 0) + AB.pad(184500);
+    return [`المستحقات عند شركات التأمين:<div class="big">${UI.money(tot)}</div>منها اليوم ${UI.money(tot - 184500)}.${tbl(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, UI.money(v)]))}<div style="margin-top:8px">أقدم مطالبة عمرها 74 يوم عند المتحدة للتأمين — ننصحوا بمتابعتها.</div>`, 'التأمين والمطالبات']; }],
+  [/دخل|فلوس|إيراد|ايراد|ربح|كسبنا|دخلنا|مبيعات/, (d, q) => { const inv = d.invoices.filter(i => today(i.at)), by = {}; inv.forEach(i => i.items.forEach(x => by[x.kind] = (by[x.kind] || 0) + x.amt)); const tot = Object.values(by).reduce((a, b) => a + b, 0), paid = inv.filter(i => i.status === 'paid').reduce((s, i) => s + AB.invTotal(i), 0);
+    const k = Object.keys(KIND).find(k => q.includes(KIND[k].replace('ال', '')) || (k === 'er' && /طوارئ/.test(q)));
+    // الطوارئ: كل خدمات مرضى الطوارئ (كشف + تحاليل + أشعة)، مش بس بند الكشف
+    if (k === 'er') { const M = new Set(d.er.map(e => e.mrn)); by.er = inv.filter(i => M.has(i.mrn)).reduce((s, i) => s + AB.invTotal(i), 0) + d.er.filter(e => !['discharged', 'admitted'].includes(e.status)).length * 50; }
+    if (k) return [`دخل <b>${KIND[k]}</b> اليوم:<div class="big">${UI.money(by[k] || 0)}</div>يعني ${tot ? Math.round((by[k] || 0) / tot * 100) : 0}% من دخل اليوم الكلي (${UI.money(tot)}).`, 'الفواتير'];
+    return [`دخل اليوم لحد توا:<div class="big">${UI.money(tot)}</div>المحصّل منه ${UI.money(paid)} والباقي فواتير مفتوحة.<div style="margin-top:8px">${UI.bars(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [KIND[k] || k, v, UI.money(v)]))}</div>`, 'الخزينة والفواتير']; }],
+  [/إشغال|اشغال|أسر|اسر|سرير|منوم|تنويم/, d => { const W = HD.WARDS.map(w => { const ids = HD.bedIds().filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length; return [w.name, Math.round(o / ids.length * 100), `${o}/${ids.length}`]; }); const all = HD.bedIds(), o = all.filter(b => d.beds[b] && d.beds[b].status === 'occ').length;
+    return [`نسبة الإشغال توا:<div class="big">${Math.round(o / all.length * 100)}%</div>${o} سرير مشغول من ${all.length}، و${all.filter(b => d.beds[b] && d.beds[b].status === 'clean').length} يتنظفوا.<div style="margin-top:8px">${UI.bars(W.sort((a, b) => b[1] - a[1]), '#7c3aed')}</div>`, 'الأقسام والأسرّة']; }],
+  [/طوارئ|طوارى|ينتظر|فرز/, d => { const A = d.er.filter(e => ['waiting', 'treating', 'obs'].includes(e.status)), inc = d.er.filter(e => e.status === 'incoming'), W = A.filter(e => e.status === 'waiting');
+    return [`في الطوارئ توا <b>${A.length}</b> مرضى: ${A.filter(e => e.status !== 'waiting').length} على الأسرّة و<b>${W.length}</b> ينتظروا.${inc.length ? ` وفيه <b style="color:var(--red)">${inc.length} حالة إسعاف في الطريق</b>.` : ''}${tbl([1, 2, 3, 4, 5].map(n => [UI.tri(n) + ' ' + UI.TRI[n], A.filter(e => e.triage === n).length]))}`, 'قسم الطوارئ']; }],
+  [/إسعاف|اسعاف|سيار|بلاغ/, d => { const act = d.sos.filter(s => !['arrived', 'cancel'].includes(s.status)), free = HD.UNITS.filter(u => (d.units[u.id] || {}).status !== 'busy');
+    return [`مهام الإسعاف الشغالة: <b>${act.length}</b>${act.map(s => `<br>• ${s.no} — ${UI.esc(s.name)} (${s.area}): ${AB.SOS_ST[s.status][0]}`).join('')}<br>السيارات المتاحة: <b>${free.length} من ${HD.UNITS.length}</b> (${free.map(u => u.id).join('، ')}). اليوم كله: ${d.sos.filter(s => today(s.at)).length} بلاغ.`, 'مركز الإسعاف']; }],
+  [/دواء|ادوية|أدوية|ناقص|مخزون|صيدلي/, () => { let S; try { S = UI.load('hosp.pharm.stock', null); } catch (e) {} S = S || HD.DRUGS; const low = S.filter(x => x.stock < x.min), exp = S.filter(x => x.exp <= 3);
+    return [`<b>${low.length}</b> أصناف تحت الحد الأدنى:${tbl(low.map(x => [x.name, `${x.stock} / ${x.min}`]))}${exp.length ? `<div style="margin-top:8px">وقربت تنتهي صلاحيتها (أقل من 3 شهور): ${exp.map(x => x.name).join('، ')}</div>` : ''}<div style="margin-top:8px">تقدر تطلع أمر شراء بضغطة من <a href="pharmacy.html" style="color:var(--accent);font-weight:600">الصيدلية</a>.</div>`, 'الصيدلية والمخزن']; }],
+  [/طبيب|دكتور|أطباء|اطباء|عيادة/, d => { const by = {}; d.bookings.filter(b => today(b.at)).forEach(b => by[b.doctor] = (by[b.doctor] || 0) + 1); const L = Object.entries(by).sort((a, b) => b[1] - a[1]); const top = HD.doc(L[0][0]);
+    return [`أكثر طبيب عنده مرضى اليوم: <b>${top.full}</b> (${HD.dept(top.dept).name}) بـ <b>${L[0][1]}</b> مرضى.<div style="margin-top:8px">${UI.bars(L.map(([k, v]) => [HD.doc(k).name, v]), '#2563eb')}</div>`, 'العيادات والحجوزات']; }],
+  [/دم|فصيل|تبرع/, () => { let I; try { I = UI.load('hosp.blood.inv', null); } catch (e) {} I = I || { 'O-': [5], 'B-': [3], 'AB-': [2] }; const MIN = { 'O+': 10, 'O-': 6, 'A+': 8, 'A-': 4, 'B+': 6, 'B-': 3, 'AB+': 3, 'AB-': 2 }; const low = Object.keys(MIN).filter(g => I[g] && I[g][0] < MIN[g]);
+    return [low.length ? `أيوا، فيه نقص في: <b style="color:var(--red)">${low.join('، ')}</b>${tbl(low.map(g => [g, `${I[g][0]} وحدة (الحد ${MIN[g]})`]))}<div style="margin-top:8px">تقدر تبعت نداء تبرع على الواتساب من <a href="bloodbank.html" style="color:var(--accent);font-weight:600">بنك الدم</a>.</div>` : 'لا، كل الفصائل فوق الحد الأدنى.', 'بنك الدم']; }],
+  [/شكو|شكاوي|رضا|تقييم/, d => { const F = d.feedback, open = F.filter(f => f.kind !== 'praise' && !['resolved', 'closed'].includes(f.status)), r = F.filter(f => f.stars);
+    return [`متوسط تقييم المرضى: <b>${(r.reduce((s, f) => s + f.stars, 0) / r.length).toFixed(1)} من 5</b> (من ${r.length} تقييم اليوم). الشكاوي المفتوحة <b>${open.length}</b>:${open.map(f => `<br>• ${f.cat} — ${UI.esc(f.name)} (${AB.ago(f.at)})`).join('')}`, 'الشكاوي ورضا المرضى']; }],
+  [/مختبر|تحليل|تحاليل|نتيج|أشعة|اشعة/, d => { const O = d.orders.filter(o => today(o.at)), pend = O.filter(o => o.status !== 'ready'), crit = O.filter(o => o.result && o.result.flag === 'high');
+    return [`اليوم انطلب <b>${O.length}</b> فحص، الجاهز ${O.length - pend.length} وقيد التنفيذ <b>${pend.length}</b> (${pend.filter(o => o.urgent).length} عاجل).${crit.length ? `<br>القيم المرتفعة: ${crit.map(o => HD.test(o.test).name + ' — ' + AB.patName(d, o.mrn)).join('، ')}` : ''}`, 'المختبر والأشعة']; }],
+  [/كلى|غسيل/, d => { const S = d.dialysis; return [`جلسات الكلى اليوم: ${S.filter(s => s.status === 'done').length} خلصت، <b>${S.filter(s => s.status === 'on').length}</b> شغالة توا، و${S.filter(s => s.status === 'sched').length} مجدولة.`, 'غسيل الكلى']; }],
+];
+function answer(q) { const d = AB.read(); for (const [re, fn] of INTENTS) if (re.test(q)) return fn(d, q); return ['ما فهمتش السؤال بالضبط 🙂 جرّب تسأل على: الدخل، الطوارئ، الإشغال، الأدوية، الأطباء، التأمين، الدم، الشكاوي، المختبر، أو "ملخص اليوم".', '']; }
+function add(cls, html) { const m = document.createElement('div'); m.className = 'm ' + cls; m.innerHTML = html; $('ms').append(m); $('ms').scrollTop = 1e9; UI.icons(); return m; }
+function ask(q) { if (!q.trim()) return; add('u', UI.esc(q)); const w = add('a', '<span class="dots"><span></span><span></span><span></span></span>'); setTimeout(() => { const [h, src] = answer(q); w.innerHTML = h + (src ? `<div class="src"><i data-lucide="database" class="sm"></i>المصدر: ${src} • ${AB.fmt(Date.now())}</div>` : ''); UI.icons(); $('ms').scrollTop = 1e9; }, 700 + Math.random() * 500); }
+$('sg').innerHTML = SUG.map(s => `<button>${s}</button>`).join('');
+$('sg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
+$('f').addEventListener('submit', e => { e.preventDefault(); ask($('q').value); $('q').value = ''; });
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+$('mic').addEventListener('click', () => { if (!SR) return UI.toast('المتصفح هذا ما يدعمش الصوت — جرّب Chrome'); const r = new SR(); r.lang = 'ar-LY'; $('mic').classList.add('on'); r.onresult = e => ask(e.results[0][0].transcript); r.onend = () => $('mic').classList.remove('on'); r.start(); });
+add('a', `أهلاً 👋 أنا مساعد ${HOSP.name}. نقدر نجاوبك على أي سؤال من أرقام المنظومة الحالية — الدخل، والطوارئ، والأسرّة، والأدوية، والأطباء، والتأمين… اسأل بالليبي عادي.`);
+UI.icons();
+</script>
+</body>
+</html>

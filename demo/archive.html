@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأرشيف الطبي — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>.rw{display:flex;gap:12px;padding:12px 18px;align-items:center}.rw+.rw{border-top:1px solid #f4f5f7}.late{background:linear-gradient(90deg,transparent,#fef2f2)}</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>إدارة الأرشيف الطبي</h1><p>كل ملف ورقي له نسخة رقمية في الملف الموحد — وإعارة الملفات للأقسام والتأمين والجودة بموعد إرجاع وتتبع</p></div><div class="end"><button class="btn" id="scan"><i data-lucide="scan-text"></i>أرشفة ملف ورقي</button><button class="btn primary" id="lend"><i data-lucide="file-output"></i>إعارة ملف</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-21"><div class="card"><div class="card-h"><h3><i data-lucide="archive"></i>الملفات المعارة</h3></div><div id="ls"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="hard-drive"></i>الأرشفة الرقمية</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px;font-size:13px">
+        <div><div style="display:flex;justify-content:space-between"><span>ملفات مؤرشفة رقمياً</span><b>18,214 / 21,400</b></div><div class="bar" style="height:8px;margin-top:6px"><i style="width:85%;background:var(--accent)"></i></div></div>
+        <div style="line-height:2">• الملفات الجديدة كلها رقمية من يوم التسجيل<br>• القديمة تتمسح بالترتيب حسب آخر زيارة<br>• مدة الحفظ: 15 سنة للبالغين، لين 21 سنة للأطفال<br>• كل فتح للملف يتسجل باسم الموظف ووقته</div>
+        <a class="btn" href="records.html"><i data-lucide="folder-heart"></i>افتح الملف الطبي الموحد</a></div></div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+function render() {
+  const d = AB.read(), A = d.arch.slice().reverse(), late = A.filter(a => a.status === 'borrowed' && a.due < Date.now());
+  UI.kpis($('kpis'), [['archive', 't-accent', 'الملفات في الأرشيف', '21,400', '85% مؤرشفة رقمياً'], ['file-output', 't-blue', 'ملفات معارة', A.filter(a => a.status === 'borrowed').length, 'للأقسام والجهات'], ['clock-alert', 't-red', 'تأخر إرجاعها', late.length, 'تذكير تلقائي للقسم'], ['search', 't-green', 'طلبات اليوم', 14, 'متوسط التسليم 6 دقايق']]);
+  $('ls').innerHTML = A.map(a => { const p = AB.person(d, a.mrn), lt = a.status === 'borrowed' && a.due < Date.now(); return `<div class="rw ${lt ? 'late' : ''}"><span class="ico ${a.status === 'returned' ? 't-green' : lt ? 't-red' : 't-blue'}"><i data-lucide="folder" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${UI.esc(p.name)} — ملف ${a.mrn}</b><small style="display:block;color:var(--text3)">${a.no} • عند: ${a.to} • ${a.status === 'returned' ? 'رجع' : 'الإرجاع ' + AB.dateLabel(a.due)}${a.digital ? ' • نسخة رقمية متوفرة' : ''}</small></div>${a.status === 'returned' ? '<span class="chip green">رجع</span>' : `${lt ? '<span class="chip red">متأخر</span>' : ''}<button class="btn sm" data-ret="${a.id}">استلام</button>`}</div>`; }).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-ret],#lend,#scan,[data-go]'); if (!t) return; const ds = t.dataset;
+  if (ds.ret) { AB.update(d => { const a = d.arch.find(x => x.id === ds.ret); a.status = 'returned'; AB.log(d, 'archive', `الأرشيف استلم ملف ${a.mrn} من ${a.to}`, 'admin'); }); return; }
+  if (t.id === 'lend') return UI.modal('file-output', 't-blue', 'إعارة ملف', 'يتسجل باسم المستلم وموعد الإرجاع', `<div class="field"><label>الملف</label><select class="input" id="lm">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="field"><label>إلى</label><input class="input" id="lt" data-must placeholder="مثلاً: قسم العظام — د. عمر"></div>`, '<button class="btn primary" data-go><i data-lucide="check"></i>سلّم</button>');
+  if ('go' in ds) { AB.update(d => d.arch.push({ id: AB.uid('AR'), no: 'AR-' + (150 + d.arch.length), mrn: $('lm').value, to: $('lt').value, status: 'borrowed', at: Date.now(), due: Date.now() + 7 * 864e5, digital: true })); UI.close(); return UI.toast('اتسلم — والقسم وصله تذكير قبل موعد الإرجاع'); }
+  if (t.id === 'scan') return UI.toast('الماسح جاهز — الملف يتحول PDF ويتربط بملف المريض الرقمي');
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

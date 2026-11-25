@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-audience="guest">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تطبيق المريض — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.hi{display:flex;align-items:center;gap:12px}
+.hi .lm{width:44px;height:44px;border-radius:14px;background:var(--accent);color:#fff;display:grid;place-items:center}
+.hi h1{font-size:19px;font-weight:700}
+.hi p{font-size:12.5px;color:var(--text3)}
+.hi .bell{margin-inline-start:auto;width:40px;height:40px;border-radius:12px;background:#fff;box-shadow:var(--shadow);display:grid;place-items:center;position:relative}
+.hi .bell em{position:absolute;top:-4px;left:-4px;background:var(--red);color:#fff;font-size:10.5px;font-weight:700;border-radius:99px;padding:0 6px;font-style:normal}
+.sosbox{background:linear-gradient(135deg,#b91c1c,#dc2626);border-radius:24px;padding:18px;color:#fff;display:flex;align-items:center;gap:16px;position:relative;overflow:hidden;user-select:none;-webkit-user-select:none}
+.sosbox::after{content:'';position:absolute;left:-50px;bottom:-70px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.07)}
+.sosbtn{width:92px;height:92px;border-radius:50%;background:#fff;color:#dc2626;display:grid;place-items:center;flex-shrink:0;font-weight:800;font-size:22px;position:relative;box-shadow:0 0 0 8px rgba(255,255,255,.18),0 0 0 16px rgba(255,255,255,.08);touch-action:none;z-index:1}
+.sosbtn svg.ring{position:absolute;inset:-6px;width:104px;height:104px;transform:rotate(-90deg)}
+.sosbtn svg.ring circle{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:314;stroke-dashoffset:314;stroke-linecap:round}
+.sosbox b{font-size:17px;display:block}
+.sosbox p{font-size:12.5px;opacity:.88;line-height:1.7}
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.qa button{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:var(--text2)}
+.qa button .ico{width:40px;height:40px;border-radius:13px}
+.appt{background:var(--accent);color:#fff;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.appt::after{content:'';position:absolute;left:-40px;top:-60px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.08)}
+.appt .r{display:flex;align-items:center;gap:12px;z-index:1}
+.appt .av{background:rgba(255,255,255,.18);color:#fff;width:46px;height:46px}
+.appt small{opacity:.85;font-size:12.5px}
+.appt .when{display:flex;gap:8px;z-index:1}
+.appt .when span{background:rgba(255,255,255,.14);border-radius:10px;padding:6px 10px;font-size:12.5px;display:flex;gap:6px;align-items:center}
+.appt .btn{background:#fff;color:var(--accent);z-index:1}
+.track{background:#fff;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.track .map{height:210px;border-radius:0}
+.steps{display:flex;flex-direction:column;gap:0;padding:6px 16px 14px}
+.st{display:flex;gap:12px;align-items:flex-start;padding:8px 0;font-size:13.5px;color:var(--text3);position:relative}
+.st i.k{width:24px;height:24px;border-radius:50%;background:var(--soft2);display:grid;place-items:center;flex-shrink:0;z-index:1}
+.st:not(:last-child)::before{content:'';position:absolute;right:11px;top:30px;bottom:-8px;width:2px;background:var(--soft2)}
+.st.done{color:var(--text)}.st.done i.k{background:var(--green);color:#fff}
+.st.cur{color:var(--text);font-weight:600}.st.cur i.k{background:var(--red);color:#fff;animation:pr 1.4s infinite}
+.st svg{width:13px;height:13px}
+.grid-d{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid-d button{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:600;line-height:1.4;text-align:center}
+.grid-d .ico{width:42px;height:42px;border-radius:13px}
+.doc{display:flex;gap:12px;padding:14px;align-items:center}
+.doc+.doc{border-top:1px solid var(--line)}
+.doc b{font-size:14.5px;display:block}
+.doc small{font-size:12px;color:var(--text3);display:block}
+.doc .meta{display:flex;gap:10px;font-size:12px;color:var(--text2);margin-top:3px}
+.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.days button{min-width:64px;background:#fff;border-radius:14px;box-shadow:var(--shadow);padding:9px 6px;display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--text2)}
+.days button b{font-size:18px;color:var(--text)}
+.days button.on{background:var(--accent);color:#fff}.days button.on b{color:#fff}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.slots button{height:40px;border-radius:11px;background:#fff;box-shadow:0 0 0 1px var(--line2);font-weight:600;font-size:13px}
+.slots button.on{background:var(--accent);color:#fff;box-shadow:none}
+.slots button:disabled{opacity:.35;text-decoration:line-through}
+.opt{display:flex;gap:10px;align-items:center;background:#fff;border-radius:14px;box-shadow:0 0 0 1px var(--line2);padding:12px 14px;font-size:13.5px}
+.opt.on{box-shadow:0 0 0 2px var(--accent);background:var(--accent-bg)}
+.opt small{display:block;color:var(--text3);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{height:36px;padding:0 13px;border-radius:99px;background:#fff;box-shadow:0 0 0 1px var(--line2);font-size:13px;font-weight:500;display:inline-flex;gap:6px;align-items:center}
+.chips button.on{background:var(--red);color:#fff;box-shadow:none}
+.ok-big{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:10px 0}
+.ok-big .c{width:72px;height:72px;border-radius:50%;background:var(--green-bg);color:var(--green);display:grid;place-items:center}
+.ok-big .c svg{width:34px;height:34px}
+.qr{width:150px;height:150px;background:#fff;border-radius:14px;padding:10px;box-shadow:var(--shadow)}
+.qr svg{width:100%;height:100%}
+.res{padding:12px 14px;display:flex;gap:10px;align-items:center}
+.res+.res{border-top:1px solid var(--line)}
+.res b{font-size:14px;display:block;font-weight:600}
+.res small{font-size:12px;color:var(--text3)}
+.res .end{margin-inline-start:auto}
+.notice{display:flex;gap:10px;align-items:center;background:var(--green-bg);color:#065f46;border-radius:14px;padding:11px 13px;font-size:13px}
+.notice.blue{background:var(--blue-bg);color:#1e3a8a}
+.notice.amber{background:var(--amber-bg);color:#9a3412}
+.queue{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px}
+.queue .n{font-size:30px;font-weight:800;color:var(--accent);letter-spacing:.02em}
+</style>
+</head>
+<body class="mob">
+<div class="phone">
+  <section class="scr on" id="s-home"></section>
+  <section class="scr" id="s-appts"></section>
+  <section class="scr" id="s-results"></section>
+  <section class="scr" id="s-bills"></section>
+  <section class="scr" id="s-me"></section>
+  <section class="scr" id="s-flow"></section>
+  <nav class="tabbar" id="nav">
+    <button data-s="home" class="on"><i data-lucide="house"></i>الرئيسية</button>
+    <button data-s="appts"><i data-lucide="calendar-check"></i>مواعيدي</button>
+    <button data-s="results"><i data-lucide="flask-conical"></i>نتائجي<em id="bRes" style="display:none"></em></button>
+    <button data-s="bills"><i data-lucide="receipt-text"></i>الفواتير</button>
+    <button data-s="me"><i data-lucide="user-round"></i>ملفي</button>
+  </nav>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+// في التشغيل الفعلي المرضى التجريبيين مش موجودين: التطبيق يحتاج دخول المريض الحقيقي (برقم هاتفه) — لين يتفعّل يطلع شرح بدل شاشة فاضية
+const NOPAT = !HD.pat(HD.ME);
+const ME = HD.ME, me = HD.pat(ME) || { mrn: ME, name: 'مريض', phone: '-' }, FAMILY = HD.PATIENTS.filter(p => p.phone === me.phone);
+let cur = 'home', flow = null;
+const seenKey = 'hosp.patient.seen';
+const seen = UI.load(seenKey, { res: [] });
+
+function go(s) { cur = s; flow = null; document.querySelectorAll('.scr').forEach(x => x.classList.toggle('on', x.id === 's-' + s)); document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.s === s)); render(); }
+const activeSos = d => d.sos.filter(s => s.mrn === ME && !['arrived', 'cancel'].includes(s.status) || (s.mrn === ME && s.status === 'arrived' && Date.now() - s.arrived < 5 * 60000)).pop();
+const myBookings = d => d.bookings.filter(b => FAMILY.some(f => f.mrn === b.mrn));
+
+/* ===== الرئيسية ===== */
+function home(d) {
+  const h = new Date().getHours(), s = activeSos(d);
+  const next = myBookings(d).filter(b => ['booked', 'waiting', 'in'].includes(b.status)).sort((a, b) => a.at - b.at)[0];
+  const ready = d.orders.filter(o => o.mrn === ME && o.status === 'ready' && !seen.res.includes(o.id));
+  const rxReady = d.rx.find(r => r.mrn === ME && r.status === 'ready');
+  const inv = d.invoices.find(i => FAMILY.some(f => f.mrn === i.mrn) && i.status === 'open');
+  $('s-home').innerHTML = `
+    <div class="hi"><span class="lm"><i data-lucide="hospital"></i></span><div><h1>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${me.name.split(' ')[0]}</h1><p>${HOSP.name} • ملف ${me.mrn}</p></div><button class="bell" data-s="results"><i data-lucide="bell"></i>${ready.length ? `<em>${ready.length}</em>` : ''}</button></div>
+    ${s ? trackCard(d, s) : `<div class="sosbox"><div class="sosbtn" id="sos"><svg class="ring" viewBox="0 0 104 104"><circle cx="52" cy="52" r="50" id="ring"/></svg>SOS</div><div style="z-index:1"><b>زر الطوارئ</b><p>اضغط مطوّل 2 ثانية — موقعك وملفك الطبي يوصلوا للإسعاف فوراً وتطلعلك أقرب سيارة</p></div></div>`}
+    <div class="qa">
+      <button data-flow="book"><span class="ico t-accent"><i data-lucide="calendar-plus"></i></span>احجز طبيب</button>
+      <button data-flow="amb"><span class="ico t-red"><i data-lucide="ambulance"></i></span>اطلب إسعاف</button>
+      <button data-s="results"><span class="ico t-violet"><i data-lucide="flask-conical"></i></span>نتائجي</button>
+      <button data-flow="rx"><span class="ico t-green"><i data-lucide="pill"></i></span>وصفاتي</button>
+      <button data-flow="video"><span class="ico t-blue"><i data-lucide="video"></i></span>استشارة فيديو</button>
+      <button data-flow="home"><span class="ico t-pink"><i data-lucide="house-plus"></i></span>زيارة منزلية</button>
+      <button data-flow="labhome"><span class="ico t-amber"><i data-lucide="syringe"></i></span>سحب دم بالبيت</button>
+      <button data-s="me"><span class="ico t-gray"><i data-lucide="users"></i></span>العائلة</button>
+    </div>
+    ${teleCard(d)}${homeCard(d)}
+    ${ready.length ? `<div class="notice blue" data-s="results"><i data-lucide="flask-conical"></i><div><b>${ready.length} نتائج جديدة جاهزة</b><br>اضغط باش تشوفها</div></div>` : ''}
+    ${rxReady ? `<div class="notice"><i data-lucide="pill"></i><div><b>دواك جاهز في الصيدلية</b><br>وصفة ${rxReady.no} — تقدر تستلمه أو نوصلوهولك</div></div>` : ''}
+    ${inv ? `<div class="notice amber" data-s="bills"><i data-lucide="receipt-text"></i><div><b>فاتورة مفتوحة ${UI.money(AB.invSplit(inv).patient)}</b><br>ادفع من التطبيق بسداد أو البطاقة</div></div>` : ''}
+    <div class="m-sec">موعدك الجاي <button data-s="appts">كل المواعيد</button></div>
+    ${next ? apptCard(d, next) : `<div class="m-card" style="padding:18px;text-align:center;color:var(--text3)">ما عندكش مواعيد — <a style="color:var(--accent);font-weight:600" data-flow="book">احجز توا</a></div>`}
+    <div class="m-sec">نصيحة اليوم</div>
+    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-green"><i data-lucide="heart-pulse"></i></span><div style="font-size:13px;line-height:1.8;color:var(--text2)">مشي 30 دقيقة يومياً ينزّل السكر التراكمي بشكل واضح. آخر نتيجتك كانت <b style="color:var(--amber-t)">7.4%</b> — هدفك أقل من 7.</div></div>`;
+  bindSos();
+}
+function apptCard(d, b) {
+  const D = HD.doc(b.doctor), P = AB.person(d, b.mrn);
+  const ahead = b.status === 'waiting' ? d.bookings.filter(x => x.doctor === b.doctor && x.status === 'waiting' && x.arrived < b.arrived).length : 0;
+  const isToday = AB.todayKey(b.at) === AB.todayKey();
+  return `<div class="appt"><div class="r">${UI.av(D.name)}<div><b style="font-size:16px">${D.full}</b><small style="display:block">${D.title}${P.mrn !== ME ? ' • لـ ' + P.name.split(' ')[0] : ''}</small></div></div>
+    <div class="when"><span><i data-lucide="calendar"></i>${AB.dateLabel(b.at)}</span><span><i data-lucide="clock"></i>${b.slot}</span><span><i data-lucide="door-open"></i>غرفة ${D.room}</span></div>
+    ${b.status === 'booked' ? (isToday ? `<button class="btn" data-checkin="${b.id}"><i data-lucide="map-pin-check"></i>وصلت المستشفى — سجّل وصولي</button>` : `<div style="font-size:12.5px;opacity:.9;z-index:1">كود الحجز <b style="font-size:16px;letter-spacing:.1em">${b.code}</b> • نذكّرك قبلها بيوم على الواتساب</div>`)
+      : b.status === 'waiting' ? `<div class="queue" style="z-index:1;color:var(--text)"><div><small style="color:var(--text3)">رقمك</small><div class="n">${b.ticket}</div></div><div style="font-size:13px;line-height:1.7">${ahead ? `قدامك <b>${ahead}</b> ${ahead === 1 ? 'مريض' : 'مرضى'}<br><span style="color:var(--text3)">تقريباً ${ahead * 12} دقيقة</span>` : '<b style="color:var(--green)">انت التالي!</b><br><span style="color:var(--text3)">قرّب لباب العيادة</span>'}</div></div>`
+      : `<div class="queue" style="z-index:1;color:var(--text)"><span class="ico t-green"><i data-lucide="megaphone"></i></span><div><b>تفضل لغرفة ${D.room}</b><br><small style="color:var(--text3)">${D.name} ينتظرك توا</small></div></div>`}</div>`;
+}
+
+/* ===== تتبع الإسعاف ===== */
+const STEPS = [['new', 'استلمنا طلبك', 'radio'], ['assigned', 'اتحددت أقرب سيارة', 'ambulance'], ['enroute', 'السيارة في الطريق ليك', 'navigation'], ['onscene', 'المسعفين وصلوا عندك', 'user-check'], ['transport', 'في الطريق للمستشفى', 'route'], ['arrived', 'وصلتوا الطوارئ — السرير جاهز', 'hospital']];
+function trackCard(d, s) {
+  const i = STEPS.findIndex(x => x[0] === s.status), U = HD.UNITS.find(u => u.id === s.unit), eta = AB.etaMin(s);
+  return `<div class="track"><div class="map" id="tmap">${mapFor(d, s)}</div>
+    <div style="padding:14px 16px 4px;display:flex;align-items:center;gap:12px"><span class="ico t-red ${s.status === 'new' ? 'pulse-red' : ''}"><i data-lucide="ambulance"></i></span><div><b style="font-size:15px">${s.status === 'arrived' ? 'وصلت بالسلامة' : eta ? `السيارة توصل خلال ${eta} د` : 'نحددوا في أقرب سيارة…'}</b><small style="display:block;color:var(--text3);font-size:12.5px">${U ? `سيارة ${U.id} • ${U.plate} • ${U.crew[0]}` : 'طلب ' + s.no + ' • ' + s.area}</small></div>${U ? `<button class="btn icon" style="margin-inline-start:auto" data-call><i data-lucide="phone"></i></button>` : ''}</div>
+    <div class="steps">${STEPS.map(([k, l, ic], j) => `<div class="st ${j < i || s.status === 'arrived' ? 'done' : j === i ? 'cur' : ''}"><i class="k"><i data-lucide="${j < i || s.status === 'arrived' ? 'check' : ic}"></i></i>${l}${j === 0 ? `<span class="muted" style="margin-inline-start:auto;font-weight:400">${AB.fmt(s.at)}</span>` : ''}</div>`).join('')}</div>
+    <div style="padding:0 16px 14px;font-size:12.5px;color:var(--text3);display:flex;gap:8px;align-items:center"><i data-lucide="shield-check" class="sm"></i>المسعفين شايفين ملفك: فصيلة ${me.blood}، حساسية ${me.allergies.join('، ') || 'لا'}، ${me.chronic.join('، ')}</div>
+    ${s.status === 'new' ? `<div style="padding:0 16px 16px"><button class="btn danger" style="width:100%" data-cancel="${s.id}">إلغاء الطلب</button></div>` : ''}</div>`;
+}
+function mapFor(d, s) {
+  const p = AB.unitPos(d, s.unit), tgt = s.status === 'transport' ? HD.HOSP_POS : [s.x, s.y];
+  const amb = s.unit && p && p.x != null ? `<line x1="${p.x}" y1="${p.y}" x2="${tgt[0]}" y2="${tgt[1]}" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 6" opacity=".6"/><g transform="translate(${p.x} ${p.y})"><circle r="16" fill="#dc2626" opacity=".18"/><rect x="-11" y="-11" width="22" height="22" rx="7" fill="#dc2626"/><path d="M-5 -1h10M0 -6v10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g>` : '';
+  const pin = s.status !== 'transport' && s.status !== 'arrived' ? `<g transform="translate(${s.x} ${s.y})"><circle r="${s.status === 'new' ? 26 : 16}" fill="#2563eb" opacity=".15"><animate attributeName="r" values="12;28;12" dur="2s" repeatCount="indefinite"/></circle><circle r="8" fill="#2563eb" stroke="#fff" stroke-width="3"/></g>` : '';
+  return HD.mapSvg(pin + amb);
+}
+let hold = null;
+function bindSos() {
+  const b = $('sos'); if (!b) return;
+  const ring = $('ring');
+  const start = e => { e.preventDefault(); const t0 = Date.now(); ring.style.transition = 'stroke-dashoffset 2s linear'; ring.style.strokeDashoffset = 0; navigator.vibrate && navigator.vibrate(50); hold = setTimeout(() => { fire('sos', 'زر الطوارئ — حالة طارئة', me.mrn); }, 2000); };
+  const stop = () => { clearTimeout(hold); ring.style.transition = 'stroke-dashoffset .2s'; ring.style.strokeDashoffset = 314; };
+  b.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+}
+/* الموقع الحقيقي من GPS الموبايل — الطلب ينبعت فوراً، والموقع يلحقه أول ما يتحدد (ما نستنوش في حالة طارئة) */
+let GEO = { st: 'idle' };
+const GEO_ERR = { denied: 'رفضت إذن الموقع — فعّله من إعدادات المتصفح للموقع هذا', timeout: 'الـ GPS طوّل — جرب جنب شباك أو في مكان مفتوح', unavailable: 'خدمة الموقع مقفولة في الموبايل — فعّلها من الإعدادات', unsupported: 'المتصفح هذا ما يدعمش تحديد الموقع', insecure: 'افتح التطبيق من الرابط الآمن (https) باش يخدم تحديد الموقع' };
+function locate(cb) {
+  const done = g => { geoBox(); cb && cb(g); };
+  if (!navigator.geolocation) { GEO = { st: 'err', err: 'unsupported' }; return done(GEO); }
+  if (!window.isSecureContext) { GEO = { st: 'err', err: 'insecure' }; return done(GEO); }
+  if (GEO.st !== 'ok') GEO = { st: 'wait' }; geoBox();
+  navigator.geolocation.getCurrentPosition(p => { GEO = { st: 'ok', lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: Date.now() }; done(GEO); },
+    e => { GEO = { st: 'err', err: e.code === 1 ? 'denied' : e.code === 3 ? 'timeout' : 'unavailable' }; done(GEO); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+function geoBox() {
+  const el = $('geoBox'); if (!el) return;
+  el.innerHTML = GEO.st === 'ok' ? `<div class="notice" style="background:#e7f7ee;color:#0e7c4a"><i data-lucide="locate-fixed"></i><div><b>موقعك اتحدد بالـ GPS</b> — دقة ${GEO.acc} متر<br><small>المسعفين يوصلوا لنفس النقطة</small></div></div>`
+    : GEO.st === 'wait' ? '<div class="notice amber"><i data-lucide="loader"></i><div><b>جاري تحديد موقعك…</b><br><small>اسمح للمتصفح ياخذ الموقع لو سألك</small></div></div>'
+    : GEO.st === 'err' ? `<div class="notice" style="background:#fdecec;color:#b42318"><i data-lucide="map-pin-off"></i><div><b>ما قدرناش نحددوا موقعك</b><br><small>${GEO_ERR[GEO.err] || ''}</small><br><button class="btn sm" data-relocate style="margin-top:6px">حاول مرة ثانية</button><small style="display:block;margin-top:6px">تقدر تبعت الطلب عادي — مركز الإسعاف يتصل بيك ويحدد المكان</small></div></div>` : '';
+  UI.icons();
+}
+function fire(kind, reason, mrn, area, extra) {
+  navigator.vibrate && navigator.vibrate([100, 60, 100]);
+  const fresh = GEO.st === 'ok' && Date.now() - GEO.at < 120000;
+  const s = AB.update(d => AB.sos(d, Object.assign({ mrn, kind, reason, area: area || null, source: 'app' }, fresh ? { geo: GEO } : {}, extra || {})));
+  if (!fresh) locate(g => AB.update(d => AB.geoSet(d, d.sos.find(x => x.id === s.id), g.st === 'ok' ? g : { err: g.err })));
+  UI.toast(fresh ? 'طلبك وصل مركز الإسعاف مع موقعك — خليك قريب من تلفونك' : 'طلبك وصل مركز الإسعاف — جاري إرسال موقعك، خليك قريب من تلفونك');
+  go('home');
+}
+
+/* ===== المواعيد ===== */
+function appts(d) {
+  const L = myBookings(d).sort((a, b) => b.at - a.at), up = L.filter(b => ['booked', 'waiting', 'in'].includes(b.status)).reverse(), past = L.filter(b => b.status === 'done');
+  $('s-appts').innerHTML = `<div class="back">مواعيدي<button class="btn sm primary" style="margin-inline-start:auto;width:auto;padding:0 12px" data-flow="book"><i data-lucide="plus"></i>حجز</button></div>
+    ${up.map(b => apptCard(d, b)).join('') || '<div class="empty"><i data-lucide="calendar-x"></i>ما فيش مواعيد قادمة</div>'}
+    <div class="m-sec">الزيارات السابقة</div>
+    <div class="m-card">${past.map(b => { const D = HD.doc(b.doctor); return `<div class="res">${UI.av(D.name)}<div><b>${D.full}</b><small>${HD.dept(b.dept).name} • ${AB.dateLabel(b.at)}${b.dx ? '<br>' + UI.esc(b.dx) : ''}</small></div><button class="btn sm end" data-rate="${b.id}"><i data-lucide="star"></i>قيّم</button></div>`; }).join('') || '<div class="empty">ما فيش</div>'}</div>`;
+}
+
+/* ===== النتائج ===== */
+function results(d) {
+  const L = d.orders.filter(o => FAMILY.some(f => f.mrn === o.mrn)).sort((a, b) => b.at - a.at);
+  const newIds = L.filter(o => o.status === 'ready').map(o => o.id);
+  $('s-results').innerHTML = `<div class="back">النتائج والتحاليل</div>
+    <div class="m-card" style="padding:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>السكر التراكمي — آخر 4 مرات</b><span class="chip amber">يتحسن</span></div>${spark([8.6, 8.1, 7.9, 7.4], ['مارس', 'مايو', 'أغسطس', 'نوفمبر'])}</div>
+    <div class="m-card">${L.map(o => { const T = HD.test(o.test), P = AB.person(d, o.mrn), isNew = o.status === 'ready' && !seen.res.includes(o.id);
+      return `<div class="res"><span class="ico ${T.kind === 'lab' ? 't-violet' : 't-blue'}"><i data-lucide="${T.kind === 'lab' ? 'test-tube' : 'scan'}"></i></span><div><b>${T.name}${isNew ? ' <span class="chip blue" style="height:20px">جديد</span>' : ''}</b><small>${o.result ? UI.esc(o.result.text) : ({ ordered: 'في انتظار سحب العينة', collected: 'العينة في المختبر', processing: 'قيد التحليل' })[o.status]} • ${AB.dateLabel(o.at)}${P.mrn !== ME ? ' • ' + P.name.split(' ')[0] : ''}</small></div><div class="end">${o.result ? UI.flagChip(o.result.flag) : '<span class="chip">قيد التنفيذ</span>'}</div></div>`; }).join('') || '<div class="empty">ما فيش نتائج</div>'}</div>
+    <button class="btn" data-pdfres><i data-lucide="file-down"></i>نزّل كل النتائج PDF</button>`;
+  seen.res = [...new Set(seen.res.concat(newIds))]; UI.save(seenKey, seen);
+}
+function spark(vals, labels) { const W = 300, H = 70, max = 9, min = 6, st = W / (vals.length - 1), p = vals.map((v, i) => [i * st, H - (v - min) / (max - min) * H]); return `<svg viewBox="-10 -10 ${W + 20} ${H + 34}" style="width:100%;height:110px"><line x1="0" x2="${W}" y1="${H - (7 - min) / (max - min) * H}" y2="${H - (7 - min) / (max - min) * H}" stroke="#16a34a" stroke-dasharray="4 4"/><text x="${W}" y="${H - (7 - min) / (max - min) * H - 5}" font-size="10" fill="#16a34a" text-anchor="end">الهدف 7%</text><path d="M${p.map(x => x.join(' ')).join(' L')}" fill="none" stroke="#1d5fb4" stroke-width="3"/>${p.map((x, i) => `<circle cx="${x[0]}" cy="${x[1]}" r="4.5" fill="#fff" stroke="#1d5fb4" stroke-width="2.5"/><text x="${x[0]}" y="${x[1] - 10}" font-size="11" text-anchor="middle" font-weight="700" fill="#0f172a">${vals[i]}</text><text x="${x[0]}" y="${H + 20}" font-size="10.5" text-anchor="middle" fill="#94a3b8">${labels[i]}</text>`).join('')}</svg>`; }
+
+/* ===== الفواتير ===== */
+function bills(d) {
+  const L = d.invoices.filter(i => FAMILY.some(f => f.mrn === i.mrn)).sort((a, b) => b.at - a.at);
+  $('s-bills').innerHTML = `<div class="back">الفواتير والدفع</div>
+    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-blue"><i data-lucide="shield-check"></i></span><div><b>${HD.ins(me.insurer).name}</b><small style="display:block;color:var(--text3)">تغطية ${HD.ins(me.insurer).cover}% • الحد السنوي ${UI.money(HD.ins(me.insurer).limit)} • المستخدم 2,140 د.ل</small></div></div>
+    ${L.map(i => { const s = AB.invSplit(i); return `<div class="m-card"><div class="res"><span class="ico ${i.status === 'paid' ? 't-green' : 't-amber'}"><i data-lucide="receipt-text"></i></span><div><b>${i.id}</b><small>${AB.dateLabel(i.at)} • ${AB.patName(d, i.mrn)}</small></div><div class="end">${i.status === 'paid' ? '<span class="chip green">مدفوعة</span>' : '<span class="chip amber">مستحقة</span>'}</div></div>
+      <div style="padding:0 14px 12px;font-size:13px;color:var(--text2)">${i.items.map(x => `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${x.name}</span><span>${UI.money(x.amt)}</span></div>`).join('')}
+      <div style="display:flex;justify-content:space-between;padding:6px 0 0;border-top:1px dashed var(--line2);margin-top:6px"><span>على التأمين</span><span>${UI.money(s.insurer)}</span></div><div style="display:flex;justify-content:space-between;font-weight:700;color:var(--text)"><span>عليك</span><span>${UI.money(s.patient)}</span></div>
+      ${i.status === 'open' && s.patient > 0 ? `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary sm" style="flex:1" data-pay="${i.id}" data-via="سداد"><i data-lucide="smartphone"></i>ادفع بسداد</button><button class="btn sm" style="flex:1" data-pay="${i.id}" data-via="بطاقة مصرفية"><i data-lucide="credit-card"></i>بطاقة</button></div>` : ''}</div></div>`; }).join('') || '<div class="empty">ما فيش فواتير</div>'}`;
+}
+
+/* ===== ملفي ===== */
+function profile(d) {
+  $('s-me').innerHTML = `<div class="back">ملفي الطبي</div>
+    <div class="m-card" style="padding:16px;display:flex;gap:14px;align-items:center">${UI.av(me.name, 56)}<div><b style="font-size:17px">${me.name}</b><small style="display:block;color:var(--text3)">ملف ${me.mrn} • ${me.age} سنة • ${me.phone}</small></div></div>
+    <div class="qa" style="grid-template-columns:repeat(3,1fr)">
+      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الفصيلة</small><b style="display:block;font-size:20px;color:var(--red)">${me.blood}</b></div>
+      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الوزن</small><b style="display:block;font-size:20px">86 <small style="font-size:12px">كجم</small></b></div>
+      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الضغط</small><b style="display:block;font-size:20px">128/82</b></div>
+    </div>
+    <div class="m-card"><div class="res"><span class="ico t-red"><i data-lucide="triangle-alert"></i></span><div><b>الحساسية</b><small>${me.allergies.join('، ') || 'لا يوجد'}</small></div></div><div class="res"><span class="ico t-amber"><i data-lucide="activity"></i></span><div><b>الأمراض المزمنة</b><small>${me.chronic.join('، ')}</small></div></div><div class="res"><span class="ico t-green"><i data-lucide="syringe"></i></span><div><b>التطعيمات</b><small>الإنفلونزا الموسمية — أكتوبر 2026</small></div></div></div>
+    <div class="m-sec">العائلة على نفس الحساب</div>
+    <div class="m-card">${FAMILY.map(p => `<div class="res">${UI.av(p.name)}<div><b>${p.name}</b><small>ملف ${p.mrn} • ${p.age} سنة${p.chronic.length ? ' • ' + p.chronic.join('، ') : ''}</small></div></div>`).join('')}<div class="res" style="color:var(--accent);font-weight:600"><i data-lucide="user-plus"></i>أضف فرد من العائلة</div></div>
+    <div class="m-card"><div class="res" data-flow="rx"><span class="ico t-green"><i data-lucide="pill"></i></span><div><b>وصفاتي وتذكير الدواء</b><small>3 أدوية • تذكير على التلفون</small></div><i data-lucide="chevron-left" class="end muted"></i></div><div class="res" data-cardpdf><span class="ico t-accent"><i data-lucide="id-card"></i></span><div><b>بطاقة المريض الرقمية</b><small>QR للاستقبال والكشك</small></div><i data-lucide="chevron-left" class="end muted"></i></div></div>`;
+}
+
+/* ===== الشاشات الفرعية ===== */
+function showFlow(html) { flow = true; document.querySelectorAll('.scr').forEach(x => x.classList.toggle('on', x.id === 's-flow')); $('s-flow').innerHTML = html; UI.icons(); $('s-flow').scrollTop = 0; }
+let B = {};
+function bookStep(step) {
+  B.step = step;
+  if (step === 1) return showFlow(`<div class="back"><button data-s="home"><i data-lucide="arrow-right"></i></button>احجز موعد</div>
+    <div style="font-size:13px;color:var(--text2)">اختار التخصص</div>
+    <div class="grid-d">${HD.DEPTS.filter(x => x[0] !== 'er').map(([id, n, ic, c]) => `<button data-dept="${id}"><span class="ico ${c}"><i data-lucide="${ic}"></i></span>${n}</button>`).join('')}</div>`);
+  if (step === 2) { const L = HD.DOCTORS.filter(x => x.dept === B.dept);
+    return showFlow(`<div class="back"><button data-bstep="1"><i data-lucide="arrow-right"></i></button>${HD.dept(B.dept).name}</div>
+    <div class="m-card">${L.map(D => `<div class="doc" data-doc="${D.id}">${UI.av(D.name, 50)}<div style="flex:1"><b>${D.full}</b><small>${D.title} • خبرة ${D.yrs} سنة</small><div style="margin:3px 0">${UI.dutyChip(AB.read().onDuty, D.id, true)}</div><div class="meta"><span><i data-lucide="star" class="sm" style="color:#f59e0b;fill:#f59e0b"></i> ${D.rating}</span><span>${UI.money(D.fee)}</span><span>${D.days.length} أيام بالأسبوع</span></div></div><i data-lucide="chevron-left" class="muted"></i></div>`).join('')}</div>`); }
+  if (step === 3) { const D = HD.doc(B.doctor), days = []; for (let i = 0; days.length < 7 && i < 21; i++) { const t = Date.now() + i * 864e5; if (D.days.includes(new Date(t).getDay())) days.push(t); }
+    if (!B.day) B.day = days[0];
+    const d = AB.read(), taken = d.bookings.filter(b => b.doctor === D.id && AB.todayKey(b.at) === AB.todayKey(B.day)).map(b => b.slot);
+    const slots = []; for (let h = D.hours[0]; h < D.hours[1]; h++) for (const m of [0, 20, 40]) slots.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+    const nowHM = AB.fmt(Date.now()), isToday = AB.todayKey(B.day) === AB.todayKey();
+    return showFlow(`<div class="back"><button data-bstep="2"><i data-lucide="arrow-right"></i></button>اختار الوقت</div>
+    <div class="m-card doc">${UI.av(D.name, 50)}<div><b>${D.full}</b><small>${D.title} • غرفة ${D.room}</small></div></div>
+    <div class="days">${days.map(t => { const x = new Date(t); return `<button data-day="${t}" class="${AB.todayKey(t) === AB.todayKey(B.day) ? 'on' : ''}">${AB.dateLabel(t).split(' ')[0]}<b>${x.getDate()}</b>${x.toLocaleDateString('ar-LY', { month: 'short' })}</button>`; }).join('')}</div>
+    <div class="slots">${slots.map(s => `<button data-slot="${s}" class="${B.slot === s ? 'on' : ''}" ${taken.includes(s) || (isToday && s < nowHM) ? 'disabled' : ''}>${s}</button>`).join('')}</div>
+    <button class="btn primary" ${B.slot ? '' : 'disabled style="opacity:.5"'} data-bstep="4">متابعة</button>`); }
+  if (step === 4) { const D = HD.doc(B.doctor); B.for = B.for || ME; B.pay = B.pay || 'online';
+    const s = AB.invSplit({ items: [{ amt: D.fee }], insurer: AB.person(AB.read(), B.for).insurer });
+    return showFlow(`<div class="back"><button data-bstep="3"><i data-lucide="arrow-right"></i></button>تأكيد الحجز</div>
+    <div class="m-card doc">${UI.av(D.name, 50)}<div><b>${D.full}</b><small>${AB.dateLabel(B.day)} • الساعة ${B.slot} • غرفة ${D.room}</small></div></div>
+    <div style="font-size:13px;color:var(--text2)">الموعد لمين؟</div>
+    ${FAMILY.map(p => `<div class="opt ${B.for === p.mrn ? 'on' : ''}" data-for="${p.mrn}">${UI.av(p.name)}<div><b>${p.name}</b><small>${p.mrn === ME ? 'انا' : p.age + ' سنة'}</small></div></div>`).join('')}
+    <div style="font-size:13px;color:var(--text2)">الدفع</div>
+    <div class="opt ${B.pay === 'online' ? 'on' : ''}" data-pay-opt="online"><i data-lucide="smartphone"></i><div><b>ادفع توا بسداد أو البطاقة</b><small>وادخل على طول بدون طابور الخزينة</small></div></div>
+    <div class="opt ${B.pay === 'desk' ? 'on' : ''}" data-pay-opt="desk"><i data-lucide="wallet"></i><div><b>ادفع في المستشفى</b><small>كاش أو بطاقة عند الاستقبال</small></div></div>
+    <div class="m-card" style="padding:12px 14px;font-size:13px"><div style="display:flex;justify-content:space-between"><span>سعر الكشف</span><span>${UI.money(D.fee)}</span></div><div style="display:flex;justify-content:space-between;color:var(--green)"><span>${s.I.name} (${s.I.cover}%)</span><span>− ${UI.money(s.insurer)}</span></div><div style="display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-top:4px"><span>عليك</span><span>${UI.money(s.patient)}</span></div></div>
+    <button class="btn primary" data-confirm><i data-lucide="check"></i>أكّد الحجز</button>`); }
+}
+function confirmBook() {
+  const D = HD.doc(B.doctor), [h, m] = B.slot.split(':').map(Number), t = new Date(B.day); t.setHours(h, m, 0, 0);
+  const b = AB.update(d => AB.book(d, { mrn: B.for, doctor: D.id, at: t.getTime(), slot: B.slot, source: 'app', paid: B.pay === 'online' }));
+  if (B.pay === 'online') AB.update(d => { const inv = AB.charge(d, B.for, `كشف ${HD.dept(D.dept).name} — ${D.name} (حجز أونلاين)`, D.fee, 'visit'); inv.status = 'paid'; inv.paidVia = 'سداد'; inv.paidAt = Date.now(); });
+  showFlow(`<div class="ok-big" style="margin-top:20px"><span class="c"><i data-lucide="calendar-check"></i></span><b style="font-size:20px">تم الحجز</b><span style="color:var(--text2);font-size:14px">${D.full} • ${AB.dateLabel(t)} الساعة ${B.slot}</span></div>
+    <div style="display:flex;justify-content:center"><div class="qr" id="bqr"></div></div>
+    <div style="text-align:center;font-size:13px;color:var(--text2)">كود الحجز <b style="font-size:20px;letter-spacing:.15em;color:var(--text)">${b.code}</b><br>وري الكود في الكشك أو الاستقبال، أو سجّل وصولك من التطبيق</div>
+    <div class="notice"><i data-lucide="message-circle"></i>انبعتلك تأكيد على الواتساب، ونذكّرك قبل الموعد</div>
+    <button class="btn primary" data-s="home">تمام</button>`);
+  qrInto($('bqr'), 'HSP-BOOK:' + b.id + ':' + b.code);
+  B = {};
+}
+function qrInto(el, text) { const s = document.createElement('script'); const put = () => { if (!window.qrcode) { el.innerHTML = '<div style="display:grid;place-items:center;height:100%;font-size:12px;color:#94a3b8">QR</div>'; return; } const q = qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }; if (window.qrcode) return put(); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = put; document.head.append(s); }
+let A = {};
+function ambFlow() {
+  A.reason = A.reason || ''; A.for = A.for || ME; A.area = A.area || ''; setTimeout(() => (GEO.st === 'wait' || (GEO.st === 'ok' && Date.now() - GEO.at < 120000)) ? geoBox() : locate(), 30);
+  const R = [['حادث سير', 'car'], ['ألم في الصدر', 'heart-pulse'], ['ضيق تنفس', 'wind'], ['إغماء', 'user-x'], ['ولادة', 'baby'], ['كسر أو سقوط', 'bone'], ['نزيف', 'droplet'], ['نقل مريض (غير طارئ)', 'bed']];
+  showFlow(`<div class="back"><button data-s="home"><i data-lucide="arrow-right"></i></button>طلب سيارة إسعاف</div>
+    <div class="notice amber"><i data-lucide="phone-call"></i><div>لو الحالة خطيرة جداً اتصل على <b>${HOSP.hotline}</b> أو اضغط زر SOS</div></div>
+    <div style="font-size:13px;color:var(--text2)">شنو الحالة؟</div>
+    <div class="chips">${R.map(([r, ic]) => `<button data-reason="${r}" class="${A.reason === r ? 'on' : ''}"><i data-lucide="${ic}" class="sm"></i>${r}</button>`).join('')}</div>
+    <div style="font-size:13px;color:var(--text2)">للمريض</div>
+    <div class="chips">${FAMILY.map(p => `<button data-afor="${p.mrn}" class="${A.for === p.mrn ? 'on' : ''}" style="${A.for === p.mrn ? 'background:var(--accent)' : ''}">${p.name.split(' ')[0]}</button>`).join('')}<button data-afor="other" class="${A.for === 'other' ? 'on' : ''}" style="${A.for === 'other' ? 'background:var(--accent)' : ''}">شخص آخر</button></div>
+    <div id="geoBox"></div>
+    <div class="field"><label>المنطقة (اختياري — لو الـ GPS ما خدمش)</label><select class="input" id="aArea"><option value="">— الموقع من الـ GPS —</option>${HD.AREAS.map(a => `<option ${a[0] === A.area ? 'selected' : ''}>${a[0]}</option>`).join('')}</select></div>
+    <div class="field"><label>ملاحظة للمسعفين (اختياري)</label><input class="input" id="aNote" placeholder="مثلاً: الدور الثالث، العمارة جنب الجامع"></div>
+    <button class="btn danger on" style="height:48px;font-size:15px" data-sendamb><i data-lucide="ambulance"></i>أرسل الإسعاف</button>`);
+}
+function rxFlow() {
+  const d = AB.read(), L = d.rx.filter(r => FAMILY.some(f => f.mrn === r.mrn)).sort((a, b) => b.at - a.at);
+  showFlow(`<div class="back"><button data-s="home"><i data-lucide="arrow-right"></i></button>وصفاتي</div>
+    ${L.map(r => `<div class="m-card"><div class="res"><span class="ico t-green"><i data-lucide="pill"></i></span><div><b>${r.no} — ${HD.doc(r.doctor).name}</b><small>${AB.dateLabel(r.at)} • ${AB.patName(d, r.mrn)}</small></div><div class="end">${r.status === 'done' ? '<span class="chip green">استلمتها</span>' : r.status === 'ready' ? '<span class="chip blue">جاهزة</span>' : '<span class="chip amber">قيد التحضير</span>'}</div></div>
+      <div style="padding:0 14px 12px">${r.items.map(i => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><i data-lucide="alarm-clock" class="sm" style="color:var(--accent)"></i><div><b style="font-weight:600">${i.drug}</b><small style="display:block;color:var(--text3)">${i.dose} • ${i.days} يوم</small></div></div>`).join('')}
+      ${r.status !== 'done' ? `<button class="btn sm" style="width:100%;margin-top:6px" data-deliver="${r.id}"><i data-lucide="bike"></i>وصّلهولي للبيت (10 د.ل)</button>` : `<button class="btn sm" style="width:100%;margin-top:6px" data-refill="${r.id}"><i data-lucide="repeat"></i>اطلب تجديد الوصفة</button>`}</div></div>`).join('')}`);
+}
+
+/* ===== استشارة الفيديو ===== */
+let TV = {};
+const myTele = d => d.tele.filter(t => FAMILY.some(f => f.mrn === t.mrn) && (t.status !== 'done' || Date.now() - t.done < 10 * 60000)).pop();
+function teleCard(d) {
+  const t = myTele(d); if (!t) return ''; const D = HD.doc(t.doctor);
+  if (t.status === 'waiting') return `<div class="notice blue"><i data-lucide="video"></i><div><b>استشارة فيديو مع ${D.full}</b><br>انت في غرفة الانتظار — نبلغوك أول ما يدخل الطبيب</div></div>`;
+  if (t.status === 'live') return `<div class="notice" style="background:var(--green-bg);color:#047857" data-join><i data-lucide="phone-call"></i><div><b>${D.full} في المكالمة توا!</b><br>اضغط باش تدخل</div></div>`;
+  return `<div class="notice"><i data-lucide="circle-check"></i><div><b>الاستشارة خلصت — ${UI.esc(t.dx || '')}</b><br>الوصفة وصلت الصيدلية وفي الطريق للبيت</div></div>`;
+}
+function videoFlow() {
+  const docs = HD.DOCTORS.filter(x => x.dept !== 'er');
+  showFlow(`<div class="back"><button data-s="home"><i data-lucide="arrow-right"></i></button>استشارة فيديو</div>
+    <div class="m-card" style="padding:14px;font-size:13px;line-height:1.8;color:var(--text2);display:flex;gap:10px"><i data-lucide="shield-check" style="color:var(--accent)"></i>كشف بالفيديو من بيتك — الوصفة توصلك للبيت والتحاليل نسحبوها عندك</div>
+    <div class="m-sec">اختار الطبيب</div>
+    ${docs.map((x, i) => `<div class="m-card" style="padding:12px 14px;display:flex;gap:12px;align-items:center;${TV.doctor === x.id ? 'box-shadow:0 0 0 2px var(--accent)' : ''}" data-tvdoc="${x.id}">${UI.av(x.name)}<div style="flex:1"><b>${x.full}</b><small style="display:block;color:var(--text3);font-size:12px">${x.title}</small></div><div style="text-align:left"><b style="font-size:13px">${Math.round(x.fee * .8)} د.ل</b><small style="display:block;font-size:11.5px;color:${i % 3 ? 'var(--green)' : 'var(--amber-t)'}">${i % 3 ? 'متاح توا' : 'بعد 20 د'}</small></div></div>`).join('')}
+    <div class="field"><label>شنو تحس بيه؟</label><input class="input" id="tvc" placeholder="مثلاً: كحة وحرارة من يومين"></div>
+    <button class="btn primary" style="height:48px" data-tvgo><i data-lucide="video"></i>ادخل غرفة الانتظار</button>`);
+}
+function callScreen(d) {
+  const t = myTele(d), D = HD.doc(t.doctor);
+  showFlow(`<div style="flex:1;margin:-18px -16px -22px;background:radial-gradient(circle at 50% 30%,#1e3a5f,#0b1220 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:100%;position:relative">
+    <div class="av t-accent" style="width:110px;height:110px;font-size:36px;box-shadow:0 0 0 10px rgba(91,155,213,.12)">${D.name.replace('د. ', '')[0]}</div><b style="font-size:20px">${D.full}</b><small style="opacity:.75">${D.title} • متصل</small>
+    <div style="position:absolute;top:20px;left:16px;width:90px;height:120px;border-radius:14px;background:#334155;display:grid;place-items:center;font-size:12px">${UI.esc(me.name.split(' ')[0])}</div>
+    <div style="display:flex;gap:14px;margin-top:30px"><button style="width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;display:grid;place-items:center"><i data-lucide="mic"></i></button><button style="width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;display:grid;place-items:center"><i data-lucide="video"></i></button><button data-s="home" style="width:56px;height:56px;border-radius:50%;background:#dc2626;color:#fff;display:grid;place-items:center"><i data-lucide="phone-off"></i></button></div></div>`);
+}
+/* ===== الرعاية المنزلية وسحب الدم بالبيت ===== */
+let HC = {};
+const myHome = d => d.homecare.filter(h => FAMILY.some(f => f.mrn === h.mrn) && (h.status !== 'done' || Date.now() - h.done < 10 * 60000)).pop();
+function homeCard(d) {
+  const h = myHome(d); if (!h) return ''; const S = HD.HOME_SVC[h.kind], T = HD.HOME_TEAMS.find(t => t.id === h.team);
+  const txt = { new: 'استلمنا الطلب — نحددوا الفريق', sched: 'مجدول ' + h.when, enroute: `${T ? T.crew[0] : 'الفريق'} في الطريق — يوصل خلال ${AB.etaMin(h) || 1} د`, onsite: 'الفريق عندك توا', done: h.kind === 'lab' ? 'العينات في الطريق للمختبر — النتيجة تطلعلك هنا' : 'الزيارة خلصت — الملاحظات في ملفك' }[h.status];
+  return `<div class="notice" style="background:var(--pink-bg);color:var(--pink)"><i data-lucide="${S[2]}"></i><div><b>${S[0]}</b><br>${txt}</div></div>`;
+}
+function homeFlow() {
+  showFlow(`<div class="back"><button data-s="home"><i data-lucide="arrow-right"></i></button>${HC.kind === 'lab' ? 'سحب دم بالبيت' : 'رعاية منزلية'}</div>
+    <div class="m-sec">شنو تحتاج؟</div>
+    ${Object.entries(HD.HOME_SVC).map(([k, [n, p, ic]]) => `<div class="m-card" style="padding:12px 14px;display:flex;gap:12px;align-items:center;${HC.kind === k ? 'box-shadow:0 0 0 2px var(--accent)' : ''}" data-hck="${k}"><span class="ico t-pink"><i data-lucide="${ic}"></i></span><b style="flex:1">${n}</b><b style="font-size:13px">${p} د.ل</b></div>`).join('')}
+    ${HC.kind === 'lab' ? `<div class="field"><label>التحاليل</label><div style="display:flex;gap:6px;flex-wrap:wrap">${['cbc', 'fbs', 'hba1c', 'kft', 'lipid', 'vitd'].map(t => `<button class="chip ${(HC.tests || []).includes(t) ? 'accent' : ''}" data-hct="${t}">${HD.test(t).name.split(' ').slice(0, 2).join(' ')}</button>`).join('')}</div></div>` : ''}
+    <div class="field"><label>الموقع</label><select class="input" id="hca">${HD.AREAS.map(a => `<option>${a[0]}</option>`).join('')}</select></div>
+    <div class="field"><label>ملاحظة للفريق</label><input class="input" id="hcn" placeholder="مثلاً: الدور الثاني، العمارة جنب الصيدلية"></div>
+    <button class="btn primary" style="height:48px" data-hcgo><i data-lucide="send"></i>اطلب الفريق</button>`);
+}
+
+function render() {
+  if (NOPAT) { document.body.innerHTML = '<div style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:IBM Plex Sans Arabic,Tahoma,sans-serif;background:#eef3f9;direction:rtl"><div style="max-width:420px;background:#fff;border-radius:22px;padding:28px;text-align:center;box-shadow:0 12px 30px rgba(10,31,68,.08);line-height:1.9;color:#33476a"><div style="font-size:40px">📱</div><h2 style="color:#0a1f44;margin:6px 0">تطبيق المريض</h2><p>المنظومة في التشغيل الفعلي، وتطبيق المريض يتفعّل لما يتربط دخول المرضى برقم الهاتف.</p><p style="font-size:13px;color:#6b7d99">للحجز وطلب الإسعاف توّا: الاستقبال، أو خط الطوارئ ' + (HOSP.hotline || '') + '</p></div></div>'; return; }
+  const d = AB.read();
+  if (!flow) { if (cur === 'home') home(d); if (cur === 'appts') appts(d); if (cur === 'results') results(d); if (cur === 'bills') bills(d); if (cur === 'me') profile(d); }
+  const nr = d.orders.filter(o => o.mrn === ME && o.status === 'ready' && !seen.res.includes(o.id)).length;
+  $('bRes').style.display = nr ? '' : 'none'; $('bRes').textContent = nr;
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-s],[data-flow],[data-dept],[data-doc],[data-bstep],[data-day],[data-slot],[data-for],[data-pay-opt],[data-confirm],[data-reason],[data-afor],[data-relocate],[data-sendamb],[data-checkin],[data-pay],[data-cancel],[data-call],[data-rate],[data-deliver],[data-refill],[data-pdfres],[data-cardpdf],[data-tvdoc],[data-tvgo],[data-join],[data-hck],[data-hct],[data-hcgo],[data-star],[data-fbgo]');
+  if (!t) return; const ds = t.dataset;
+  if (ds.s) return go(ds.s);
+  if (ds.flow === 'book') { B = {}; return bookStep(1); }
+  if (ds.flow === 'amb') { A = {}; return ambFlow(); }
+  if (ds.flow === 'rx') return rxFlow();
+  if (ds.flow === 'video') { TV = {}; return videoFlow(); }
+  if (ds.flow === 'home') { HC = { kind: 'visit' }; return homeFlow(); }
+  if (ds.flow === 'labhome') { HC = { kind: 'lab', tests: ['cbc', 'hba1c'] }; return homeFlow(); }
+  if (ds.tvdoc) { TV.doctor = ds.tvdoc; TV.c = $('tvc').value; videoFlow(); $('tvc').value = TV.c || ''; return; }
+  if ('tvgo' in ds) { if (!TV.doctor) return UI.toast('اختار الطبيب'); AB.update(d => AB.tele(d, { mrn: ME, doctor: TV.doctor, complaint: $('tvc').value || 'استشارة' })); UI.toast('انت في غرفة الانتظار — الطبيب وصله إشعار'); return go('home'); }
+  if ('join' in ds) return callScreen(AB.read());
+  if (ds.hck) { HC.kind = ds.hck; if (ds.hck === 'lab' && !HC.tests) HC.tests = ['cbc']; return homeFlow(); }
+  if (ds.hct) { HC.tests = HC.tests.includes(ds.hct) ? HC.tests.filter(x => x !== ds.hct) : HC.tests.concat(ds.hct); return homeFlow(); }
+  if ('hcgo' in ds) { AB.update(d => AB.homeReq(d, { mrn: ME, kind: HC.kind, area: $('hca').value, notes: $('hcn').value, tests: HC.kind === 'lab' ? HC.tests : [] })); UI.toast('الطلب وصل — تتابع الفريق من الرئيسية'); return go('home'); }
+  if (ds.star) { const n = +ds.star; return UI.modal('star', 't-amber', 'قيّم الزيارة', 'رأيك يوصل للإدارة مباشرة', `<div style="display:flex;justify-content:center;gap:6px">${[1, 2, 3, 4, 5].map(k => `<button data-star="${k}"><i data-lucide="star" style="width:34px;height:34px;color:#f59e0b;fill:${k <= n ? '#fbbf24' : 'none'}"></i></button>`).join('')}</div>${n && n <= 3 ? `<div class="field"><label>شنو اللي ما عجبكش؟</label><select class="input" id="fc">${['الانتظار', 'التعامل', 'النظافة والمرافق', 'الفواتير', 'المواقف', 'أخرى'].map(x => `<option>${x}</option>`).join('')}</select></div><textarea class="input" id="ft" placeholder="اكتب ملاحظتك…">الانتظار طوّل أكثر من ساعة رغم إن عندي حجز</textarea>` : ''}`, n ? `<button class="btn primary" data-fbgo="${n}"><i data-lucide="send"></i>أرسل التقييم</button>` : ''); }
+  if (ds.fbgo) { const n = +ds.fbgo; AB.update(d => AB.feedback(d, { mrn: ME, source: 'app', stars: n, text: n <= 3 ? $('ft').value : 'شكراً على الخدمة', cat: n <= 3 ? $('fc').value : 'شكر', dept: n <= 3 && $('fc').value === 'الفواتير' ? 'الخزينة' : 'العيادات' })); UI.close(); return UI.toast(n <= 3 ? 'نعتذروا — ملاحظتك وصلت خدمة المرضى ونردوا عليك خلال 24 ساعة' : 'شكراً على تقييمك!'); }
+  if (ds.dept) { B.dept = ds.dept; return bookStep(2); }
+  if (ds.doc) { B.doctor = ds.doc; B.day = null; B.slot = null; return bookStep(3); }
+  if (ds.bstep) return bookStep(+ds.bstep);
+  if (ds.day) { B.day = +ds.day; B.slot = null; return bookStep(3); }
+  if (ds.slot) { B.slot = ds.slot; return bookStep(3); }
+  if (ds.for) { B.for = ds.for; return bookStep(4); }
+  if (ds.payOpt) { B.pay = ds.payOpt; return bookStep(4); }
+  if ('confirm' in ds) return confirmBook();
+  if (ds.reason) { A.reason = ds.reason; A.area = $('aArea').value; return ambFlow(); }
+  if (ds.afor) { A.for = ds.afor; A.area = $('aArea').value; return ambFlow(); }
+  if ('relocate' in ds) return locate();
+  if ('sendamb' in ds) { if (!A.reason) return UI.toast('اختار شنو الحالة'); const other = A.for === 'other'; return fire('ambulance', A.reason, other ? null : A.for, $('aArea').value, { notes: $('aNote').value, name: other ? 'مرافق ' + me.name.split(' ')[0] : undefined, phone: me.phone }); }
+  if (ds.checkin) { const b = AB.update(d => AB.checkin(d, ds.checkin, 'تطبيق المريض')); UI.toast(`تم تسجيل وصولك — رقمك ${b.ticket}`); return render(); }
+  if (ds.pay) { AB.update(d => { const i = d.invoices.find(x => x.id === ds.pay); i.status = 'paid'; i.paidVia = ds.via; i.paidAt = Date.now(); AB.log(d, 'credit-card', `دفع أونلاين ${i.id} (${ds.via}) — ${AB.patName(d, i.mrn)}`, 'billing'); }); return UI.toast('تم الدفع — الإيصال انبعت على الواتساب'); }
+  if (ds.cancel) { AB.update(d => { const s = d.sos.find(x => x.id === ds.cancel); if (s && s.status === 'new') { s.status = 'cancel'; AB.log(d, 'x', `${s.name} لغى طلب الإسعاف ${s.no}`, 'sos'); } }); return UI.toast('تم إلغاء الطلب'); }
+  if ('call' in ds) return UI.toast('نتصلوا بالمسعف…');
+  if (ds.rate) return UI.modal('star', 't-amber', 'قيّم الزيارة', 'رأيك يوصل للإدارة مباشرة', `<div style="display:flex;justify-content:center;gap:6px">${[1, 2, 3, 4, 5].map(k => `<button data-star="${k}"><i data-lucide="star" style="width:34px;height:34px;color:#f59e0b"></i></button>`).join('')}</div>`);
+  if (ds.deliver) { AB.update(d => { const r = d.rx.find(x => x.id === ds.deliver); if (r) r.delivery = true; AB.log(d, 'bike', `طلب توصيل دواء للبيت — ${me.name}`, 'pharmacy'); }); return UI.toast('الطلب وصل الصيدلية — المندوب يوصلك خلال ساعة'); }
+  if (ds.refill) { AB.update(d => AB.log(d, 'repeat', `طلب تجديد وصفة من التطبيق — ${me.name}`, 'pharmacy')); return UI.toast('طلب التجديد وصل للطبيب — نبلغوك لما تجهز'); }
+  if ('pdfres' in ds) { const d = AB.read(), L = d.orders.filter(o => o.mrn === ME && o.result); return PDF.doc({ file: 'نتائج-' + me.mrn + '.pdf', title: 'تقرير نتائج التحاليل', subtitle: 'المريض: ' + me.name, no: 'LAB-' + me.mrn, party: [['المريض', me.name], ['رقم الملف', me.mrn], ['العمر', me.age + ' سنة'], ['الطبيب', HD.doc('D01').full]], table: { head: ['الفحص', 'النتيجة', 'المرجع', 'التقييم'], rows: L.map(o => { const T = HD.test(o.test); return [T.name, o.result.text, T.ref || '—', ({ high: 'مرتفع', low: 'منخفض', warn: 'حدّي', ok: 'طبيعي' })[o.result.flag]]; }) }, sigs: [{ label: 'أخصائي المختبر', name: 'أ. سميرة' }, { label: 'الطبيب المعالج', name: HD.doc('D01').full }] }); }
+  if ('cardpdf' in ds) return PDF.doc({ small: true, file: 'بطاقة-' + me.mrn + '.pdf', title: 'بطاقة المريض', no: me.mrn, party: [['الاسم', me.name], ['الفصيلة', me.blood], ['التأمين', HD.ins(me.insurer).name], ['الحساسية', me.allergies.join('، ') || 'لا']], qr: 'HSP-PATIENT:' + me.mrn });
+});
+document.addEventListener('change', e => { if (e.target.id === 'aArea') A.area = e.target.value; });
+AB.on(() => { if (!flow) render(); });
+AB.live(1000);
+setInterval(() => { if (!flow && cur === 'home') { const d = AB.read(), s = activeSos(d), m = $('tmap'); if (s && m) m.innerHTML = mapFor(d, s); } }, 1000);
+render();
+</script>
+</body>
+</html>

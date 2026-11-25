@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عيادة الطبيب — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:290px 1fr;gap:16px;align-items:start}
+.qi{display:flex;align-items:center;gap:10px;padding:11px 16px}
+.qi+.qi{border-top:1px solid #f4f5f7}
+.qi .no{font-weight:800;color:var(--accent);min-width:52px}
+.qi b{font-size:13.5px;font-weight:600;display:block}
+.qi small{font-size:12px;color:var(--text3)}
+.qi.in{background:var(--accent-bg)}
+.pt{display:flex;align-items:center;gap:14px;padding:18px}
+.pt h2{font-size:20px;font-weight:700}
+.pt .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.sec{padding:16px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.sec h4{font-size:13.5px;font-weight:700;display:flex;gap:8px;align-items:center;color:var(--text2)}
+.sec h4 svg{color:var(--accent)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{height:32px;padding:0 12px;border-radius:99px;font-size:12.5px;background:var(--soft2);color:var(--text2);font-weight:500;display:inline-flex;gap:6px;align-items:center}
+.pills button.on{background:var(--accent);color:#fff}
+.rxl{display:grid;grid-template-columns:1.3fr 1.5fr 80px 36px;gap:8px;align-items:center}
+.ai{background:linear-gradient(135deg,#eaf2fc,#f5f3ff);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.85;color:#0a1f44}
+.ai b{display:flex;gap:6px;align-items:center;color:#6d28d9;margin-bottom:2px}
+.warn{background:var(--red-bg);color:#991b1b;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;font-weight:600}
+.hist{font-size:12.5px;display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.foot{display:flex;gap:8px;flex-wrap:wrap;padding:14px 18px;background:var(--soft);border-top:1px solid var(--line)}
+@media (max-width:1100px){.lay{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div style="display:flex;gap:12px;align-items:center"><span id="dav"></span><div><h1 id="dn"></h1><p id="dt"></p></div></div>
+      <div class="end"><select class="select sm" id="dsel" style="max-width:220px;height:40px"></select><button class="btn primary" id="next"><i data-lucide="megaphone"></i>نادي التالي</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="lay">
+      <div class="card"><div class="card-h"><h3><i data-lucide="list-ordered"></i>الطابور</h3><span class="meta" id="qm"></span></div><div id="queue"></div></div>
+      <div class="card" id="visit"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let doctor = UI.load('hosp.clinic.doc', 'D01');
+let V = {};   // الكشف الحالي: { id, dx, notes, labs:Set, rx:[] }
+const DX = { int: ['سكري غير منضبط', 'ضغط مرتفع', 'التهاب معدة', 'أنيميا', 'التهاب بولي', 'نزلة برد'], card: ['ذبحة صدرية مستقرة', 'ضغط مرتفع', 'اضطراب نظم', 'قصور قلب'], ped: ['التهاب لوز', 'نزلة معوية', 'التهاب أذن', 'ربو'], obg: ['متابعة حمل طبيعي', 'سكري حمل', 'التهاب مهبلي'], eye: ['قصر نظر', 'جفاف العين', 'مياه بيضاء'], dent: ['تسوس', 'التهاب لثة', 'خراج'], orth: ['خشونة ركبة', 'انزلاق غضروفي', 'التواء'], ent: ['التهاب جيوب', 'التهاب لوز'], derm: ['أكزيما', 'حب شباب'], surg: ['فتق', 'حصوة مرارة'], neuro: ['صداع نصفي', 'اعتلال أعصاب سكري'] };
+const ALLERGY = { 'بنسلين': ['أموكسيسيلين 500', 'سيفترياكسون 1 جم'], 'أسبرين': ['إيبوبروفين 400', 'ديكلوفيناك 75'], 'سلفا': [] };
+$('dsel').innerHTML = HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.name} — ${HD.dept(x.dept).name}</option>`).join('');
+function render() {
+  const d = AB.read(), D = HD.doc(doctor), today = d.bookings.filter(b => b.doctor === doctor && AB.todayKey(b.at) === AB.todayKey());
+  $('dav').innerHTML = UI.av(D.name, 48); $('dn').textContent = D.full; $('dt').textContent = `${D.title} • غرفة ${D.room}`;
+  const wait = today.filter(b => b.status === 'waiting').sort((a, b) => a.arrived - b.arrived), cur = today.find(b => b.status === 'in'), done = today.filter(b => b.status === 'done');
+  UI.kpis($('kpis'), [['users', 't-amber', 'ينتظروا', wait.length, wait.length ? `أول واحد من ${Math.round((Date.now() - wait[0].arrived) / 60000)} د` : 'الطابور فاضي'], ['circle-check', 't-green', 'كشفت اليوم', done.length, `من ${today.length} موعد`], ['clock', 't-blue', 'متوسط الكشف', '14<small>دقيقة</small>', 'الأسبوع اللي فات 16'], ['wallet', 't-gold', 'نصيبك اليوم', UI.money(done.length * D.fee * D.pct / 100), `${D.pct}% من ${D.fee} د.ل`]]);
+  $('qm').textContent = `${wait.length} ينتظروا`;
+  $('queue').innerHTML = (cur ? `<div class="qi in"><span class="no">${cur.ticket}</span><div><b>${AB.patName(d, cur.mrn)}</b><small>عندك توا</small></div></div>` : '') + wait.map(b => `<div class="qi"><span class="no">${b.ticket}</span><div><b>${AB.patName(d, b.mrn)}</b><small>${b.slot} • ينتظر ${Math.round((Date.now() - b.arrived) / 60000)} د</small></div></div>`).join('') + today.filter(b => b.status === 'booked').map(b => `<div class="qi" style="opacity:.5"><span class="no" style="color:var(--text3)">${b.slot}</span><div><b>${AB.patName(d, b.mrn)}</b><small>لسه ما وصلش</small></div></div>`).join('') || '<div class="empty">ما فيش مواعيد اليوم</div>';
+  visit(d, cur); UI.icons();
+}
+function visit(d, b) {
+  if (!b) { V = {}; $('visit').innerHTML = `<div class="empty" style="padding:80px 20px"><i data-lucide="coffee"></i>ما فيش مريض في العيادة — اضغط "نادي التالي" ورقمه يطلع على شاشة الانتظار</div>`; return; }
+  if (V.id !== b.id) V = { id: b.id, dx: '', notes: '', labs: [], rx: [] };
+  const p = AB.person(d, b.mrn), D = HD.doc(doctor), I = HD.ins(p.insurer);
+  const prev = d.bookings.filter(x => x.mrn === b.mrn && x.id !== b.id && x.status === 'done').sort((a, c) => c.at - a.at).slice(0, 3);
+  const labs = d.orders.filter(o => o.mrn === b.mrn).sort((a, c) => c.at - a.at).slice(0, 5);
+  const bad = V.rx.filter(r => (p.allergies || []).some(a => (ALLERGY[a] || []).includes(r.drug)));
+  const ai = (p.chronic || []).includes('سكري') || (p.chronic || []).includes('سكري النوع الثاني') ? 'المريض سكري ومر أكثر من 3 شهور على آخر سكر تراكمي — يُقترح HbA1c ووظائف كلى. الضغط على الحد، راجع الجرعة.' : (p.chronic || []).includes('قلب') ? 'تاريخ مرضي قلبي — يُقترح تخطيط قلب ودهون كاملة، وتأكد من الالتزام بالستاتين.' : (p.age > 60 ? 'عمر فوق 60 — يُقترح فحص فيتامين د وكثافة العظام لو ما تعملوش السنة هذي.' : 'ما فيش ملاحظات خاصة — الملف مستقر.');
+  $('visit').innerHTML = `<div class="pt">${UI.av(p.name, 56)}<div><h2>${p.name} <span style="font-size:14px;color:var(--text3);font-weight:500">${b.ticket}</span></h2><div class="tags"><span class="chip">${p.age} سنة • ${p.sex}</span>${p.blood ? `<span class="chip red">${p.blood}</span>` : ''}<span class="chip blue">${I.name}</span>${(p.chronic || []).map(c => `<span class="chip amber">${c}</span>`).join('')}</div></div><button class="btn sm" style="margin-inline-start:auto" data-file="${p.mrn}"><i data-lucide="folder-heart"></i>الملف الكامل</button></div>
+    ${(p.allergies || []).length ? `<div style="padding:0 18px 14px"><div class="warn"><i data-lucide="triangle-alert"></i>حساسية من: ${p.allergies.join('، ')}</div></div>` : ''}
+    <div class="sec"><h4><i data-lucide="activity"></i>العلامات الحيوية (من التمريض)</h4>${UI.vitals({ hr: 78 + p.age % 15, bp: p.chronic && p.chronic.includes('ضغط') ? '148/92' : '124/80', spo2: 98, temp: 36.8 })}</div>
+    <div class="sec"><div class="ai"><b><i data-lucide="sparkles" class="sm"></i>اقتراح المنظومة</b>${ai}</div>
+      ${prev.length || labs.length ? `<div class="grid2" style="gap:14px"><div><div class="mini-t">آخر الزيارات</div>${prev.map(x => `<div class="hist"><span>${HD.doc(x.doctor).name}${x.dx ? ' — ' + UI.esc(x.dx) : ''}</span><span class="muted">${AB.dateLabel(x.at)}</span></div>`).join('') || '<div class="muted" style="font-size:12.5px">أول زيارة</div>'}</div><div><div class="mini-t">آخر النتائج</div>${labs.map(o => `<div class="hist"><span>${HD.test(o.test).name}${o.result ? ': ' + UI.esc(o.result.text) : ''}</span>${o.result ? UI.flagChip(o.result.flag) : '<span class="chip">قيد التنفيذ</span>'}</div>`).join('') || '<div class="muted" style="font-size:12.5px">ما فيش</div>'}</div></div>` : ''}</div>
+    <div class="sec"><h4><i data-lucide="clipboard-pen"></i>التشخيص</h4><div class="pills">${(DX[D.dept] || DX.int).map(x => `<button data-dx="${x}" class="${V.dx === x ? 'on' : ''}">${x}</button>`).join('')}</div><textarea class="input" id="notes" placeholder="ملاحظات الكشف والفحص السريري…">${UI.esc(V.notes)}</textarea></div>
+    <div class="sec"><h4><i data-lucide="flask-conical"></i>تحاليل وأشعة</h4><div class="pills">${HD.LAB.concat(HD.RAD).map(([id, n, price]) => `<button data-lab="${id}" class="${V.labs.includes(id) ? 'on' : ''}">${n} <small style="opacity:.7">${price}</small></button>`).join('')}</div></div>
+    <div class="sec"><h4><i data-lucide="pill"></i>الوصفة الإلكترونية</h4>
+      ${bad.length ? `<div class="warn"><i data-lucide="shield-alert"></i>تحذير: ${bad.map(r => r.drug).join('، ')} — المريض عنده حساسية من ${p.allergies.join('، ')}!</div>` : ''}
+      ${V.rx.map((r, i) => `<div class="rxl"><b style="font-size:13.5px;font-weight:600">${r.drug}</b><input class="input" data-dose="${i}" value="${UI.esc(r.dose)}"><input class="input" data-days="${i}" value="${r.days}"><button class="btn icon sm" data-rm="${i}"><i data-lucide="x"></i></button></div>`).join('')}
+      <div style="display:flex;gap:8px"><select class="input" id="drug">${HD.DRUGS.map(x => `<option ${x.stock < x.min ? 'style="color:#c2410c"' : ''}>${x.name}</option>`).join('')}</select><button class="btn" id="addRx"><i data-lucide="plus"></i>زيد</button></div>
+      <small class="muted">الوصفة تروح للصيدلية مباشرة، وتطلع في تطبيق المريض مع تذكير مواعيد الدواء</small></div>
+    <div class="foot"><button class="btn primary" id="finish"><i data-lucide="check-check"></i>إنهاء الكشف</button><button class="btn" id="follow"><i data-lucide="calendar-plus"></i>موعد متابعة</button><button class="btn" id="leave"><i data-lucide="file-text"></i>إجازة مرضية</button><button class="btn" id="report"><i data-lucide="file-heart"></i>تقرير طبي</button><button class="btn" id="refer"><i data-lucide="send"></i>تحويل لطبيب آخر</button></div>`;
+}
+function curB() { return AB.read().bookings.find(b => b.id === V.id); }
+document.addEventListener('input', e => { if (e.target.id === 'notes') V.notes = e.target.value; if (e.target.dataset.dose) V.rx[e.target.dataset.dose].dose = e.target.value; if (e.target.dataset.days) V.rx[e.target.dataset.days].days = +e.target.value || 0; });
+document.addEventListener('change', e => { if (e.target.id === 'dsel') { doctor = e.target.value; UI.save('hosp.clinic.doc', doctor); V = {}; render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-dx],[data-lab],[data-rm],[data-file],#addRx,#next,#finish,#follow,#leave,#report,#refer'); if (!t) return;
+  const ds = t.dataset;
+  if (ds.dx) { V.dx = V.dx === ds.dx ? '' : ds.dx; return render(); }
+  if (ds.lab) { V.labs = V.labs.includes(ds.lab) ? V.labs.filter(x => x !== ds.lab) : V.labs.concat(ds.lab); return render(); }
+  if (ds.rm) { V.rx.splice(+ds.rm, 1); return render(); }
+  if (ds.file) return UI.patientFile(ds.file);
+  if (t.id === 'addRx') { const n = $('drug').value; if (!V.rx.some(r => r.drug === n)) V.rx.push({ drug: n, dose: /شراب/.test(n) ? '5 مل 3 مرات يومياً' : /حقن|محلول/.test(n) ? 'مرة يومياً' : 'حبة مرتين يومياً بعد الأكل', days: 7, qty: 1 }); return render(); }
+  if (t.id === 'next') { const cur = AB.read().bookings.find(b => b.doctor === doctor && b.status === 'in'); if (cur && V.id === cur.id && (V.dx || V.rx.length || V.labs.length)) return UI.toast('كمّل الكشف الحالي الأول (إنهاء الكشف)'); const nx = AB.update(d => AB.callNext(d, doctor)); V = {}; UI.toast(nx ? `الرقم ${nx.ticket} طلع على الشاشة — ${AB.patName(AB.read(), nx.mrn)}` : 'ما فيش حد ينتظر'); return render(); }
+  if (t.id === 'finish') { const b = curB(); if (!b) return; const p = AB.person(AB.read(), b.mrn), bad = V.rx.some(r => (p.allergies || []).some(a => (ALLERGY[a] || []).includes(r.drug)));
+    if (bad && !confirm('الوصفة فيها دواء المريض عنده حساسية منه. متأكد؟')) return;
+    const nL = V.labs.length, nR = V.rx.length, VV = V;
+    AB.update(d => { const V = VV; const x = d.bookings.find(y => y.id === b.id); x.status = 'done'; x.done = Date.now(); x.dx = V.dx || V.notes || 'كشف'; V.labs.forEach(l => AB.order(d, x.mrn, l, doctor)); if (V.rx.length) AB.prescribe(d, x.mrn, doctor, V.rx.map(r => Object.assign({}, r))); AB.log(d, 'stethoscope', `${HD.doc(doctor).name} أنهى كشف ${AB.patName(d, x.mrn)}${V.labs.length ? ` — ${V.labs.length} تحاليل للمختبر` : ''}${V.rx.length ? ' — الوصفة للصيدلية' : ''}`, 'clinic'); });
+    UI.toast(`تم — ${nL ? 'التحاليل للمختبر، ' : ''}${nR ? 'الوصفة للصيدلية، ' : ''}والفاتورة في الخزينة`); V = {}; return render(); }
+  if (t.id === 'follow') { const b = curB(); AB.update(d => AB.book(d, { mrn: b.mrn, doctor, at: Date.now() + 14 * 864e5, slot: '10:00', source: 'reception' })); return UI.toast('موعد متابعة بعد أسبوعين — الساعة 10:00، والتذكير على الواتساب'); }
+  if (t.id === 'leave' || t.id === 'report') { const b = curB(), d = AB.read(), p = AB.person(d, b.mrn), D = HD.doc(doctor); return PDF.doc({ file: (t.id === 'leave' ? 'إجازة-مرضية-' : 'تقرير-طبي-') + p.mrn + '.pdf', title: t.id === 'leave' ? 'شهادة إجازة مرضية' : 'تقرير طبي', no: (t.id === 'leave' ? 'SL-' : 'MR-') + Math.floor(1000 + Math.random() * 9000), party: [['المريض', p.name], ['رقم الملف', p.mrn], ['العمر', p.age + ' سنة'], ['الطبيب', D.full]], html: t.id === 'leave' ? `<p style="font-size:15px;line-height:2.2">نفيد بأن المذكور أعلاه راجع عيادة ${HD.dept(D.dept).name} بتاريخ ${PDF.date()}، وتبين أنه يعاني من <b>${UI.esc(V.dx || 'حالة مرضية')}</b>، ويحتاج للراحة لمدة <b>3 أيام</b> اعتباراً من تاريخه.</p>` : `<p style="font-size:14px;line-height:2.1"><b>التشخيص:</b> ${UI.esc(V.dx || '—')}<br><b>الأمراض المزمنة:</b> ${(p.chronic || []).join('، ') || 'لا يوجد'}<br><b>الحساسية:</b> ${(p.allergies || []).join('، ') || 'لا يوجد'}<br><b>الملاحظات:</b> ${UI.esc(V.notes || '—')}<br><b>العلاج:</b> ${V.rx.map(r => r.drug + ' — ' + r.dose).join('، ') || '—'}</p>`, sigs: [{ label: 'الطبيب المعالج', name: D.full }, { label: 'ختم المستشفى', name: HOSP.name }] }); }
+  if (t.id === 'refer') return UI.modal('send', 't-violet', 'تحويل المريض', 'يطلع عند الطبيب الثاني مع ملخص الكشف', `<select class="input" id="rto">${HD.DOCTORS.filter(x => x.id !== doctor && x.dept !== 'er').map(x => `<option value="${x.id}">${x.full} — ${HD.dept(x.dept).name}</option>`).join('')}</select><textarea class="input" placeholder="سبب التحويل">يرجى التقييم والمتابعة</textarea>`, `<button class="btn primary" onclick="const b=AB.read().bookings.find(x=>x.id==='${V.id}');AB.update(d=>AB.book(d,{mrn:b.mrn,doctor:document.getElementById('rto').value,at:Date.now()+864e5,slot:'11:00',source:'reception'}));UI.close();UI.toast('تم التحويل وحجز موعد بكرة')"><i data-lucide="check"></i>حوّل</button>`);
+});
+AB.on(() => { if (!document.activeElement || !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) render(); });
+render();
+</script>
+</body>
+</html>

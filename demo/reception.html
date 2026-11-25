@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الاستقبال — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.search{position:relative}
+.search .input{height:48px;padding-inline-start:44px;font-size:15px;border-radius:14px}
+.search>svg{position:absolute;top:15px;right:14px;color:var(--text3)}
+.sres{position:absolute;top:54px;inset-inline:0;background:#fff;border-radius:14px;box-shadow:var(--shadow-lg);z-index:20;overflow:hidden;display:none}
+.sres.on{display:block}
+.src{width:26px;height:26px;border-radius:8px;display:inline-grid;place-items:center}
+.src svg{width:14px;height:14px}
+.q{display:flex;align-items:center;gap:12px;padding:11px 18px}
+.q+.q{border-top:1px solid #f4f5f7}
+.q .no{font-weight:800;font-size:18px;color:var(--accent);min-width:64px}
+.q b{font-size:13.5px;font-weight:600;display:block}
+.q small{font-size:12px;color:var(--text3)}
+.elig{display:flex;flex-direction:column;gap:10px;padding:16px 18px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>الاستقبال والتسجيل</h1><p>الحجوزات من التطبيق والواتساب والكشك كلها هنا، وتسجيل الوصول يطلّع رقم الدور والفاتورة وحده</p></div>
+      <div class="end"><button class="btn" id="newP"><i data-lucide="user-plus"></i>ملف مريض جديد</button><button class="btn primary" id="walk"><i data-lucide="calendar-plus"></i>حجز مباشر</button></div></header>
+    <div class="search" style="margin-bottom:18px"><i data-lucide="search"></i><input class="input" id="q" placeholder="ابحث بالاسم أو رقم الهاتف أو رقم الملف أو كود الحجز…" autocomplete="off"><div class="sres" id="sres"></div></div>
+    <section class="kpis" id="kpis"></section>
+    <section class="card" id="dutyCard" style="margin-bottom:16px"></section>
+    <section class="g-21">
+      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-days"></i>مواعيد اليوم</h3><div class="end"><select class="select sm" id="fd"><option value="">كل العيادات</option></select><div class="seg" id="flt"><button class="on" data-f="all">الكل</button><button data-f="booked">لسه ما وصلوش</button><button data-f="waiting">ينتظروا</button><button data-f="done">خلصوا</button></div></div></div>
+        <div style="overflow:auto"><table class="table"><thead><tr><th>الوقت</th><th>المريض</th><th>الطبيب</th><th>المصدر</th><th>الحالة</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+      <div class="stack">
+        <div class="card"><div class="card-h"><h3><i data-lucide="list-ordered"></i>الطوابير توا</h3><a class="meta" href="queue.html" target="_blank" style="color:var(--accent);font-weight:600">شاشة الانتظار ↗</a></div><div id="queues"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="shield-check"></i>التحقق من التأمين</h3></div><div class="elig"><select class="input" id="eP"></select><button class="btn" id="eBtn"><i data-lucide="search-check"></i>تحقق من التغطية</button><div id="eRes"></div></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let flt = 'all', fd = '';
+const SRC = { app: ['smartphone', 't-accent', 'التطبيق'], whatsapp: ['message-circle', 't-green', 'واتساب'], reception: ['concierge-bell', 't-gray', 'الاستقبال'], kiosk: ['monitor', 't-blue', 'الكشك'] };
+const STS = { booked: ['ما وصلش', ''], waiting: ['ينتظر', 'amber'], in: ['عند الطبيب', 'blue'], done: ['خلص', 'green'], cancelled: ['ملغي', 'red'] };
+$('fd').innerHTML = '<option value="">كل العيادات</option>' + HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.name} — ${HD.dept(x.dept).name}</option>`).join('');
+$('eP').innerHTML = HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('');
+function render() {
+  const d = AB.read(), today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey());
+  const n = s => today.filter(b => b.status === s).length;
+  UI.dutyPanel($('dutyCard'), d.onDuty, { roles: ['doctor', 'nurse'], title: 'الأطباء والممرضين — مين موجود الآن (من البصمة)', height: 250 });
+  UI.kpis($('kpis'), [['calendar-days', 't-accent', 'مواعيد اليوم', today.length, `${today.filter(b => b.source === 'app' || b.source === 'whatsapp').length} من التطبيق والواتساب`], ['user-check', 't-green', 'وصلوا', today.length - n('booked'), `${n('booked')} لسه`], ['hourglass', 't-amber', 'ينتظروا توا', n('waiting'), 'في كل العيادات'], ['stethoscope', 't-blue', 'خلصوا الكشف', n('done'), `${n('in')} عند الطبيب توا`]]);
+  const L = today.filter(b => (flt === 'all' || b.status === flt || (flt === 'waiting' && b.status === 'in')) && (!fd || b.doctor === fd)).sort((a, b) => a.slot.localeCompare(b.slot));
+  $('rows').innerHTML = L.map(b => { const D = HD.doc(b.doctor), p = AB.person(d, b.mrn), s = SRC[b.source] || SRC.reception;
+    return `<tr><td><b style="font-weight:600">${b.slot}</b></td><td><a data-file="${b.mrn}" style="cursor:pointer"><b style="font-weight:600">${p.name}</b><small style="display:block;color:var(--text3);font-size:12px">${b.mrn} • ${HD.ins(p.insurer).name}</small></a></td><td>${D.name} ${UI.dutyChip(d.onDuty, D.id, true)}<small style="display:block;color:var(--text3);font-size:12px">${HD.dept(D.dept).name} • غرفة ${D.room}</small></td><td><span class="src ${s[1]}" title="${s[2]}"><i data-lucide="${s[0]}"></i></span>${b.paid ? ' <span class="chip green" style="height:20px">مدفوع</span>' : ''}</td><td>${b.ticket ? `<b style="color:var(--accent)">${b.ticket}</b> ` : ''}<span class="chip ${STS[b.status][1]}">${STS[b.status][0]}</span></td>
+      <td style="white-space:nowrap">${b.status === 'booked' ? `<button class="btn sm primary" data-in="${b.id}"><i data-lucide="log-in"></i>وصل</button>` : b.ticket ? `<button class="btn sm icon" data-tk="${b.id}" title="اطبع التذكرة"><i data-lucide="printer"></i></button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">ما فيش</div></td></tr>';
+  const docs = HD.DOCTORS.filter(D => today.some(b => b.doctor === D.id));
+  $('queues').innerHTML = docs.map(D => { const w = today.filter(b => b.doctor === D.id && b.status === 'waiting').length, c = today.find(b => b.doctor === D.id && b.status === 'in');
+    return `<div class="q"><span class="no">${c ? c.ticket : '—'}</span><div><b>${D.name} • غرفة ${D.room}</b><small>${HD.dept(D.dept).name}</small></div><span class="chip ${w > 3 ? 'amber' : ''}" style="margin-inline-start:auto">${w} ينتظروا</span></div>`; }).join('');
+  UI.icons();
+}
+function ticketPdf(b) { const d = AB.read(), D = HD.doc(b.doctor), ahead = d.bookings.filter(x => x.doctor === b.doctor && x.status === 'waiting' && x.arrived < b.arrived).length;
+  PDF.doc({ small: true, file: 'تذكرة-' + b.ticket + '.pdf', title: 'رقم الدور', no: b.ticket, htmlTop: `<div style="text-align:center;font-size:56px;font-weight:800;color:#1d5fb4;letter-spacing:.05em;margin:6px 0">${b.ticket}</div>`, party: [['المريض', AB.patName(d, b.mrn)], ['العيادة', D.full], ['الغرفة', D.room], ['قدامك', ahead + ' مرضى']], notes: 'تابع رقمك على شاشة الانتظار أو في تطبيق المريض', qr: 'HSP-TICKET:' + b.id }); }
+function search(v) {
+  const d = AB.read(), q = v.trim(); if (!q) { $('sres').classList.remove('on'); return; }
+  const P = HD.PATIENTS.filter(p => p.name.includes(q) || p.phone.includes(q) || p.mrn.includes(q)).slice(0, 6);
+  const B = d.bookings.filter(b => b.code === q);
+  $('sres').innerHTML = B.map(b => `<div class="row" data-in="${b.id}" style="cursor:pointer"><span class="ico t-accent"><i data-lucide="ticket"></i></span><div><b>كود ${b.code} — ${AB.patName(d, b.mrn)}</b><small>${HD.doc(b.doctor).name} • ${AB.dateLabel(b.at)} ${b.slot}</small></div><span class="end chip ${STS[b.status][1]}">${STS[b.status][0]}</span></div>`).join('') + P.map(p => `<div class="row" data-file="${p.mrn}" style="cursor:pointer">${UI.av(p.name)}<div><b>${p.name}</b><small>${p.mrn} • ${p.phone} • ${p.age} سنة</small></div><div class="end"><button class="btn sm" data-bookfor="${p.mrn}"><i data-lucide="calendar-plus"></i>حجز</button></div></div>`).join('') || '<div class="empty">ما لقيناش — <a style="color:var(--accent);font-weight:600" id="newP2">افتح ملف جديد</a></div>';
+  $('sres').classList.add('on'); UI.icons();
+}
+function walkModal(mrn) {
+  UI.modal('calendar-plus', 't-accent', 'حجز مباشر', 'المريض يدخل الطابور على طول', `<div class="field"><label>المريض</label><select class="input" id="wP">${HD.PATIENTS.map(p => `<option value="${p.mrn}" ${p.mrn === mrn ? 'selected' : ''}>${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="field"><label>الطبيب</label><select class="input" id="wD">${HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.name} — ${HD.dept(x.dept).name} (${x.fee} د.ل)</option>`).join('')}</select></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" id="wPay" checked>دفع الكشف توا في الخزينة</label>`, '<button class="btn primary" data-walk><i data-lucide="check"></i>احجز وطلّع الرقم</button>');
+}
+document.addEventListener('input', e => { if (e.target.id === 'q') search(e.target.value); });
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search')) $('sres').classList.remove('on');
+  const t = e.target.closest('[data-in],[data-tk],[data-file],[data-f],[data-bookfor],[data-walk],[data-np],#walk,#newP,#newP2,#eBtn'); if (!t) return;
+  const ds = t.dataset;
+  if (ds.bookfor) { e.stopPropagation(); return walkModal(ds.bookfor); }
+  if (ds.in) { const b = AB.update(d => AB.checkin(d, ds.in, 'الاستقبال')); $('sres').classList.remove('on'); UI.toast(`تم — رقم الدور ${b.ticket}، والفاتورة وصلت الخزينة`); return render(); }
+  if (ds.tk) return ticketPdf(AB.read().bookings.find(b => b.id === ds.tk));
+  if (ds.file) return UI.patientFile(ds.file);
+  if (ds.f) { flt = ds.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
+  if (t.id === 'walk') return walkModal();
+  if ('walk' in ds) { const pay = $('wPay').checked, b = AB.update(d => { const x = AB.book(d, { mrn: $('wP').value, doctor: $('wD').value, source: 'reception' }); AB.checkin(d, x.id, 'الاستقبال'); if (pay) { const inv = d.invoices.find(i => i.mrn === x.mrn && i.status === 'open'); if (inv) { inv.status = 'paid'; inv.paidVia = 'كاش'; inv.paidAt = Date.now(); } } return x; }); UI.close(); UI.toast(`رقم الدور ${b.ticket} — ${HD.doc(b.doctor).name}`); ticketPdf(b); return render(); }
+  if (t.id === 'newP' || t.id === 'newP2') return UI.modal('user-plus', 't-green', 'ملف مريض جديد', 'رقم الملف يطلع وحده', `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم الثلاثي</label><input class="input" value="مصطفى علي حسن"></div><div class="field"><label>رقم الهاتف</label><input class="input" value="0927001122"></div><div class="field"><label>تاريخ الميلاد</label><input class="input" type="date" value="1988-03-14"></div><div class="field"><label>الرقم الوطني</label><input class="input" value="1198800••••••"></div><div class="field"><label>التأمين</label><select class="input">${HD.INSURERS.map(i => `<option>${i.name}</option>`).join('')}</select></div><div class="field"><label>الفصيلة</label><select class="input"><option>O+</option><option>A+</option><option>B+</option><option>AB+</option></select></div></div><div class="field"><label>الحساسية</label><input class="input" placeholder="مثلاً: بنسلين"></div>`, '<button class="btn primary" data-np onclick="UI.close();UI.toast(\'تم فتح الملف رقم 100' + Math.floor(620 + Math.random() * 300) + ' — بطاقة المريض انبعتت على الواتساب\')"><i data-lucide="check"></i>افتح الملف</button>');
+  if (t.id === 'eBtn') { const p = HD.pat($('eP').value), I = HD.ins(p.insurer); $('eRes').innerHTML = '<div class="empty" style="padding:10px"><i data-lucide="loader"></i>نتصلوا بشركة التأمين…</div>'; UI.icons(); setTimeout(() => { $('eRes').innerHTML = I.cover ? `<div style="background:var(--green-bg);border-radius:12px;padding:12px;font-size:13px;line-height:1.9;color:#065f46"><b style="display:flex;gap:6px;align-items:center"><i data-lucide="circle-check" class="sm"></i>التغطية سارية — ${I.name}</b>نسبة التغطية ${I.cover}% • الحد السنوي ${UI.money(I.limit)}<br>المستخدم ${UI.money(Math.round(I.limit * .18))} • الباقي ${UI.money(Math.round(I.limit * .82))}<br>الأشعة المقطعية والرنين تحتاج موافقة مسبقة</div>` : `<div style="background:var(--amber-bg);border-radius:12px;padding:12px;font-size:13px;color:#9a3412">المريض نقدي — ما عندهش تأمين مسجل</div>`; UI.icons(); }, 900); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'fd') { fd = e.target.value; render(); } });
+AB.on(render);
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التأمين والمطالبات — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.co{display:grid;grid-template-columns:1.4fr repeat(4,1fr) 120px;gap:12px;align-items:center;padding:13px 18px;font-size:13.5px}
+.co+.co{border-top:1px solid #f4f5f7}
+.co.h{font-size:12px;color:var(--text3);font-weight:600;background:var(--soft)}
+.pa{padding:14px 18px;display:flex;gap:12px;align-items:center}
+.pa+.pa{border-top:1px solid #f4f5f7}
+.pa b{font-size:14px;font-weight:600;display:block}
+.pa small{font-size:12px;color:var(--text3)}
+.age{display:flex;height:34px;border-radius:10px;overflow:hidden;margin:6px 0 10px}
+.age i{display:grid;place-items:center;color:#fff;font-size:12px;font-style:normal;font-weight:600}
+@media (max-width:1100px){.co{grid-template-columns:1fr 1fr 1fr}.co.h{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>التأمين والمطالبات</h1><p>الموافقات المسبقة، ومطالبات شركات التأمين والجهات المتعاقدة، ومتابعة المستحقات</p></div>
+      <div class="end"><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>كشف المطالبات Excel</button><button class="btn primary" id="batch"><i data-lucide="send"></i>أرسل مطالبات نوفمبر</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-12" style="margin-bottom:16px">
+      <div class="card"><div class="card-h"><h3><i data-lucide="file-clock"></i>طلبات الموافقة المسبقة</h3><span class="meta" id="pam"></span></div><div id="pa"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="building-2"></i>الشركات والجهات المتعاقدة</h3><span class="meta">نوفمبر 2026</span></div><div id="cos"></div></div>
+    </section>
+    <section class="grid2">
+      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-clock"></i>عمر المستحقات</h3></div><div class="card-b"><div class="age" id="age"></div><div id="agel" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:12.5px"></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="circle-x"></i>أسباب رفض المطالبات</h3><span class="meta">آخر 3 أشهر</span></div><div class="card-b" id="rej"></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let PA = UI.load('hosp.ins.pa', () => [
+  { id: 'PA-301', mrn: '100544', svc: 'رنين مغناطيسي — العمود الفقري', amt: 650, ins: 'wataniya', doc: 'D06', at: Date.now() - 50 * 60000, st: 'pending' },
+  { id: 'PA-302', mrn: '100318', svc: 'قسطرة قلبية تشخيصية', amt: 4800, ins: 'oil', doc: 'D03', at: Date.now() - 95 * 60000, st: 'pending' },
+  { id: 'PA-303', mrn: '100585', svc: 'استئصال مرارة بالمنظار', amt: 6500, ins: 'sahara', doc: 'D11', at: Date.now() - 3 * 36e5, st: 'approved' },
+  { id: 'PA-304', mrn: '100433', svc: 'أشعة مقطعية للبطن', amt: 450, ins: 'bank', doc: 'D01', at: Date.now() - 20 * 60000, st: 'pending' },
+  { id: 'PA-305', mrn: '100402', svc: 'سونار حمل رباعي الأبعاد', amt: 250, ins: 'mutahida', doc: 'D05', at: Date.now() - 5 * 36e5, st: 'rejected', why: 'غير مشمول في الوثيقة' },
+]);
+const CO = { wataniya: [412, 186400, 152300, 3.1], mutahida: [238, 98200, 61400, 7.8], sahara: [171, 76500, 70100, 4.2], oil: [302, 214000, 214000, 1.2], bank: [144, 63800, 41200, 2.6] };
+function render() {
+  const d = AB.read(), inv = d.invoices.filter(i => i.insurer !== 'cash'), add = id => inv.filter(i => i.insurer === id).reduce((s, i) => s + AB.invSplit(i).insurer, 0);
+  const tot = Object.keys(CO).reduce((s, k) => s + CO[k][1] + add(k), 0), col = Object.keys(CO).reduce((s, k) => s + CO[k][2], 0);
+  UI.kpis($('kpis'), [['file-stack', 't-accent', 'مطالبات الشهر', UI.money(tot), `${Object.values(CO).reduce((s, c) => s + c[0], 0) + inv.length} مطالبة`], ['circle-check', 't-green', 'تحصّل', Math.round(col / tot * 100) + '%', UI.money(col)], ['file-clock', 't-amber', 'موافقات تنتظر', PA.filter(p => p.st === 'pending').length, 'متوسط الرد 35 دقيقة'], ['circle-x', 't-red', 'نسبة الرفض', '3.6%', 'كانت 6.1% قبل المنظومة']]);
+  $('pam').textContent = `${PA.filter(p => p.st === 'pending').length} تنتظر`;
+  $('pa').innerHTML = PA.slice().sort((a, b) => (a.st !== 'pending') - (b.st !== 'pending') || b.at - a.at).map(p => { const P = AB.person(AB.read(), p.mrn);
+    return `<div class="pa"><span class="ico ${p.st === 'approved' ? 't-green' : p.st === 'rejected' ? 't-red' : 't-amber'}"><i data-lucide="${p.st === 'approved' ? 'circle-check' : p.st === 'rejected' ? 'circle-x' : 'file-clock'}"></i></span><div><b>${p.svc}</b><small>${P.name} • ${HD.ins(p.ins).name} • ${HD.doc(p.doc).name} • ${UI.money(p.amt)} • ${AB.ago(p.at)}${p.why ? ' • ' + p.why : ''}</small></div><div style="margin-inline-start:auto;display:flex;gap:6px">${p.st === 'pending' ? `<button class="btn sm" data-chase="${p.id}"><i data-lucide="send"></i>تابع</button><button class="btn sm ok" data-sim="${p.id}">رد الشركة</button>` : `<span class="chip ${p.st === 'approved' ? 'green' : 'red'}">${p.st === 'approved' ? 'موافقة' : 'مرفوض'}</span>`}</div></div>`; }).join('');
+  $('cos').innerHTML = `<div class="co h"><span>الجهة</span><span>المطالبات</span><span>القيمة</span><span>المحصّل</span><span>الرفض</span><span></span></div>` + Object.entries(CO).map(([k, [n, v, c, r]]) => { const I = HD.ins(k), vv = v + add(k), pct = Math.round(c / vv * 100);
+    return `<div class="co"><span><b style="font-weight:600">${I.name}</b><small style="display:block;color:var(--text3);font-size:12px">تغطية ${I.cover}%</small></span><span>${n + inv.filter(i => i.insurer === k).length}</span><span>${UI.money(vv)}</span><span><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="flex:1"><i style="width:${pct}%;background:${pct > 85 ? 'var(--green)' : pct > 60 ? 'var(--amber)' : 'var(--red)'}"></i></div>${pct}%</div></span><span class="chip ${r > 5 ? 'red' : ''}">${r}%</span><button class="btn sm" data-stmt="${k}"><i data-lucide="file-text"></i>كشف</button></div>`; }).join('');
+  const A = [['0–30 يوم', 312400, '#16a34a'], ['31–60', 98600, '#ca8a04'], ['61–90', 41200, '#ea580c'], ['+90', 18300, '#dc2626']], at = A.reduce((s, a) => s + a[1], 0);
+  $('age').innerHTML = A.map(([n, v, c]) => `<i style="width:${v / at * 100}%;background:${c}">${Math.round(v / at * 100)}%</i>`).join('');
+  $('agel').innerHTML = A.map(([n, v, c]) => `<div><i class="dot" style="background:${c}"></i> ${n}<b style="display:block;font-size:15px">${UI.money(v)}</b></div>`).join('');
+  $('rej').innerHTML = [['الخدمة غير مشمولة في الوثيقة', 38], ['ما فيش موافقة مسبقة', 27], ['بيانات المريض ناقصة', 18], ['تجاوز الحد السنوي', 11], ['تكرار المطالبة', 6]].map(([n, v]) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px;padding:5px 0"><span style="flex:1">${n}</span><div class="bar" style="width:140px"><i style="width:${v}%;background:var(--red)"></i></div><b style="width:36px">${v}%</b></div>`).join('') + '<div style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:12.5px;color:#102c5e;margin-top:10px;display:flex;gap:8px"><i data-lucide="sparkles" class="sm"></i>المنظومة توقف الطلب في العيادة لو الخدمة تحتاج موافقة مسبقة — هذا نزّل الرفض للنص</div>';
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-chase],[data-sim],[data-stmt],#batch,#xls'); if (!t) return;
+  if (t.dataset.chase) return UI.toast('تذكير انبعت لقسم الموافقات في الشركة');
+  if (t.dataset.sim) { const p = PA.find(x => x.id === t.dataset.sim); p.st = Math.random() < .8 ? 'approved' : 'rejected'; if (p.st === 'rejected') p.why = 'يحتاج تقرير طبي إضافي'; UI.save('hosp.ins.pa', PA); AB.update(d => AB.log(d, 'shield-check', `التأمين: ${p.svc} — ${p.st === 'approved' ? 'موافقة' : 'رفض'} من ${HD.ins(p.ins).name}`, 'insurance')); render(); return UI.toast(p.st === 'approved' ? 'موافقة! الطبيب والمريض وصلهم إشعار' : 'مرفوض — الطبيب يرفق تقرير ونعاودوا'); }
+  if (t.dataset.stmt) { const k = t.dataset.stmt, I = HD.ins(k), d = AB.read(), L = d.invoices.filter(i => i.insurer === k); return PDF.doc({ file: 'مطالبة-' + I.name + '.pdf', title: 'كشف مطالبة — ' + I.name, subtitle: 'شهر نوفمبر 2026', no: 'CL-' + k.toUpperCase() + '-11', party: [['الجهة', I.name], ['نسبة التغطية', I.cover + '%'], ['عدد المطالبات', CO[k][0] + L.length], ['القيمة', UI.money(CO[k][1])]], table: { head: ['الفاتورة', 'المريض', 'الخدمات', 'على الشركة'], rows: L.map(i => [i.id, AB.patName(d, i.mrn), i.items.length + ' خدمات', UI.money(AB.invSplit(i).insurer)]) }, sigs: [{ label: 'قسم التأمين', name: 'هدى' }, { label: 'المدير المالي', name: 'عبدالله' }] }); }
+  if (t.id === 'batch') { AB.update(d => AB.log(d, 'send', 'إرسال مطالبات نوفمبر إلكترونياً لـ 5 جهات', 'insurance')); return UI.toast('المطالبات انبعتت إلكترونياً لكل الشركات — وصلت إيصالات الاستلام'); }
+  if (t.id === 'xls') return PDF.xlsx('مطالبات-نوفمبر.xlsx', [{ name: 'الشركات', rows: [['الجهة', 'المطالبات', 'القيمة', 'المحصل', 'الرفض %']].concat(Object.entries(CO).map(([k, v]) => [HD.ins(k).name, ...v])) }, { name: 'الموافقات', rows: [['الرقم', 'المريض', 'الخدمة', 'المبلغ', 'الحالة']].concat(PA.map(p => [p.id, HD.pat(p.mrn).name, p.svc, p.amt, p.st])) }]);
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

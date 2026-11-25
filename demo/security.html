@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأمن ومكتب الزوار — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.cams{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px}
+.cam{aspect-ratio:16/10;border-radius:12px;background:linear-gradient(160deg,#1e293b,#0b1220);position:relative;overflow:hidden;color:#cbd5e1;font-size:11px}
+.cam::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 2px,transparent 2px 4px)}
+.cam .t{position:absolute;top:6px;right:8px}.cam .r{position:absolute;top:6px;left:8px;color:#ef4444;font-weight:700}
+.cam .n{position:absolute;bottom:6px;right:8px;font-weight:600;color:#fff}
+.cam .ic{position:absolute;inset:0;display:grid;place-items:center;opacity:.2}
+.cam .ic svg{width:40px;height:40px}
+.ev{display:flex;gap:10px;padding:10px 18px;align-items:center;font-size:13px}
+.ev+.ev{border-top:1px solid #f4f5f7}
+.vs{display:flex;gap:12px;padding:12px 18px;align-items:center}
+.vs+.vs{border-top:1px solid #f4f5f7}
+.codes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:14px}
+.codes button{height:58px;border-radius:14px;color:#fff;font-weight:700;font-size:13px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1 id="ttl"></h1><p id="sub"></p></div><div class="end"><div class="seg" id="tab"><button data-t="sec">الأمن</button><button data-t="vis">مكتب الزوار</button></div></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div id="body"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let tab = new URLSearchParams(location.search).get('t') === 'vis' ? 'vis' : 'sec';
+const today = t => AB.todayKey(t) === AB.todayKey();
+const CAMS = [['البوابة الرئيسية', 'door-open'], ['مدخل الطوارئ', 'siren'], ['صالة الانتظار', 'armchair'], ['ممر العمليات', 'scissors'], ['الصيدلية', 'pill'], ['موقف السيارات', 'car']];
+function render() {
+  const d = AB.read();
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  if (tab === 'sec') {
+    $('ttl').textContent = 'قسم الأمن'; $('sub').textContent = 'البوابات والكاميرات والدوريات وأكواد الطوارئ — كل حركة تتسجل بالوقت';
+    UI.kpis($('kpis'), [['door-open', 't-blue', 'حركة البوابات اليوم', d.gate.filter(g => today(g.at)).length + AB.pad(140), '4 بوابات'], ['cctv', 't-accent', 'الكاميرات', '32<small>/ 32</small>', 'كلها شغالة • تسجيل 30 يوم'], ['footprints', 't-green', 'دوريات الأمن', '6<small>/ 8</small>', 'الدورية الجاية 14:00'], ['shield-alert', 't-red', 'حوادث أمنية', 1, 'هذا الأسبوع']]);
+    $('body').innerHTML = `<section class="g-21"><div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="cctv"></i>الكاميرات</h3><span class="end live">مباشر</span></div><div class="cams">${CAMS.map(([n, ic], i) => `<div class="cam"><span class="t" data-clk>${new Date().toLocaleTimeString('en-GB')}</span><span class="r">● REC</span><span class="ic"><i data-lucide="${ic}"></i></span><span class="n">CAM-0${i + 1} • ${n}</span></div>`).join('')}</div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="siren"></i>أكواد الطوارئ — تطلع على كل الشاشات</h3></div><div class="codes">${Object.entries(AB.CODES).map(([k, c]) => `<button data-code="${k}" style="background:${c.bg}">${c.title.split('—')[0]}</button>`).join('')}</div></div></div>
+      <div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="door-open"></i>سجل البوابات</h3><button class="btn sm end" data-gate><i data-lucide="plus"></i>تسجيل حركة</button></div>${d.gate.slice().reverse().slice(0, 9).map(g => `<div class="ev"><span class="ico ${g.dir === 'in' ? 't-green' : 't-amber'}"><i data-lucide="${g.dir === 'in' ? 'log-in' : 'log-out'}" class="sm"></i></span><div style="flex:1"><b style="font-weight:600">${g.who}</b><small style="display:block;color:var(--text3)">${g.gate}</small></div><small class="muted">${AB.fmt(g.at)}</small></div>`).join('')}</div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="footprints"></i>دورية الأمن الحالية</h3></div><div class="card-b">${['الدور الأرضي والمداخل', 'الطوارئ وموقف الإسعاف', 'الدور الثاني — الإيواء', 'الدور الثالث — العمليات', 'السطح والمولدات'].map((x, i) => `<label class="chk"><input type="checkbox" ${i < 3 ? 'checked' : ''}> ${x}</label>`).join('')}</div></div></div></section>`;
+  } else {
+    $('ttl').textContent = 'مكتب الزوار'; $('sub').textContent = 'تصريح لكل زائر ومرافق بكود QR، وأوقات الزيارة، ومين داخل المستشفى توا';
+    const V = d.visitors.slice().reverse(), inside = V.filter(v => !v.out);
+    UI.kpis($('kpis'), [['users', 't-accent', 'زوار داخل المستشفى', inside.length, 'بتصريح ساري'], ['id-card', 't-blue', 'زوار اليوم', V.filter(v => today(v.at)).length + AB.pad(86), 'زيارة ومرافقين وموردين'], ['bed-double', 't-violet', 'مرافقين بالمبيت', d.comp.filter(c => c.night).length + AB.pad(12), 'من التسهيلات'], ['clock', 't-amber', 'وقت الزيارة', '4–8 م', 'العناية المركزة 5–6 م بس']]);
+    $('body').innerHTML = `<section class="g-21"><div class="card"><div class="card-h"><h3><i data-lucide="id-card"></i>الزوار</h3><button class="btn sm primary end" data-addv><i data-lucide="user-plus"></i>تسجيل زائر</button></div>${V.map(v => `<div class="vs">${UI.qr('HSP-VISIT:' + v.no + ':' + v.code, 52)}<div style="flex:1;min-width:0"><b style="font-weight:600">${UI.esc(v.name)} <span class="chip" style="height:20px">${v.k}</span></b><small style="display:block;color:var(--text3);font-size:12.5px">${UI.esc(v.why)} • دخل ${AB.fmt(v.at)}${v.out ? ' • خرج ' + AB.fmt(v.out) : ''}</small></div>${v.out ? '<span class="chip">خرج</span>' : `<button class="btn sm" data-out="${v.id}"><i data-lucide="log-out" class="sm"></i>خروج</button>`}</div>`).join('')}</div>
+      <div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="clock"></i>أوقات الزيارة</h3></div><div class="card-b" style="font-size:13px;line-height:2.1">• الأقسام العامة: 4 العصر — 8 بالليل<br>• العناية المركزة: 5 — 6 مساءً (زائر واحد)<br>• حضانة الخدج: الأب والأم بس<br>• الأطفال: مرافق واحد 24 ساعة<br>• المرافق بالمبيت: تصريح من <a href="access.html" style="color:var(--accent);font-weight:600">التسهيلات</a></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="users"></i>المرافقين بتصريح</h3></div>${d.comp.slice(-4).reverse().map(c => `<div class="vs"><span class="ico t-violet"><i data-lucide="id-card" class="sm"></i></span><div><b style="font-weight:600">${UI.esc(c.name)} (${c.rel})</b><small style="display:block;color:var(--text3)">${c.bed ? HD.bedLabel(c.bed) : ''} • لحد ${AB.dateLabel(c.until)}</small></div></div>`).join('')}</div></div></section>`;
+  }
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-code],[data-gate],[data-addv],[data-vgo],[data-out]'); if (!t) return; const ds = t.dataset;
+  if (ds.t) { tab = ds.t; history.replaceState(null, '', tab === 'vis' ? '?t=vis' : 'security.html'); UI.sidebar($('side')); return render(); }
+  if (ds.code) { if (!confirm('تفعيل ' + AB.CODES[ds.code].title + '؟ يطلع على كل شاشات الموظفين')) return; AB.update(d => AB.raise(d, ds.code, 'تفعيل من غرفة الأمن', 'حسب البلاغ')); return; }
+  if ('gate' in ds) { AB.update(d => d.gate.push({ id: AB.uid('GT'), gate: 'البوابة الرئيسية', dir: 'in', who: 'سيارة مورد — مستودع الأدوية', at: Date.now() })); return; }
+  if ('addv' in ds) { const d = AB.read(), occ = Object.entries(d.beds).filter(([, b]) => b.status === 'occ').slice(0, 25); return UI.modal('user-plus', 't-accent', 'تسجيل زائر', 'يطلع له تصريح QR', `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم</label><input class="input" id="vn" data-must placeholder="مثلاً: سالم العرفي"></div><div class="field"><label>رقم الهوية</label><input class="input" id="vi" value="119870045XXX"></div><div class="field"><label>النوع</label><select class="input" id="vk"><option>زيارة</option><option>مرافق</option><option>مورد</option><option>رسمي</option></select></div><div class="field"><label>الهاتف</label><input class="input" id="vp" value="0925571133"></div></div><div class="field"><label>زيارة مين؟</label><select class="input" id="vb">${occ.map(([b, x]) => `<option>${HD.bedLabel(b)} — ${AB.patName(d, x.mrn)}</option>`).join('')}</select></div>`, '<button class="btn primary" data-vgo><i data-lucide="qr-code"></i>أصدر التصريح</button>'); }
+  if ('vgo' in ds) { const v = AB.update(d => { const v = { id: AB.uid('VS'), no: 'VS-' + (900 + d.visitors.length), name: $('vn').value, why: 'زيارة — ' + $('vb').value, k: $('vk').value, at: Date.now(), out: null, code: String(Math.floor(100000 + Math.random() * 899999)) }; d.visitors.push(v); AB.wa(d, { to: $('vp').value, name: v.name, kind: 'booking', text: `تصريح زيارة ${HOSP.name} ✅\n${v.why}\nصالح لحد 8 بالليل — وري الكود للأمن.`, qr: 'HSP-VISIT:' + v.no + ':' + v.code }); AB.log(d, 'id-card', `زائر: ${v.name} — ${v.why}`, 'admin'); return v; }); UI.close(); return UI.modal('id-card', 't-accent', 'تصريح الزيارة', v.no, `<div style="display:flex;flex-direction:column;align-items:center;gap:8px">${UI.qr('HSP-VISIT:' + v.no + ':' + v.code, 170)}<b>${UI.esc(v.name)}</b><span class="muted">${UI.esc(v.why)}</span></div>`); }
+  if (ds.out) { AB.update(d => { d.visitors.find(x => x.id === ds.out).out = Date.now(); }); return; }
+});
+setInterval(() => document.querySelectorAll('[data-clk]').forEach(e => e.textContent = new Date().toLocaleTimeString('en-GB')), 1000);
+AB.on(render); render();
+</script>
+</body>
+</html>

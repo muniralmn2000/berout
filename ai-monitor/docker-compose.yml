@@ -1,0 +1,17 @@
+# تشغيل الخدمة 24/7: تبدأ وحدها مع تشغيل الجهاز، وترجع وحدها لو وقفت أو بعد إعادة التشغيل اليومية
+services:
+  ai-monitor:
+    build: .
+    container_name: ai-monitor
+    restart: always
+    env_file: .env
+    environment:
+      - TZ=Africa/Tripoli
+    volumes:
+      - ./logs:/app/logs
+    # على نفس سيرفر المنظومة: خلي HOSP_URL=http://host.docker.internal:8767
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

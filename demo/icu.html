@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>العناية الفائقة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+body{background:#060d1c}
+.page h1{color:#fff}.page .ph p{color:#94a3b8}
+.mons{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.mon{background:#0b1426;border-radius:18px;padding:12px;color:#e2e8f0;box-shadow:0 0 0 1px #1e293b;display:flex;flex-direction:column;gap:8px;min-height:250px}
+.mon.al{box-shadow:0 0 0 2px #ef4444;animation:pr 1.4s infinite}
+.mon .h{display:flex;gap:8px;align-items:center;font-size:12.5px}
+.mon .h b{font-size:14px;color:#fff}
+.mon canvas{width:100%;height:56px}
+.vv{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.vv div{background:#0f1b33;border-radius:10px;padding:6px 8px;font-size:10.5px;color:#94a3b8}
+.vv b{display:block;font-size:22px;line-height:1.1}
+.g{color:#4ade80}.y{color:#facc15}.c{color:#38bdf8}.w{color:#f1f5f9}.r{color:#f87171}
+.empty-b{flex:1;display:grid;place-items:center;color:#475569;font-size:13px}
+.kpi{background:#0b1426;box-shadow:0 0 0 1px #1e293b}.kpi b{color:#fff}.kpi::before{background:linear-gradient(90deg,#ef4444,#f59e0b)}
+@media (max-width:1300px){.mons{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>قسم العناية الفائقة العامة</h1><p>مونيتور كل سرير لحظياً في غرفة المراقبة — أي قراءة خطيرة تطلع إنذار للطبيب المناوب ورئيسة التمريض</p></div><div class="end"><span class="live">8 أسرّة متصلة</span></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="mons" id="mons"></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const BEDS = Array.from({ length: 8 }, (_, i) => 'icu-' + (i + 1));
+const base = i => ({ hr: 78 + i * 6, sys: 118 + (i % 3) * 9, dia: 72 + i % 4 * 3, spo2: 97 - (i % 4), rr: 16 + i % 5, t: 36.8 + (i % 3) * .3 });
+let tick = 0;
+function vit(i) { const b = base(i), s = Math.sin(Date.now() / 1800 + i), crit = i === 1; return { hr: Math.round(b.hr + s * 3 + (crit ? 42 : 0)), sys: Math.round(b.sys + s * 2 - (crit ? 30 : 0)), dia: Math.round(b.dia + s - (crit ? 14 : 0)), spo2: Math.round(b.spo2 - (crit ? 9 : 0) + (s > .8 ? 1 : 0)), rr: b.rr + (crit ? 10 : 0), t: (b.t + (crit ? 1.4 : 0)).toFixed(1) }; }
+function draw(cv, i) { const g = cv.getContext('2d'), w = cv.width = cv.offsetWidth * 2, h = cv.height = 112; g.strokeStyle = i === 1 ? '#f87171' : '#4ade80'; g.lineWidth = 3; g.beginPath(); for (let x = 0; x < w; x++) { const p = ((x + tick * 6 + i * 40) % 160) / 160, y = p > .42 && p < .46 ? h * .1 : p > .46 && p < .5 ? h * .9 : p > .6 && p < .7 ? h * .45 : h * .55; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+function render() {
+  const d = AB.read(), occ = BEDS.filter(b => d.beds[b] && d.beds[b].status === 'occ');
+  UI.kpis($('kpis'), [['bed', 't-red', 'الأسرّة المشغولة', occ.length + '<small>/ 8</small>', 'العناية الفائقة العامة'], ['siren', 't-amber', 'إنذارات نشطة', occ.includes('icu-2') ? 1 : 0, 'تبلّغ الطبيب المناوب'], ['wind', 't-blue', 'على التنفس الصناعي', 3, 'VEN-03، VEN-04 + جهاز احتياطي'], ['user-round', 't-green', 'التمريض', '1 : 2', 'ممرضة لكل سريرين']]);
+  $('mons').innerHTML = BEDS.map((b, i) => { const x = d.beds[b]; if (!x || x.status !== 'occ') return `<div class="mon"><div class="h"><b>ICU-${i + 1}</b><span style="margin-inline-start:auto;color:#475569">${x && x.status === 'clean' ? 'يتنظف' : 'فاضي'}</span></div><div class="empty-b">— لا يوجد مريض —</div></div>`;
+    const p = AB.person(d, x.mrn), v = vit(i), crit = i === 1;
+    return `<div class="mon ${crit ? 'al' : ''}"><div class="h"><b>ICU-${i + 1}</b><span style="color:#94a3b8">${UI.esc(p.name)} • ${UI.esc(x.dx || '')}</span>${crit ? '<span class="chip red" style="margin-inline-start:auto">إنذار</span>' : ''}</div><canvas data-ecg="${i}"></canvas><div class="vv"><div>HR نبض<b class="${crit ? 'r' : 'g'}" data-v="hr${i}">${v.hr}</b></div><div>SpO₂<b class="${v.spo2 < 92 ? 'r' : 'c'}" data-v="sp${i}">${v.spo2}%</b></div><div>ضغط<b class="${crit ? 'r' : 'w'}" data-v="bp${i}">${v.sys}/${v.dia}</b></div><div>حرارة • تنفس<b class="y">${v.t}° • ${v.rr}</b></div></div>${crit ? `<button class="btn sm danger on" data-call="${b}"><i data-lucide="phone-call" class="sm"></i>نادي الطبيب المناوب</button>` : `<div style="font-size:11.5px;color:#64748b">${HD.doc(x.doctor).name} • نقاط الخطورة SOFA: ${3 + i % 4}</div>`}</div>`; }).join('');
+  document.querySelectorAll('[data-ecg]').forEach(c => draw(c, +c.dataset.ecg));
+  UI.icons();
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-call]'); if (!t) return; AB.update(d => AB.log(d, 'siren', `إنذار العناية الفائقة ${HD.bedLabel(t.dataset.call)}: تسرع نبض وانخفاض أكسجين — الطبيب المناوب تبلّغ`, 'icu')); UI.beep(440); UI.toast('الطبيب المناوب ورئيسة التمريض وصلهم الإنذار'); });
+setInterval(() => { tick++; document.querySelectorAll('[data-ecg]').forEach(c => draw(c, +c.dataset.ecg)); if (tick % 4 === 0) BEDS.forEach((b, i) => { const v = vit(i), h = document.querySelector(`[data-v=hr${i}]`); if (h) { h.textContent = v.hr; document.querySelector(`[data-v=sp${i}]`).textContent = v.spo2 + '%'; document.querySelector(`[data-v=bp${i}]`).textContent = v.sys + '/' + v.dia; } }); }, 120);
+AB.on(render); render();
+</script>
+</body>
+</html>

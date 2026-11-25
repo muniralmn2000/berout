@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الكاميرات والمناطق — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.lay2{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}
+.cl{display:flex;flex-direction:column;gap:8px}
+.ci{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px #e6edf5;cursor:pointer}.ci.on{box-shadow:0 0 0 2px #1d5fb4;background:#f3f8ff}
+.ci b{display:block;font-size:14px;color:#0a1f44}.ci small{color:#6b7d99;font-size:12px}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}.d-ok{background:#22c55e}.d-warn{background:#f59e0b}.d-down{background:#e5484d}.d-never,.d-off{background:#c4cfdd}
+.fm{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 14px}.fm label{font-size:12.5px;font-weight:600;color:#33476a;display:block;margin-bottom:4px}.fm .full{grid-column:1/-1}.fm .input{width:100%}
+.ltr{direction:ltr;text-align:left}
+.stage{position:relative;background:#0b1a33;border-radius:16px;overflow:hidden;user-select:none}
+.stage img{display:block;width:100%;height:auto}.stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.stage .empty{aspect-ratio:16/9;display:grid;place-items:center;color:#9fb8da;font-size:14px;text-align:center;padding:20px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.it{display:grid;grid-template-columns:auto 1fr 130px 90px auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:#f7fafd;margin-bottom:6px}
+.it .sw{width:14px;height:14px;border-radius:4px}.it .input{height:34px}
+.hint{font-size:12.5px;color:#5d7090;background:#fff7e6;border-radius:10px;padding:8px 12px;display:none}
+.code{direction:ltr;text-align:left;background:#0a1f44;color:#d7e6fb;border-radius:12px;padding:12px 14px;font:13px/1.7 monospace;white-space:pre-wrap;word-break:break-all}
+@media (max-width:900px){.lay2{grid-template-columns:1fr}.it{grid-template-columns:auto 1fr;}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الكاميرات والمناطق</h1><p>اربط كاميرات المستشفى (Hikvision و Dahua)، وارسم خط العد ومناطق الانتظار والمكاتب والمناطق الممنوعة على صورة من الكاميرا. ما يتحفظ أي فيديو — أرقام وتنبيهات بس.</p></div>
+      <div class="end"><div class="seg" id="tab"><button data-v="cams" class="on">الكاميرات</button><button data-v="set">الحدود والتيليجرام</button><button data-v="svc">ربط الخدمة</button></div></div></header>
+    <div id="view"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+if (!window.ME || !ME.admin) location.replace('denied.html');
+let V = 'cams', S = null, L = null, cur = 0, mode = null, draft = [], dirty = false;
+const COL = { wait: '#f59e0b', desk: '#1d5fb4', forbidden: '#e5484d', line: '#22c55e' };
+const TYPE = { wait: 'منطقة انتظار', desk: 'مكتب (لازم فيه حد)', forbidden: 'منطقة ممنوعة' };
+const PLACES = { entrance: 'المدخل', reception: 'الاستقبال', er: 'الطوارئ', pharmacy: 'الصيدلية', stores: 'المخازن', corridor: 'ممر', other: 'أخرى' };
+const api = async (u, b) => { const r = await fetch('/api/mon/' + u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
+async function load() { S = await api('settings'); L = await api('live'); if (cur >= S.cameras.length) cur = 0; render(); }
+const camLive = id => (L.cameras.find(c => c.id === id) || {});
+const STXT = { ok: 'شغالة', warn: 'فيها مشكلة', down: 'متوقفة', never: 'ما اتصلتش لسه', off: 'موقوفة' };
+function render() {
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
+  if (V === 'cams') {
+    const c = S.cameras[cur];
+    $('view').innerHTML = `<div class="lay2"><div class="cl">${S.cameras.map((x, i) => { const l = camLive(x.id); return `<div class="ci ${i === cur ? 'on' : ''}" data-cam="${i}"><span class="dot d-${l.status || 'never'}"></span><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><small>${esc(PLACES[x.place] || '')} • ${STXT[l.status] || ''}${l.status === 'ok' ? ' • ' + l.people + ' شخص' : ''}</small></div></div>`; }).join('')}
+      <button class="btn primary" data-x="add"><i data-lucide="plus"></i>أضف كاميرا</button></div>
+      <div>${c ? editor(c) : '<div class="card"><div class="card-b" style="padding:40px;text-align:center;color:#6b7d99">ما فيش كاميرات لسه — اضغط "أضف كاميرا".<br>للتجربة بدون كاميرا: خلّي الرابط <b class="ltr" style="display:inline-block">demo</b> وتشتغل على ملف فيديو.</div></div>'}</div></div>`;
+    if (c) setupStage(c);
+  } else if (V === 'set') {
+    const t = S.thresholds, tg = S.telegram;
+    $('view').innerHTML = `<section class="grid2"><div class="card"><div class="card-h"><h3><i data-lucide="timer"></i>الحدود الزمنية</h3></div><div class="card-b"><div class="fm">
+      <div><label>انتظار طويل بعد (دقيقة)</label><input class="input" type="number" id="waitMin" value="${t.waitMin}"></div><div><label>مكتب فاضي أكثر من (دقيقة)</label><input class="input" type="number" id="deskMin" value="${t.deskMin}"></div>
+      <div><label>كاميرا متوقفة أكثر من (دقيقة)</label><input class="input" type="number" id="downMin" value="${t.downMin}"></div><div><label>تكرار تنبيه المنطقة الممنوعة كل (ثانية)</label><input class="input" type="number" id="forbidCooldownSec" value="${t.forbidCooldownSec}"></div>
+      <div><label>فريمات في الثانية لكل كاميرا</label><input class="input" type="number" step="0.5" id="fps" value="${S.fps}"></div><div><label>ساعة إعادة التشغيل اليومية</label><input class="input" type="number" id="restartHour" min="0" max="23" value="${S.restartHour}"></div>
+      <div><label>حذف صور التنبيهات بعد (يوم)</label><input class="input" type="number" id="keepThumbDays" value="${S.keepThumbDays}"></div><div><label>ملف فيديو التجربة (داخل ai-monitor)</label><input class="input ltr" id="demoFile" value="${esc(S.demoFile)}"></div></div>
+      <button class="btn ok" data-x="saveTh" style="margin-top:12px"><i data-lucide="save"></i>حفظ</button></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="send"></i>تنبيهات تيليجرام للمدير</h3></div><div class="card-b"><div class="fm">
+      <div class="full"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="tgOn" ${tg.enabled ? 'checked' : ''}>تشغيل التنبيهات على تيليجرام</label></div>
+      <div class="full"><label>توكن البوت (من @BotFather)</label><input class="input ltr" id="tgToken" value="${esc(tg.token)}" placeholder="123456:ABC-…"></div>
+      <div class="full"><label>رقم المحادثة (Chat ID) للمدير أو المجموعة</label><input class="input ltr" id="tgChat" value="${esc(tg.chatId)}" placeholder="مثلاً 123456789"></div></div>
+      <div class="tools"><button class="btn ok" data-x="saveTg"><i data-lucide="save"></i>حفظ</button><button class="btn" data-x="tgTest"><i data-lucide="send"></i>رسالة تجربة</button><span id="tgRes" style="font-size:13px"></span></div>
+      <p style="font-size:12.5px;color:#5d7090;line-height:1.8">1) في تيليجرام كلّم <b>@BotFather</b> واكتب /newbot وخذ التوكن. 2) المدير يبعت أي رسالة للبوت. 3) افتح <span class="ltr" style="display:inline-block">api.telegram.org/bot&lt;التوكن&gt;/getUpdates</span> وخذ رقم chat id.</p></div></div></section>`;
+  } else {
+    const host = location.hostname === 'localhost' ? 'http://localhost:' + location.port : location.origin;
+    $('view').innerHTML = `<section class="grid2"><div class="card"><div class="card-h"><h3><i data-lucide="plug"></i>ملف الإعداد للخدمة (ai-monitor/.env)</h3></div><div class="card-b">
+      <div class="code">HOSP_URL=${esc(host)}\nMONITOR_TOKEN=${esc(S.token)}\nCPU_THREADS=2</div>
+      <div class="tools"><button class="btn" data-copy="HOSP_URL=${esc(host)}\nMONITOR_TOKEN=${esc(S.token)}\nCPU_THREADS=2"><i data-lucide="copy"></i>نسخ</button><button class="btn danger" data-x="newTok"><i data-lucide="refresh-ccw"></i>رمز جديد</button></div>
+      <p style="font-size:13px;color:#5d7090;line-height:1.9">الرمز هذا سري: بيه الخدمة تاخذ إعدادات الكاميرات وتبعت التنبيهات. لو عملت رمز جديد، حدّث ملف .env وأعد تشغيل الخدمة.</p></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="activity"></i>حالة الخدمة</h3></div><div class="card-b" style="font-size:14px;line-height:2">${L.cameras.length ? L.cameras.map(c => `<div style="display:flex;gap:8px;align-items:center"><span class="dot d-${c.status}"></span><b>${esc(c.name)}</b> — ${STXT[c.status]}${c.at ? ' • آخر تقرير ' + AB.ago(c.at) : ''}${c.fps ? ' • ' + c.fps + ' فريم/ث' : ''}${c.err ? ' • <span style="color:#b42318">' + esc(c.err) + '</span>' : ''}</div>`).join('') : 'ما فيش كاميرات'}
+      <p style="margin-top:10px;font-size:13px;color:#5d7090">طريقة التثبيت كاملة في ملف <b>ai-monitor/README.md</b></p></div></div></section>`;
+  }
+  UI.icons();
+}
+function editor(c) {
+  const l = camLive(c.id), sm = S.snaps[c.id];
+  return `<div class="card"><div class="card-h"><h3><span class="dot d-${l.status || 'never'}" style="display:inline-block"></span> ${esc(c.name)}</h3><div class="tools end" style="margin:0"><button class="btn" data-x="snap"><i data-lucide="camera"></i>صورة جديدة</button><button class="btn danger" data-x="del"><i data-lucide="trash-2"></i></button></div></div><div class="card-b">
+    <div class="fm"><div><label>الاسم</label><input class="input" data-f="name" value="${esc(c.name)}"></div><div><label>المكان</label><select class="input" data-f="place">${Object.entries(PLACES).map(([k, v]) => `<option value="${k}" ${c.place === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>فريم/ثانية</label><input class="input" type="number" step="0.5" min="0.2" max="5" data-f="fps" value="${c.fps || 1}"></div><div><label style="display:flex;gap:6px;align-items:center;margin-top:24px"><input type="checkbox" data-f="enabled" ${c.enabled !== false ? 'checked' : ''}>شغالة</label></div>
+      <div class="full"><label>رابط البث RTSP (أو demo للتجربة بملف فيديو)</label><input class="input ltr" data-f="url" value="${esc(c.url)}" placeholder="rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102"></div>
+      <div class="full" style="font-size:12px;color:#6b7d99;direction:ltr;text-align:left;line-height:1.8">Hikvision: rtsp://USER:PASS@IP:554/Streaming/Channels/102 &nbsp;•&nbsp; Dahua: rtsp://USER:PASS@IP:554/cam/realmonitor?channel=1&amp;subtype=1</div></div>
+    <div class="tools"><button class="btn ${mode === 'line' ? 'primary' : ''}" data-x="mLine"><i data-lucide="move-horizontal"></i>ارسم خط عدّ</button>${Object.entries(TYPE).map(([k, v]) => `<button class="btn ${mode === k ? 'primary' : ''}" data-x="mZone" data-t="${k}"><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${COL[k]}"></span>${v}</button>`).join('')}${mode && mode !== 'line' ? '<button class="btn ok" data-x="done">✓ إنهاء المنطقة</button>' : ''}${mode ? '<button class="btn" data-x="cancel">إلغاء</button>' : ''}</div>
+    <div class="hint" id="hint" style="${mode ? 'display:block' : ''}">${mode === 'line' ? 'اضغط نقطتين على الصورة لرسم خط العد (عرض الباب مثلاً). السهم يوضح اتجاه "الدخول".' : mode ? 'اضغط على الصورة نقطة نقطة حول المنطقة، وبعدين "إنهاء المنطقة" (أو اضغط على أول نقطة).' : ''}</div>
+    <div class="stage" id="stage">${sm ? `<img id="snapImg" src="/api/mon/snap?cam=${encodeURIComponent(c.id)}&t=${sm.at}" alt=""><canvas id="cv"></canvas>` : '<div class="empty">ما فيش صورة من الكاميرا لسه — أول ما خدمة المراقبة تتصل بالكاميرا تطلع هنا الصورة وترسم عليها.</div>'}</div>
+    <div style="margin-top:12px">${(c.lines || []).map((x, i) => `<div class="it"><span class="sw" style="background:${COL.line}"></span><input class="input" data-ln="${i}" data-k="name" value="${esc(x.name)}"><label style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" data-ln="${i}" data-k="flip" ${x.flip ? 'checked' : ''}>اعكس الاتجاه</label><span style="font-size:12px;color:#6b7d99">خط عدّ</span><button class="btn sm danger" data-dl="${i}">حذف</button></div>`).join('')}
+      ${(c.zones || []).map((z, i) => `<div class="it"><span class="sw" style="background:${COL[z.type]}"></span><input class="input" data-zn="${i}" data-k="name" value="${esc(z.name)}"><select class="input" data-zn="${i}" data-k="type">${Object.entries(TYPE).map(([k, v]) => `<option value="${k}" ${z.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select><input class="input" type="number" min="1" data-zn="${i}" data-k="limitMin" value="${z.limitMin || ''}" placeholder="${z.type === 'forbidden' ? '—' : 'دقايق'}" title="الحد بالدقايق (فاضي = الافتراضي)">${z.type === 'desk' ? `<button class="btn sm" data-zs="${i}" title="للمقارنة بين الحضور المسجّل والتواجد الفعلي">الموظفين (${(z.staff || []).length})</button>` : ''}<button class="btn sm danger" data-dz="${i}">حذف</button></div>`).join('')}</div>
+    <div class="tools"><button class="btn ok" data-x="save"><i data-lucide="save"></i>حفظ الكاميرا</button>${dirty ? '<span style="color:#b45309;font-size:13px">في تغييرات ما اتحفظتش</span>' : ''}</div></div></div>`;
+}
+function setupStage(c) {
+  const img = $('snapImg'), cv = $('cv'); if (!img || !cv) return;
+  const draw = () => {
+    const w = img.clientWidth, h = img.clientHeight; cv.width = w * devicePixelRatio; cv.height = h * devicePixelRatio; const g = cv.getContext('2d'); g.scale(devicePixelRatio, devicePixelRatio); g.lineWidth = 3; g.font = '600 13px IBM Plex Sans Arabic';
+    const P = p => [p[0] * w, p[1] * h];
+    (c.zones || []).forEach(z => { if (z.poly.length < 3) return; g.beginPath(); z.poly.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fillStyle = COL[z.type] + '44'; g.fill(); g.strokeStyle = COL[z.type]; g.stroke(); const [x, y] = P(z.poly[0]); label(g, z.name, x, y, COL[z.type]); });
+    (c.lines || []).forEach(l => { const [ax, ay] = P(l.a), [bx, by] = P(l.b); g.strokeStyle = COL.line; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      let nx = -(by - ay), ny = bx - ax; const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n; if (l.flip) { nx = -nx; ny = -ny; } const mx = (ax + bx) / 2, my = (ay + by) / 2, ex = mx + nx * 40, ey = my + ny * 40;
+      g.beginPath(); g.moveTo(mx, my); g.lineTo(ex, ey); g.stroke(); g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - nx * 10 + ny * 7, ey - ny * 10 - nx * 7); g.lineTo(ex - nx * 10 - ny * 7, ey - ny * 10 + nx * 7); g.closePath(); g.fillStyle = COL.line; g.fill(); label(g, 'دخول — ' + l.name, ex, ey + 4, COL.line); });
+    if (draft.length) { g.strokeStyle = mode === 'line' ? COL.line : COL[mode]; g.setLineDash([6, 4]); g.beginPath(); draft.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]); draft.forEach(p => { const [x, y] = P(p); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.stroke(); }); }
+  };
+  const label = (g, t, x, y, col) => { const tw = g.measureText(t).width + 12; g.fillStyle = col; g.fillRect(x - tw / 2, y - 22, tw, 20); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(t, x, y - 7); };
+  img.complete ? draw() : (img.onload = draw); addEventListener('resize', draw);
+  cv.onclick = e => {
+    if (!mode) return; const r = cv.getBoundingClientRect(), p = [+((e.clientX - r.left) / r.width).toFixed(4), +((e.clientY - r.top) / r.height).toFixed(4)];
+    if (mode === 'line') { draft.push(p); if (draft.length === 2) { c.lines = c.lines || []; c.lines.push({ id: 'L' + Date.now().toString(36), name: 'خط ' + (c.lines.length + 1), a: draft[0], b: draft[1], flip: false }); draft = []; mode = null; dirty = true; return render(); } }
+    else { if (draft.length >= 3 && Math.hypot(p[0] - draft[0][0], p[1] - draft[0][1]) < 0.025) return finishZone(c); draft.push(p); }
+    draw();
+  };
+}
+function finishZone(c) { if (draft.length < 3) return UI.toast('المنطقة تحتاج 3 نقاط على الأقل'); c.zones = c.zones || []; c.zones.push({ id: 'Z' + Date.now().toString(36), name: TYPE[mode] + ' ' + (c.zones.length + 1), type: mode, poly: draft, limitMin: null }); draft = []; mode = null; dirty = true; render(); }
+async function saveAll(msg) { S = await api('settings', { cameras: S.cameras }); dirty = false; UI.toast(msg || '✓ اتحفظت — الخدمة تاخذ الإعدادات الجديدة خلال 30 ثانية'); L = await api('live'); render(); }
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-cam],button'); if (!t) return;
+  try {
+    if (t.dataset.v) { V = t.dataset.v; mode = null; draft = []; return render(); }
+    if (t.dataset.cam) { if (dirty && !confirm('في تغييرات ما اتحفظتش — نكمّلوا بدونها؟')) return; if (dirty) { await load(); } cur = +t.dataset.cam; mode = null; draft = []; dirty = false; return render(); }
+    if (t.dataset.copy) { await navigator.clipboard.writeText(t.dataset.copy.replace(/\\n/g, '\n')).catch(() => {}); return UI.toast('✓ اتنسخ'); }
+    const c = S.cameras[cur], x = t.dataset.x;
+    if (x === 'add') { S.cameras.push({ id: 'cam' + Date.now().toString(36).slice(-4), name: 'كاميرا ' + (S.cameras.length + 1), url: 'demo', place: 'entrance', enabled: true, fps: 1, lines: [], zones: [] }); cur = S.cameras.length - 1; return saveAll('✓ انضافت الكاميرا (وضع التجربة) — عدّل الرابط واحفظ'); }
+    if (x === 'del') { if (!confirm('نحذفوا الكاميرا "' + c.name + '" ومناطقها؟')) return; S.cameras.splice(cur, 1); cur = 0; return saveAll('اتحذفت الكاميرا'); }
+    if (x === 'save') return saveAll();
+    if (x === 'snap') { await api('snapreq', { cam: c.id }); return UI.toast('✓ طلبنا صورة جديدة — تطلع خلال دقيقة'); }
+    if (x === 'mLine') { mode = mode === 'line' ? null : 'line'; draft = []; return render(); }
+    if (x === 'mZone') { mode = mode === t.dataset.t ? null : t.dataset.t; draft = []; return render(); }
+    if (x === 'done') return finishZone(c);
+    if (x === 'cancel') { mode = null; draft = []; return render(); }
+    if (t.dataset.dl) { c.lines.splice(+t.dataset.dl, 1); dirty = true; return render(); }
+    if (t.dataset.zs) { const z = c.zones[+t.dataset.zs]; UI.modal('users', 't-blue', 'موظفين المكتب: ' + z.name, 'المنظومة تقارن حضورهم المسجّل بالموبايل مع تواجدهم الفعلي في المكتب', '<div style="max-height:50vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px">' + HD.STAFF.map(S => `<label style="display:flex;gap:8px;align-items:center;font-size:13px;background:#f7fafd;border-radius:10px;padding:7px 10px"><input type="checkbox" class="zst" value="${S.id}" ${(z.staff || []).includes(S.id) ? 'checked' : ''}>${esc(S.name)}<small style="color:#8a9bb5">${esc(S.dept)}</small></label>`).join('') + '</div>', '<button class="btn ok" id="zsOk">تم</button><button class="btn" data-x>إلغاء</button>'); $('zsOk').onclick = () => { z.staff = [...document.querySelectorAll('.zst:checked')].map(x => x.value).slice(0, 10); dirty = true; UI.close(); render(); }; return; }
+    if (t.dataset.dz) { c.zones.splice(+t.dataset.dz, 1); dirty = true; return render(); }
+    if (x === 'saveTh') { S = await api('settings', { thresholds: { waitMin: $('waitMin').value, deskMin: $('deskMin').value, downMin: $('downMin').value, forbidCooldownSec: $('forbidCooldownSec').value }, fps: $('fps').value, restartHour: $('restartHour').value, keepThumbDays: $('keepThumbDays').value, demoFile: $('demoFile').value }); return UI.toast('✓ اتحفظت الحدود'); }
+    if (x === 'saveTg') { S = await api('settings', { telegram: { enabled: $('tgOn').checked, token: $('tgToken').value, chatId: $('tgChat').value } }); UI.toast('✓ اتحفظت إعدادات تيليجرام'); return render(); }
+    if (x === 'tgTest') { $('tgRes').textContent = '⏳'; const r = await api('telegram-test', {}); $('tgRes').innerHTML = r.ok ? '<span style="color:#0e7c4a">✓ وصلت</span>' : `<span style="color:#b42318">✗ ${esc(r.skipped ? 'فعّل التنبيهات وحط التوكن ورقم المحادثة أولاً' : r.error || 'ما وصلتش')}</span>`; return; }
+    if (x === 'newTok') { if (!confirm('رمز جديد؟ الخدمة توقف لين تحدّث ملف .env')) return; S = await api('settings', { newToken: true }); return render(); }
+  } catch (err) { UI.toast('⚠ ' + err.message); }
+});
+document.addEventListener('change', e => {
+  const c = S && S.cameras[cur]; if (!c) return; const el = e.target;
+  if (el.dataset.f) { c[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value; dirty = true; }
+  if (el.dataset.ln) { c.lines[+el.dataset.ln][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; dirty = true; render(); }
+  if (el.dataset.zn) { const z = c.zones[+el.dataset.zn]; z[el.dataset.k] = el.dataset.k === 'limitMin' ? (+el.value || null) : el.value; dirty = true; render(); }
+});
+load(); setInterval(async () => { if (V !== 'set' && !mode && !dirty && document.activeElement.tagName !== 'INPUT') { L = await api('live').catch(() => L); render(); } }, 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قسم المتعاقدين — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>.ct td{padding:11px 12px!important;font-size:13px}</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>قسم المتعاقدين</h1><p>الأطباء الزائرين والشركات المتعاقدة: الشروط والنسب، تاريخ انتهاء العقد، والتسوية الشهرية اللي تروح للخزينة</p></div><div class="end"><button class="btn primary" id="new"><i data-lucide="file-signature"></i>عقد جديد</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="card"><div class="card-h"><h3><i data-lucide="file-signature"></i>العقود السارية</h3></div><div style="overflow-x:auto"><table class="table ct"><thead><tr><th>المتعاقد</th><th>النوع</th><th>الشروط</th><th>هذا الشهر</th><th>ينتهي بعد</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+function render() {
+  const d = AB.read(), C = d.contr;
+  UI.kpis($('kpis'), [['stethoscope', 't-blue', 'أطباء زائرين', C.filter(c => c.k === 'doctor').length, 'بعقود سارية'], ['building-2', 't-violet', 'شركات متعاقدة', C.filter(c => c.k === 'company').length, 'خدمات وتوريد وصيانة'], ['calendar-x', 't-red', 'تنتهي خلال 30 يوم', C.filter(c => c.days <= 30).length, 'تذكير للمدير العام'], ['banknote', 't-green', 'تسويات الشهر', '24,350<small>د.ل</small>', 'تروح للخزينة كأذونات صرف']]);
+  $('tb').innerHTML = C.map(c => `<tr><td><b style="font-weight:600">${c.name}</b><small style="display:block;color:var(--text3)">${c.role} • ${c.no}</small></td><td><span class="chip ${c.k === 'doctor' ? 'blue' : 'violet'}">${c.k === 'doctor' ? 'طبيب زائر' : 'شركة'}</span></td><td>${c.terms}</td><td>${c.k === 'doctor' ? c.ops + (c.terms.includes('مناوب') ? ' مناوبات' : ' حالات') : '—'}</td><td>${c.days <= 30 ? `<span class="chip red">${c.days} يوم</span>` : `<span class="muted">${c.days} يوم</span>`}</td><td>${c.k === 'doctor' && c.ops ? `<button class="btn sm" data-settle="${c.id}"><i data-lucide="banknote" class="sm"></i>تسوية</button>` : ''} ${c.days <= 30 ? `<button class="btn sm" data-renew="${c.id}">تجديد</button>` : ''} <button class="btn sm icon" data-pdf="${c.id}"><i data-lucide="file-down"></i></button></td></tr>`).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-settle],[data-renew],[data-pdf],#new,[data-go]'); if (!t) return; const ds = t.dataset;
+  if (ds.settle) { AB.update(d => { const c = d.contr.find(x => x.id === ds.settle), amt = c.terms.includes('مناوب') ? c.ops * 450 : c.ops * 800; d.payv.push({ id: AB.uid('PV'), no: 'PV-' + (780 + d.payv.length), to: c.name, desc: 'تسوية شهرية — ' + c.ops + (c.terms.includes('مناوب') ? ' مناوبة' : ' حالة'), amt, method: 'تحويل مصرفي', status: 'pending', at: Date.now() }); c.ops = 0; AB.log(d, 'banknote', `تسوية ${c.name}: ${amt} د.ل — إذن صرف للخزينة`, 'billing'); }); return UI.toast('التسوية اتحسبت وإذن الصرف وصل الخزينة'); }
+  if (ds.renew) { AB.update(d => { const c = d.contr.find(x => x.id === ds.renew); d.approvals.push({ id: AB.uid('AP'), no: 'AP-' + (300 + d.approvals.length), title: 'تجديد عقد ' + c.name + ' — ' + c.role, from: 'قسم المتعاقدين', amt: 0, k: 'contract', at: Date.now(), status: 'new' }); }); return UI.toast('طلب التجديد وصل مكتب المدير العام للاعتماد'); }
+  if (ds.pdf) { const c = AB.read().contr.find(x => x.id === ds.pdf); return PDF.doc({ file: 'عقد-' + c.name + '.pdf', title: 'عقد ' + (c.k === 'doctor' ? 'طبيب زائر' : 'خدمات'), no: c.no, party: [['الطرف الأول', HOSP.name], ['الطرف الثاني', c.name], ['الصفة', c.role], ['الشروط', c.terms]], html: '<p style="font-size:14px;line-height:2.2">يلتزم الطرف الثاني بتقديم الخدمات المتفق عليها وفق معايير المستشفى وسياسات الجودة ومكافحة العدوى، ويتم احتساب المستحقات شهرياً من المنظومة وصرفها عبر الخزينة الرئيسية.</p>', sigs: [{ label: 'المدير العام', name: 'بالقاسم سالم اعميش' }, { label: 'الطرف الثاني', name: c.name }] }); }
+  if (t.id === 'new') return UI.modal('file-signature', 't-accent', 'عقد جديد', 'يروح لمكتب المدير العام للاعتماد', `<div class="field"><label>الاسم</label><input class="input" id="nn" data-must placeholder="مثلاً: د. نادر الحاسي"></div><div class="grid2" style="gap:10px"><div class="field"><label>الصفة</label><input class="input" id="nr" data-must placeholder="مثلاً: استشاري جراحة مسالك زائر"></div><div class="field"><label>الشروط</label><input class="input" id="nt" data-must placeholder="مثلاً: نسبة 60% من العمليات"></div></div>`, '<button class="btn primary" data-go><i data-lucide="send"></i>أرسل للاعتماد</button>');
+  if ('go' in ds) { AB.update(d => { d.contr.push({ id: AB.uid('CT'), no: 'CT-' + (70 + d.contr.length), name: $('nn').value, role: $('nr').value, k: 'doctor', terms: $('nt').value, days: 365, ops: 0 }); d.approvals.push({ id: AB.uid('AP'), no: 'AP-' + (300 + d.approvals.length), title: 'تعاقد مع ' + $('nn').value + ' — ' + $('nr').value, from: 'قسم المتعاقدين', amt: 0, k: 'contract', at: Date.now(), status: 'new' }); }); UI.close(); return UI.toast('العقد اتسجل وطلب الاعتماد وصل المدير العام'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

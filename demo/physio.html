@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>العلاج الطبيعي — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.ss{display:flex;gap:12px;padding:13px 18px;align-items:center;cursor:pointer}
+.ss+.ss{border-top:1px solid #f4f5f7}
+.ss.on{background:var(--accent-bg)}
+.tm{font-weight:700;font-size:15px;width:52px;text-align:center}
+.ex{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.exc{background:var(--soft);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.exc b{font-size:13.5px}
+.rmd{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>العلاج الطبيعي والتأهيل</h1><p>جلسات في العيادة وعند السرير وفي البيت — تمارين البيت بالفيديو، وتذكير قبل كل جلسة ومتابعة بعدها على الواتساب</p></div>
+      <div class="end"><button class="btn primary" id="new"><i data-lucide="calendar-plus"></i>حجز جلسة</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-12">
+      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-days"></i>جلسات اليوم</h3><span class="end live">مباشر</span></div><div id="list"></div></div>
+      <div class="stack" id="det"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let sel = null;
+const WHERE = { clinic: ['العيادة', 'building-2', 't-accent'], bed: ['عند السرير', 'bed', 't-violet'], home: ['في البيت', 'house-plus', 't-pink'] };
+const EX = { 'كسر': [['ثني الركبة', 'وانت قاعد، اثني ركبتك ببطء لحد ما تحس بشد', '3 × 10'], ['رفع الرجل مستقيمة', 'وانت راقد على ظهرك ارفع الرجل 30 سم', '3 × 12'], ['الوقوف على رجل وحدة', 'امسك في كرسي وقف 20 ثانية', '5 مرات']], 'سقوط': [['المشي على خط', 'كعب قدام أصابع 10 خطوات', '3 مرات'], ['القيام من الكرسي', 'بدون ما تستعمل يديك', '2 × 8'], ['تقوية الكاحل', 'ارفع كعوبك وانت ماسك الحيط', '2 × 15']], 'default': [['تمارين التنفس العميق', 'شهيق 4 ثواني وزفير 6', '10 مرات'], ['المشي المتدرج', 'زيد 5 دقايق كل يوم', 'يومياً'], ['تمطيط الرقبة والكتف', 'ببطء بدون ألم', '3 × 30 ثانية']] };
+const exFor = s => EX[Object.keys(EX).find(k => s.plan.includes(k))] || EX.default;
+function romHist(s) { const b = s.rom || 60; return Array.from({ length: Math.max(2, s.n) }, (_, i) => Math.round(b - (s.n - 1 - i) * 9)); }
+function render() {
+  const d = AB.read(), L = d.pt.slice().sort((a, b) => a.at - b.at); if (!sel || !L.find(x => x.id === sel)) sel = ((L.find(x => x.status === 'sched') || L[0]) || {}).id;
+  UI.kpis($('kpis'), [['activity', 't-accent', 'جلسات اليوم', L.length + AB.pad(19), '3 أخصائيين • عيادة وسرير وبيت'], ['trending-down', 't-green', 'متوسط تحسن الألم', '−3.2', 'من أول جلسة'], ['message-circle', 't-blue', 'تذكيرات اليوم', L.length * 2 + 31, 'قبل الجلسة بيوم وبساعة + متابعة بعدها'], ['circle-check', 't-violet', 'الالتزام بالجلسات', '93%', 'كان 68% قبل التذكيرات']]);
+  $('list').innerHTML = L.map(s => { const p = AB.person(d, s.mrn), W = WHERE[s.where]; return `<div class="ss ${s.id === sel ? 'on' : ''}" data-s="${s.id}"><span class="tm">${AB.fmt(s.at)}</span><span class="ico ${W[2]}"><i data-lucide="${W[1]}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600;font-size:13.5px">${UI.esc(p.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${UI.esc(s.plan)} • جلسة ${s.n}/${s.of} • ${s.ther}</small></div><span class="chip ${s.status === 'done' ? 'green' : s.status === 'on' ? 'accent' : ''}">${({ done: 'خلصت', on: 'شغالة', sched: W[0] })[s.status]}</span></div>`; }).join('');
+  if (!sel) { $('det').innerHTML = '<div class="card"><div class="card-b muted" style="padding:30px;text-align:center">ما فيش جلسات علاج طبيعي مسجلة لسه — أول ما الطبيب يحوّل مريض تطلع هنا.</div></div>'; return UI.icons(); }
+  const s = L.find(x => x.id === sel), p = AB.person(d, s.mrn), rom = romHist(s);
+  $('det').innerHTML = `<div class="card"><div class="card-h">${UI.av(p.name, 44)}<div><h3>${UI.esc(p.name)}</h3><small class="muted">${UI.esc(s.plan)} • ${WHERE[s.where][0]} • ${s.ther}</small></div><a class="chip accent end" href="records.html?mrn=${s.mrn}">الملف</a></div>
+      <div class="card-b" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:10px"><div class="kpi" style="flex:1;box-shadow:none;background:var(--soft)"><div class="t">الجلسة</div><b>${s.n}<small>/ ${s.of}</small></b></div><div class="kpi" style="flex:1;box-shadow:none;background:var(--soft)"><div class="t">الألم قبل ← بعد</div><b>${s.painB != null ? s.painB : '—'}<small>← ${s.painA != null ? s.painA : '—'}</small></b></div><div class="kpi" style="flex:1;box-shadow:none;background:var(--soft)"><div class="t">مدى الحركة</div><b>${rom[rom.length - 1]}°</b></div></div>
+        <div><div class="mini-t">تحسن مدى حركة الركبة/المفصل (درجة) مع الجلسات</div>${UI.line(rom, { unit: '°', color: '#1d5fb4', h: 130 })}</div>
+        ${s.status === 'sched' ? `<button class="btn primary" data-start><i data-lucide="play"></i>ابدأ الجلسة</button>` : s.status === 'on' ? `<div class="grid2" style="gap:8px"><div class="field"><label>الألم بعد الجلسة (0–10)</label><input class="input" id="pa" value="3"></div><div class="field"><label>مدى الحركة (درجة)</label><input class="input" id="rm" value="${rom[rom.length - 1] + 8}"></div></div><button class="btn primary" data-end><i data-lucide="check"></i>أنهي الجلسة — ابعت التمارين والمتابعة</button>` : '<span class="chip green" style="height:32px">الجلسة خلصت — التمارين والمتابعة انبعتوا</span>'}</div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="dumbbell"></i>تمارين البيت</h3><button class="btn sm end" data-ex><i data-lucide="send"></i>ابعت الفيديوهات</button></div><div class="card-b"><div class="ex">${exFor(s).map(([n, t, r]) => `<div class="exc"><span class="ico t-accent"><i data-lucide="play"></i></span><b>${n}</b><span class="muted">${t}</span><span class="chip">${r}</span></div>`).join('')}</div></div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="bell"></i>التذكيرات والمتابعة على الواتساب</h3></div><div class="card-b">${[['قبل بيوم', `تذكير: جلستك بكرة ${AB.fmt(s.at)} مع ${s.ther}. البس لبس مريح 👟`, true], ['قبل بساعة', 'جلستك بعد ساعة — لو تبي تأجل رد بكلمة "تأجيل"', s.at - Date.now() < 36e5], ['بعد الجلسة', 'كيف حسيت بعد الجلسة؟ قيّم الألم من 0 لـ 10', s.status === 'done'], ['كل يوم 6 مساءً', 'وقت تمارين البيت 💪 — الفيديو مرفق', s.status === 'done']].map(([w, t, ok]) => `<div class="rmd"><i data-lucide="${ok ? 'check-check' : 'clock'}" class="sm" style="color:${ok ? 'var(--green)' : 'var(--text3)'}"></i><b style="width:110px;font-weight:600">${w}</b><span style="flex:1;color:var(--text2)">${t}</span>${ok ? '<span class="chip green">انبعت</span>' : '<span class="chip">مجدول</span>'}</div>`).join('')}<button class="btn sm" style="margin-top:10px" data-rem><i data-lucide="send"></i>ابعت تذكير توا</button></div></div>`;
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-s],[data-start],[data-end],[data-ex],[data-rem],#new,[data-ngo]'); if (!t) return; const ds = t.dataset;
+  if (ds.s) { sel = ds.s; return render(); }
+  if ('start' in ds) { AB.update(d => { const s = d.pt.find(x => x.id === sel); s.status = 'on'; s.painB = s.painB != null ? s.painB : 5; AB.log(d, 'activity', `بداية جلسة علاج طبيعي: ${AB.patName(d, s.mrn)} — ${s.ther}`, 'physio'); }); return; }
+  if ('end' in ds) { const pa = +$('pa').value, rm = +$('rm').value; AB.update(d => { const s = d.pt.find(x => x.id === sel), p = AB.person(d, s.mrn); s.status = 'done'; s.painA = pa; s.rom = rm; AB.charge(d, s.mrn, 'جلسة علاج طبيعي', s.where === 'home' ? 130 : 90, 'other'); AB.wa(d, { to: p.phone, name: p.name, kind: 'followup', text: `أحسنت اليوم 💪 جلسة ${s.n} من ${s.of} خلصت.\nالألم نزل من ${s.painB} لـ ${pa}، والحركة وصلت ${rm}°.\nتمارين البيت مرفقة بالفيديو — مرتين في اليوم.\nالجلسة الجاية بعد يومين، ونذكروك قبلها.` }); AB.log(d, 'circle-check', `جلسة علاج طبيعي خلصت: ${p.name} — الألم ${s.painB}←${pa}`, 'physio'); const nx = AB.ptSession(d, { mrn: s.mrn, plan: s.plan, where: s.where, ther: s.ther, at: s.at + 2 * 864e5, n: s.n + 1, of: s.of, rom: rm }); }); return UI.waToast('التمارين والمتابعة وصلوا المريض، والجلسة الجاية انحجزت'); }
+  if ('ex' in ds) { const d = AB.read(), s = d.pt.find(x => x.id === sel), p = AB.person(d, s.mrn); AB.update(x => AB.wa(x, { to: p.phone, name: p.name, kind: 'followup', text: `🎥 تمارين البيت:\n${exFor(s).map(([n, , r]) => '• ' + n + ' — ' + r).join('\n')}\nالفيديوهات: ${HOSP.site}/physio/${s.id}\nلو حسيت بألم قوي وقّف وكلمنا.` })); return UI.waToast('الفيديوهات وصلت المريض'); }
+  if ('rem' in ds) { const d = AB.read(), s = d.pt.find(x => x.id === sel), p = AB.person(d, s.mrn); AB.update(x => AB.wa(x, { to: p.phone, name: p.name, kind: 'reminder', text: `⏰ تذكير: جلسة العلاج الطبيعي ${AB.dateLabel(s.at)} الساعة ${AB.fmt(s.at)} مع ${s.ther} — ${WHERE[s.where][0]}.` })); return UI.waToast('التذكير انبعت'); }
+  if (t.id === 'new') return UI.modal('calendar-plus', 't-accent', 'حجز جلسة علاج طبيعي', '', `<div class="field"><label>المريض</label><select class="input" id="nm">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name}</option>`).join('')}</select></div><div class="grid2" style="gap:10px"><div class="field"><label>المكان</label><select class="input" id="nw"><option value="clinic">العيادة</option><option value="bed">عند السرير</option><option value="home">في البيت</option></select></div><div class="field"><label>الوقت</label><select class="input" id="nh">${[9, 10, 11, 12, 13, 14, 15, 16, 17].map(h => `<option>${h}</option>`).join('')}</select></div></div><div class="field"><label>الخطة</label><input class="input" id="np" data-must placeholder="مثلاً: آلام أسفل الظهر — تقوية العضلات"></div>`, '<button class="btn primary" data-ngo><i data-lucide="check"></i>احجز وابعت تذكير</button>');
+  if ('ngo' in ds) { const tt = new Date(Date.now() + 864e5); tt.setHours(+$('nh').value, 0, 0, 0); const s = AB.update(d => { const s = AB.ptSession(d, { mrn: $('nm').value, plan: $('np').value, where: $('nw').value, at: tt.getTime(), n: 1, of: 8, rom: 70 }); const p = AB.person(d, s.mrn); AB.wa(d, { to: p.phone, name: p.name, kind: 'booking', text: `✅ جلسة علاج طبيعي بكرة الساعة ${AB.fmt(s.at)} — ${WHERE[s.where][0]}.\nنذكروك قبلها بساعة.` }); return s; }); sel = s.id; UI.close(); return UI.waToast('الجلسة انحجزت والتأكيد وصل المريض'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

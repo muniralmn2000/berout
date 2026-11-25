@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل الدخول — مستشفى بيروت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Roboto+Slab:wght@800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:radial-gradient(900px 500px at 15% -10%,rgba(91,155,213,.35),transparent 60%),linear-gradient(135deg,#050f26,#0a1f44 55%,#173d7d);color:#0b1a33;display:grid;place-items:center;padding:16px}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+.box{position:relative;width:100%;max-width:420px;background:#fff;border-radius:26px;padding:34px 30px 28px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.brand img{width:58px;height:58px;border-radius:16px;object-fit:cover;box-shadow:0 8px 20px rgba(10,31,68,.25)}
+.brand b{display:block;font-family:'Roboto Slab',serif;font-size:22px;color:#0a1f44;direction:ltr;text-align:right}
+.brand small{color:#6b7d99;font-size:13px}
+h1{font-size:22px;color:#0a1f44;margin-bottom:4px}
+p.s{color:#6b7d99;font-size:14px;margin-bottom:20px}
+label{display:block;font-size:13px;font-weight:600;color:#33476a;margin:14px 0 6px}
+input{width:100%;height:50px;border-radius:14px;border:1.5px solid #d6e2f0;padding:0 16px;font:500 16px 'IBM Plex Sans Arabic';color:#0a1f44;background:#f7fafd;outline:none;transition:.15s}
+input:focus{border-color:#2a6fc4;background:#fff;box-shadow:0 0 0 4px rgba(42,111,196,.12)}
+input.en{direction:ltr;text-align:left}
+.pw{position:relative}.pw button{position:absolute;left:10px;top:50%;transform:translateY(-50%);border:0;background:none;color:#6b7d99;font:600 12px 'IBM Plex Sans Arabic';cursor:pointer;padding:6px}
+.go{width:100%;height:54px;margin-top:22px;border:0;border-radius:15px;background:linear-gradient(135deg,#173d7d,#2a6fc4);color:#fff;font:700 17px 'IBM Plex Sans Arabic';cursor:pointer;box-shadow:0 12px 26px rgba(29,95,180,.35)}
+.go:disabled{opacity:.6}
+.err{display:none;margin-top:14px;background:#fdecec;color:#b42318;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}
+.foot{margin-top:18px;text-align:center;font-size:12px;color:#8a9bb5}
+</style>
+</head>
+<body>
+<form class="box" id="f" autocomplete="on">
+  <div class="brand"><img src="img/logo-full.jpg" alt=""><div><b>Beirut Hospital</b><small>منظومة مستشفى بيروت الإلكترونية</small></div></div>
+  <h1>تسجيل الدخول</h1>
+  <p class="s">ادخل بحساب قسمك — كل قسم يشوف شاشاته وشغله</p>
+  <label for="u">اسم المستخدم</label>
+  <input id="u" class="en" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+  <label for="p">كلمة المرور</label>
+  <div class="pw"><input id="p" class="en" type="password" name="password" autocomplete="current-password" required><button type="button" id="sh">إظهار</button></div>
+  <button class="go" id="go">دخول</button>
+  <div class="err" id="err"></div>
+  <p class="foot">نسيت كلمة المرور؟ كلّم مدير المنظومة (تقنية المعلومات)</p>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+$('sh').onclick = () => { const p = $('p'); p.type = p.type === 'password' ? 'text' : 'password'; $('sh').textContent = p.type === 'password' ? 'إظهار' : 'إخفاء'; };
+$('u').focus();
+$('f').onsubmit = async e => {
+  e.preventDefault(); $('go').disabled = true; $('err').style.display = 'none';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: $('u').value, pw: $('p').value }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'ما نجحش الدخول');
+    const next = new URLSearchParams(location.search).get('next');
+    location.replace(j.must_change ? '/account.html' : (next && next.startsWith('/') && !next.startsWith('//') ? next : '/' + j.home));
+  } catch (e) { $('err').textContent = e.message === 'Failed to fetch' ? 'السيرفر مش شغال — تأكد إنه شغال وجرّب' : e.message; $('err').style.display = 'block'; $('go').disabled = false; $('p').select(); }
+};
+</script>
+</body>
+</html>

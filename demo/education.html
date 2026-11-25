@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التثقيف وورش العمل — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+.mo{display:flex;gap:10px;padding:12px 14px;cursor:pointer;align-items:center}
+.mo+.mo{border-top:1px solid #f4f5f7}
+.mo.on{background:var(--pink-bg)}
+.mods{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px}
+.md{border-radius:16px;padding:14px;background:var(--soft);display:flex;flex-direction:column;gap:8px;position:relative}
+.md.ok{background:#f0fdf4}
+.md b{font-size:13.5px;line-height:1.4}
+.md .who{display:flex;gap:6px}
+.md .who button{flex:1;height:30px;border-radius:9px;font-size:12px;font-weight:600;background:#fff;box-shadow:var(--shadow)}
+.md .who button.on{background:var(--green);color:#fff;box-shadow:none}
+.must{position:absolute;top:12px;left:12px;font-size:10.5px;font-weight:700;color:var(--pink)}
+.ready{border-radius:18px;padding:16px 18px;display:flex;gap:14px;align-items:center}
+.ready.yes{background:linear-gradient(120deg,#ecfdf5,#d1fae5)}.ready.no{background:linear-gradient(120deg,#fff7ed,#ffedd5)}
+.ws{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.wc{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:8px}
+.lesson{font-size:14px;line-height:2.1}
+.lesson li{margin-inline-start:18px}
+.q{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13.5px}
+.q label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
+@media (max-width:1300px){.mods,.ws{grid-template-columns:1fr 1fr}.lay{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>التثقيف قبل الخروج وورش العمل</h1><p>الأم والأب يتعلموا كل حاجة قبل ما يروحوا بالمولود: الرضاعة، الحمام، النوم الآمن، علامات الخطر، أكل الأم، ودور الأب — والمادة تروح معاهم على الواتساب</p></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay"><div class="card"><div class="card-h"><h3><i data-lucide="baby"></i>أمهات قبل الخروج</h3></div><div id="moms"></div></div><div class="stack" id="main"></div></div>
+    <h2 style="font-size:18px;font-weight:700;margin:26px 0 12px;display:flex;gap:8px;align-items:center"><i data-lucide="presentation"></i>ورش العمل الجماعية</h2>
+    <section class="ws" id="ws"></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let sel = 'G9001';
+/* المادة نفسها بالليبي — تنعرض للأهل وتنبعت على الواتساب */
+const LESSON = {
+  feed: ['رضّعي المولود كل 2–3 ساعات (8–12 مرة في اليوم والليل).', 'فمه ياخذ الحلمة والهالة البنية كاملة — مش الحلمة بس.', 'علامات إنه شبعان: يسيب الصدر وحده ويرتاح ويرقد.', 'لازم 6 حفاضات مبلولة أو أكثر في اليوم بعد الأسبوع الأول.', 'لو الحلمة تتشقق أو الصدر يوجع ويحمار — كلمينا.'],
+  bath: ['الحمام الكامل بعد ما يطيح الحبل السري (7–14 يوم). قبلها مسح بإسفنجة.', 'الماء دافي — جربيه بكوعك (37 درجة تقريباً).', 'الحبل السري: نظيف وناشف، الحفاضة تحته، ما تحطيش عليه حاجة.', 'لو فيه احمرار أو ريحة أو إفرازات — تعالي للطوارئ.'],
+  sleep: ['ديما رقّديه على ظهره — مش على بطنه ولا جنبه.', 'سريره وحده في نفس غرفتكم أول 6 شهور.', 'بدون مخدات ولا ألعاب ولا بطانيات تقيلة في السرير.', 'ممنوع التدخين في البيت والسيارة نهائياً.'],
+  danger: ['حرارة 38° أو أكثر (أو برد أقل من 36.5°).', 'صفراء في أول 24 ساعة أو تزيد وتوصل للبطن والرجلين.', 'ما يرضعش أو يرجّع كل شي.', 'نفس سريع، أو لونه يزرق، أو خامل وما يصحاش.', '➜ اضغطوا زر SOS في التطبيق أو تعالوا الطوارئ فوراً.'],
+  mom: ['كُلي بروتين كل يوم: لحم، دجاج، سمك، بيض، عدس وفاصوليا.', 'خضار وفواكه وتمر — الحديد والألياف مهمين بعد الولادة.', 'اشربي 2–3 لتر ماء، وحليب ولبن للكالسيوم.', 'قللي الشاهي والقهوة (كوبين بس) والأكل المقلي.', 'بعد القيصرية: ما تشيليش حاجة أتقل من المولود 6 أسابيع، وامشي شوية كل يوم.'],
+  dad: ['ساعد في السهر: خذ رضعة الليل بالحليب المشفوط أو غيّر الحفاضات.', 'خفّف الزيارات أول أسبوعين — الأم والمولود يحتاجوا راحة.', 'جهّز الأكل والماء للأم وهي ترضّع.', 'تعلّم تحمّم المولود وتسكّته — هو يتعرف عليك.', 'راقب مزاج الأم: لو حزينة بزاف أو ما تاكلش — كلمنا.'],
+  mood: ['حزن وبكا خفيف أول أسبوعين طبيعي (كآبة النفاس).', 'لو استمر أكثر من أسبوعين، أو فيه أفكار تأذي نفسك أو المولود — اتصلي فوراً.', 'نامي لما المولود ينام، واطلبي مساعدة من العيلة.', 'رقم الدعم النفسي 24 ساعة: ' + HOSP.hotline],
+  vax: ['قبل الخروج: السل BCG والكبد ب.', 'عمر شهرين: الخماسي، شلل الأطفال، المكورات، الروتا.', 'نذكروكم على الواتساب قبل كل تطعيم بـ 3 أيام، والشهادة الرقمية تتحدث وحدها.', 'زيارة الأسبوع الأول: فحص الصفراء والوزن (ممكن في البيت).'],
+};
+const QUIZ = [['المولود لازم يرقد على…', ['ظهره', 'بطنه', 'جنبه'], 0], ['أي واحدة علامة خطر تستاهل الطوارئ؟', ['يعطس', 'حرارة 38.5', 'يفوّق'], 1], ['كم رضعة في اليوم تقريباً؟', ['3–4', '8–12', '20'], 1]];
+function moms(d) { return Object.keys(d.edu).map(m => ({ m, p: AB.person(d, m), bed: Object.keys(d.beds).find(b => d.beds[b].mrn === m) })); }
+function render() {
+  const d = AB.read(), M = moms(d), E = AB.EDU;
+  if (!M.find(x => x.m === sel)) sel = (M[0] || {}).m;
+  UI.kpis($('kpis'), [['graduation-cap', 't-pink', 'أمهات تتثقفوا هذا الشهر', M.length + AB.pad(46), 'قبل الخروج بالمولود'], ['users', 't-blue', 'آباء حضروا', '71%', 'كانت 20% قبل البرنامج'], ['circle-check', 't-green', 'جاهزين للخروج', M.filter(x => AB.eduReady(d, x.m)).length, 'كل الدروس الإلزامية خلصت'], ['presentation', 't-violet', 'ورش هذا الأسبوع', d.ws.length, d.ws.reduce((s, w) => s + w.reg.length, 0) + AB.pad(38) + ' مسجلين']]);
+  $('moms').innerHTML = M.map(x => { const e = d.edu[x.m].mods, n = E.filter(k => (e[k.id] || {}).mom).length; return `<div class="mo ${x.m === sel ? 'on' : ''}" data-m="${x.m}">${UI.av(x.p.name)}<div style="flex:1;min-width:0"><b style="font-size:13.5px;font-weight:600">${UI.esc(x.p.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${x.bed ? HD.bedLabel(x.bed) : 'في البيت — رعاية منزلية'} • ${n}/${E.length}</small><div class="bar" style="margin-top:5px"><i style="width:${n / E.length * 100}%;background:var(--pink)"></i></div></div>${AB.eduReady(d, x.m) ? '<span class="chip green">جاهزة</span>' : ''}</div>`; }).join('');
+  const x = M.find(y => y.m === sel); if (!x) return;
+  const e = d.edu[sel], ready = AB.eduReady(d, sel), miss = E.filter(k => k.must && !(e.mods[k.id] || {}).mom);
+  $('main').innerHTML = `<div class="ready ${ready ? 'yes' : 'no'}"><span class="ico ${ready ? 't-green' : 't-amber'}" style="width:48px;height:48px"><i data-lucide="${ready ? 'circle-check' : 'clipboard-list'}"></i></span><div style="flex:1"><b style="font-size:16px">${ready ? 'جاهزة للخروج بالمولود 🤍' : 'باقي ' + miss.length + ' دروس إلزامية قبل الخروج'}</b><div style="font-size:13px;color:var(--text2)">${ready ? 'الأم خلصت كل الدروس الإلزامية' + (e.quiz != null ? ` • الاختبار ${e.quiz}/3` : '') : miss.map(k => k.name).join('، ')}</div></div>${ready ? '<button class="btn primary" data-dis><i data-lucide="send"></i>بلّغ القسم وابعت حقيبة الخروج</button>' : ''}<button class="btn" data-quiz><i data-lucide="list-checks"></i>اختبار قصير</button></div>
+    <div class="card"><div class="card-h">${UI.av(x.p.name)}<div><h3>${UI.esc(x.p.name)}</h3><small class="muted">${x.p.phone} • ${(x.p.chronic || []).join('، ')}</small></div><button class="btn sm end" data-all><i data-lucide="message-circle"></i>ابعت كل المادة واتساب</button></div>
+      <div class="mods">${E.map(k => { const s = e.mods[k.id] || {}; return `<div class="md ${s.mom ? 'ok' : ''}">${k.must ? '<span class="must">إلزامي</span>' : ''}<span class="ico t-pink"><i data-lucide="${k.ic}"></i></span><b>${k.name}</b><button class="chip accent" data-les="${k.id}" style="align-self:flex-start"><i data-lucide="book-open" class="sm"></i>افتح الشرح</button><div class="who"><button class="${s.mom ? 'on' : ''}" data-mk="${k.id}:mom">الأم ${s.mom ? '✓' : ''}</button><button class="${s.dad ? 'on' : ''}" data-mk="${k.id}:dad">الأب ${s.dad ? '✓' : ''}</button></div></div>`; }).join('')}</div></div>`;
+  $('ws').innerHTML = d.ws.map(w => `<div class="wc"><span class="ico t-violet"><i data-lucide="${w.k === 'dad' ? 'users' : w.k === 'diab' ? 'droplet' : w.k === 'danger' ? 'heart-pulse' : 'baby'}"></i></span><b style="font-size:14.5px;line-height:1.5">${w.name}</b><small class="muted">${AB.dateLabel(w.at)} الساعة ${AB.fmt(w.at)} • قاعة التثقيف — الدور الأرضي + بث أونلاين</small><div class="bar" style="height:7px"><i style="width:${w.reg.length / w.cap * 100}%;background:var(--violet)"></i></div><small>${w.reg.length + AB.pad(4)} مسجلين من ${w.cap}</small><div style="display:flex;gap:6px"><button class="btn sm primary" style="flex:1" data-reg="${w.id}"><i data-lucide="user-plus"></i>سجّل ${UI.esc(AB.person(d, sel).name.split(' ')[0])}</button><button class="btn sm" data-wrem="${w.id}" title="تذكير قبل الورشة"><i data-lucide="bell"></i></button></div></div>`).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-m],[data-mk],[data-les],[data-sendles],[data-all],[data-quiz],[data-qgo],[data-dis],[data-reg],[data-wrem]'); if (!t) return; const ds = t.dataset;
+  if (ds.m) { sel = ds.m; return render(); }
+  if (ds.mk) { const [k, who] = ds.mk.split(':'); AB.update(d => AB.eduMark(d, sel, k, who, 'ممرضة التثقيف هدى')); return; }
+  if (ds.les) { const k = AB.EDU.find(x => x.id === ds.les); return UI.modal(k.ic, 't-pink', k.name, 'الشرح للأم والأب — بالليبي', `<ul class="lesson">${LESSON[k.id].map(x => `<li>${x}</li>`).join('')}</ul><div style="display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:12px;padding:10px"><span class="ico t-red"><i data-lucide="play"></i></span><div style="font-size:13px"><b>فيديو قصير (3 دقايق)</b><br><span class="muted">يتشاف في الغرفة على تابلت السرير أو في البيت</span></div></div>`, `<button class="btn" data-sendles="${k.id}"><i data-lucide="send"></i>ابعتها واتساب</button><button class="btn primary" data-mk="${k.id}:mom" onclick="UI.close()"><i data-lucide="check"></i>الأم فهمت</button>`); }
+  if (ds.sendles) { const k = AB.EDU.find(x => x.id === ds.sendles), p = AB.person(AB.read(), sel); AB.update(d => AB.wa(d, { to: p.phone, name: p.name, kind: 'edu', text: `📘 ${k.name}\n${LESSON[k.id].map(x => '• ' + x).join('\n')}\n🎥 الفيديو: ${HOSP.site}/learn/${k.id}` })); return UI.waToast('الدرس والفيديو وصلوا الأم والأب'); }
+  if ('all' in ds) { const p = AB.person(AB.read(), sel); AB.update(d => AB.wa(d, { to: p.phone, name: p.name, kind: 'edu', attach: 'دليل-الأم-والمولود.pdf', text: `📚 دليل الأم والمولود من ${HOSP.name}\nفيه كل الدروس: الرضاعة، الحمام، النوم الآمن، علامات الخطر، أكل الأم، دور الأب، ومواعيد التطعيم.\nاحتفظوا بيه — ولو عندكم أي سؤال ردوا هنا 24 ساعة 🤍` })); return UI.waToast('دليل الأم والمولود PDF وصل الواتساب'); }
+  if ('quiz' in ds) return UI.modal('list-checks', 't-violet', 'اختبار قصير', 'نتأكدوا إن المعلومات وصلت', QUIZ.map(([q, o], i) => `<div class="q"><b>${i + 1}. ${q}</b>${o.map((x, j) => `<label><input type="radio" name="q${i}" value="${j}"> ${x}</label>`).join('')}</div>`).join(''), '<button class="btn primary" data-qgo><i data-lucide="check"></i>صحّح</button>');
+  if ('qgo' in ds) { const sc = QUIZ.filter(([, , a], i) => { const r = document.querySelector(`input[name=q${i}]:checked`); return r && +r.value === a; }).length; AB.update(d => { d.edu[sel].quiz = sc; AB.log(d, 'list-checks', `اختبار التثقيف: ${AB.patName(d, sel)} — ${sc}/3`, 'edu'); }); UI.close(); return UI.toast(sc === 3 ? 'ممتاز! 3/3 🎉' : `${sc}/3 — نعاودوا شرح اللي غلط فيه`); }
+  if ('dis' in ds) { const d0 = AB.read(), p = AB.person(d0, sel); AB.update(d => { AB.log(d, 'circle-check', `التثقيف قبل الخروج مكتمل: ${p.name} — القسم يقدر يكمّل الخروج`, 'edu'); AB.wa(d, { to: p.phone, name: p.name, kind: 'edu', attach: 'حقيبة-الخروج.pdf', text: `🎒 حقيبة الخروج:\n• مواعيد: فحص الصفراء بعد 3 أيام، تطعيم الشهرين، مراجعة الأربعين\n• الدروس كلها مرفقة\n• رقم الطوارئ ${HOSP.hotline} وزر SOS في التطبيق\n• المتابعة الذكية حتسأل عليكم كل كم يوم 🤍` }); }); return UI.waToast('القسم تبلّغ، وحقيبة الخروج وصلت الأهل'); }
+  if (ds.reg) { AB.update(d => { const w = d.ws.find(x => x.id === ds.reg); if (!w.reg.includes(sel)) w.reg.push(sel); const p = AB.person(d, sel); AB.wa(d, { to: p.phone, name: p.name, kind: 'edu', text: `✅ تسجيلك في "${w.name}" تم.\n${AB.dateLabel(w.at)} الساعة ${AB.fmt(w.at)} — قاعة التثقيف أو أونلاين.\nنذكروك قبلها بيوم وقبلها بساعة.`, qr: 'HSP-WS:' + w.id + ':' + sel }); }); return UI.waToast('التسجيل تم وكود الدخول وصل الواتساب'); }
+  if (ds.wrem) { AB.update(d => { const w = d.ws.find(x => x.id === ds.wrem); w.reg.forEach(m => { const p = AB.person(d, m); AB.wa(d, { to: p.phone, name: p.name, kind: 'edu', text: `⏰ تذكير: "${w.name}" بكرة الساعة ${AB.fmt(w.at)}. نستناوك 🤍\nبعد الورشة توصلك المادة والشهادة.` }); }); }); return UI.waToast('التذكير وصل كل المسجلين'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

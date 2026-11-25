@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المشتريات ومخازن الأدوية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.stx td,.stx th{padding:9px 10px!important;font-size:12.5px;text-align:center!important}
+.stx td:first-child,.stx th:first-child{text-align:right!important}
+.lo{color:var(--red);font-weight:700}
+.rw{display:flex;gap:12px;padding:12px 18px;align-items:center}
+.rw+.rw{border-top:1px solid #f4f5f7}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>المشتريات ومخازن الأدوية</h1><p>المخزن الرئيسي للأدوية والمخازن الفرعية داخل المستشفى — الأقسام تطلب، المخزن يصرف، والناقص يتحول أمر شراء وإذن صرف للمالية</p></div>
+      <div class="end"><button class="btn primary" id="po"><i data-lucide="shopping-cart"></i>أمر شراء</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="warehouse"></i>المخزون في المخزن الرئيسي والمخازن الفرعية</h3><span class="meta">الأحمر تحت الحد الأدنى</span></div><div style="overflow-x:auto"><table class="table stx" id="tb"></table></div></div>
+    <section class="grid2"><div class="card"><div class="card-h"><h3><i data-lucide="clipboard-list"></i>طلبات الصرف من الأقسام</h3><span class="end live">مباشر</span></div><div id="rq"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="shopping-cart"></i>أوامر الشراء</h3></div><div id="pol"></div></div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const STORES = [['main', 'المخزن الرئيسي', 1], ['er', 'فرعي الطوارئ', .12], ['icu', 'فرعي العناية', .1], ['or', 'فرعي العمليات', .08], ['ward', 'فرعي الإيواء', .15]];
+let ST = UI.load('hosp.stores', () => Object.fromEntries(STORES.map(([k, , f], j) => [k, Object.fromEntries(HD.DRUGS.map((x, i) => [x.name, Math.round(x.stock * f * (j ? 1 : 2.4) * (.7 + ((i * 7 + j * 3) % 7) / 10))]))])));
+const minOf = (k, x) => Math.max(3, Math.round(x.min * (k === 'main' ? 2 : .12)));
+function render() {
+  const d = AB.read(), low = HD.DRUGS.filter(x => ST.main[x.name] < minOf('main', x));
+  UI.kpis($('kpis'), [['warehouse', 't-accent', 'المخازن', STORES.length, '1 رئيسي + 4 فرعية'], ['clipboard-list', 't-amber', 'طلبات صرف', d.reqs.filter(r => r.status === 'new').length, 'تنتظر المخزن'], ['package-x', 't-red', 'تحت الحد في الرئيسي', low.length, low.map(x => x.name).slice(0, 2).join('، ') || 'لا يوجد'], ['shopping-cart', 't-blue', 'أوامر شراء مفتوحة', d.pos2.filter(p => p.status !== 'received').length, Math.round(d.pos2.filter(p => p.status !== 'received').reduce((s, p) => s + p.amt, 0)).toLocaleString('en-US') + ' د.ل']]);
+  $('tb').innerHTML = `<thead><tr><th>الصنف</th>${STORES.map(s => `<th>${s[1]}</th>`).join('')}<th></th></tr></thead><tbody>${HD.DRUGS.map(x => `<tr><td><b style="font-weight:600">${x.name}</b><small style="display:block;color:var(--text3)">${x.form}</small></td>${STORES.map(([k]) => `<td class="${ST[k][x.name] < minOf(k, x) ? 'lo' : ''}">${ST[k][x.name]}</td>`).join('')}<td>${ST.main[x.name] < minOf('main', x) ? `<button class="btn sm" data-re="${x.name}">اطلب شراء</button>` : ''}</td></tr>`).join('')}</tbody>`;
+  $('rq').innerHTML = d.reqs.slice().reverse().map(r => `<div class="rw"><span class="ico ${r.status === 'new' ? 't-amber' : 't-green'}"><i data-lucide="clipboard-list" class="sm"></i></span><div style="flex:1"><b style="font-weight:600">${r.qty} × ${r.drug}</b><small style="display:block;color:var(--text3)">${r.no} • من ${r.from} • ${AB.ago(r.at)}</small></div>${r.status === 'new' ? `<button class="btn sm primary" data-iss="${r.id}">اصرف من الرئيسي</button>` : `<span class="chip green">${r.status === 'issued' ? 'انصرف' : 'استلمه القسم'}</span>`}</div>`).join('');
+  $('pol').innerHTML = d.pos2.slice().reverse().map(p => `<div class="rw"><span class="ico t-blue"><i data-lucide="truck" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${p.no} — ${p.sup}</b><small style="display:block;color:var(--text3)">${p.items}</small></div><b>${p.amt.toLocaleString('en-US')}</b>${p.status === 'received' ? '<span class="chip green">استُلم</span>' : `<button class="btn sm" data-rcv="${p.id}">استلام</button>`}</div>`).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-iss],[data-rcv],[data-re],#po,[data-pogo]'); if (!t) return; const ds = t.dataset;
+  if (ds.iss) { const r = AB.read().reqs.find(x => x.id === ds.iss), k = { 'الطوارئ': 'er', 'العناية المركزة': 'icu', 'العمليات': 'or' }[r.from] || 'ward'; ST.main[r.drug] = Math.max(0, (ST.main[r.drug] || 0) - r.qty); ST[k][r.drug] = (ST[k][r.drug] || 0) + r.qty; UI.save('hosp.stores', ST); AB.update(d => { d.reqs.find(x => x.id === ds.iss).status = 'issued'; AB.log(d, 'package-check', `المخزن الرئيسي صرف ${r.qty} ${r.drug} لـ ${r.from}`, 'pharmacy'); }); return UI.toast('انصرف — رصيد المخزنين اتحدث'); }
+  if (ds.rcv) { AB.update(d => { const p = d.pos2.find(x => x.id === ds.rcv); p.status = 'received'; d.payv.push({ id: AB.uid('PV'), no: 'PV-' + (780 + d.payv.length), to: p.sup, desc: 'فاتورة توريد ' + p.no, amt: p.amt, method: 'تحويل مصرفي', status: 'pending', at: Date.now() }); AB.log(d, 'truck', `استلام ${p.no} من ${p.sup} — إذن صرف انبعت للخزينة`, 'pharmacy'); }); HD.DRUGS.slice(0, 4).forEach(x => { ST.main[x.name] += 50; }); UI.save('hosp.stores', ST); return UI.toast('الكمية دخلت المخزن الرئيسي — وإذن الصرف وصل الخزينة'); }
+  if (ds.re || t.id === 'po') return UI.modal('shopping-cart', 't-blue', 'أمر شراء', 'يحتاج اعتماد المدير العام فوق 10,000 د.ل', `<div class="field"><label>المورد</label><select class="input" id="ps"><option>مستودع الأدوية الوطني</option><option>شركة أدوية الشرق</option><option>شركة المستلزمات الطبية</option></select></div><div class="field"><label>الأصناف</label><input class="input" id="pi" value="${ds.re ? ds.re + ' × 200' : 'إنسولين جلارجين × 100'}"></div><div class="field"><label>القيمة التقديرية</label><input class="input" id="pa" value="${ds.re ? (HD.DRUGS.find(x => x.name === ds.re).price * 200 * .7) : 6650}"></div>`, '<button class="btn primary" data-pogo><i data-lucide="send"></i>أرسل للمورد</button>');
+  if ('pogo' in ds) { const amt = +$('pa').value; AB.update(d => { const p = { id: AB.uid('PO'), no: 'PO-' + (1120 + d.pos2.length), sup: $('ps').value, items: $('pi').value, amt, status: 'sent', at: Date.now() }; d.pos2.push(p); if (amt > 10000) d.approvals.push({ id: AB.uid('AP'), no: 'AP-' + (300 + d.approvals.length), title: 'أمر شراء ' + p.no + ' — ' + p.items, from: 'المشتريات', amt, k: 'po', at: Date.now(), status: 'new' }); AB.log(d, 'shopping-cart', `أمر شراء ${p.no}: ${p.items} — ${p.sup}`, 'pharmacy'); }); UI.close(); return UI.toast(amt > 10000 ? 'أمر الشراء وصل مكتب المدير العام للاعتماد' : 'أمر الشراء انبعت للمورد'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

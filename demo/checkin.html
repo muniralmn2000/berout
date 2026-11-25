@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1f44">
+<title>تسجيل الحضور — مستشفى بيروت</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:#eef3f9;color:#0b1a33}
+.top{background:radial-gradient(500px 260px at 10% -20%,rgba(91,155,213,.45),transparent 60%),linear-gradient(135deg,#050f26,#0a1f44 55%,#173d7d);color:#fff;padding:18px 18px 70px;border-radius:0 0 28px 28px}
+.hd{display:flex;align-items:center;gap:12px}.hd img{width:42px;height:42px;border-radius:12px;object-fit:cover}
+.hd b{display:block;font-size:16px}.hd small{color:#b9cde8;font-size:12.5px}.hd button{margin-inline-start:auto;background:rgba(255,255,255,.1);border:0;color:#fff;border-radius:10px;padding:8px 12px;font-weight:600;font-size:12px;font-family:inherit}
+.clock{margin-top:18px;font-size:44px;font-weight:700;letter-spacing:1px;direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.date{color:#b9cde8;font-size:14px}
+.wrap{max-width:480px;margin:-52px auto 0;padding:0 16px 30px}
+.card{background:#fff;border-radius:22px;padding:18px;box-shadow:0 10px 30px rgba(10,31,68,.08);margin-bottom:14px}
+.st{display:flex;align-items:center;gap:12px}.st .dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.st b{font-size:17px}.st small{display:block;color:#5d7090;font-size:13px;margin-top:2px}
+.shift{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.shift span{background:#f1f5fa;border-radius:10px;padding:6px 10px;font-size:12.5px;color:#33476a;font-weight:600}
+.big{width:100%;height:96px;border:0;border-radius:24px;font-weight:700;font-size:24px;font-family:inherit;color:#fff;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 14px 30px rgba(0,0,0,.18);cursor:pointer;transition:.15s}
+.big:active{transform:scale(.98)}.big.in{background:linear-gradient(135deg,#0e7c4a,#22c55e)}.big.out{background:linear-gradient(135deg,#9a3412,#f97316)}.big:disabled{opacity:.55}
+.big svg{width:34px;height:34px}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.ck{display:flex;align-items:center;gap:8px;background:#f7fafd;border-radius:12px;padding:10px;font-size:12.5px;font-weight:600;color:#33476a}
+.ck i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;flex-shrink:0;background:#e6edf5;color:#8a9bb5}
+.ck.ok i{background:#22c55e;color:#fff}.ck.bad i{background:#e5484d;color:#fff}.ck.wait i{background:#f59e0b;color:#fff}
+.res{margin-top:12px;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.8;display:none}.res.ok{display:block;background:#e7f7ee;color:#0e5c38}.res.bad{display:block;background:#fdecec;color:#9b1c1c}
+.res ul{margin:4px 0 0;padding-inline-start:18px}
+h3{font-size:15px;margin-bottom:10px;color:#0a1f44}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td,.tbl th{padding:8px 6px;border-bottom:1px solid #eef2f7;text-align:right}.tbl th{color:#6b7d99;font-weight:600;font-size:12px}
+.chip{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:600}
+.c-in{background:#e7f7ee;color:#0e7c4a}.c-late{background:#fff4e0;color:#9a5b00}.c-absent{background:#fdecec;color:#b42318}.c-off{background:#f1f5fa;color:#8a9bb5}.c-extra{background:#eaf2fc;color:#1d5fb4}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.sum div{background:#f7fafd;border-radius:12px;padding:10px 6px;text-align:center}.sum b{display:block;font-size:18px;color:#0a1f44}.sum small{font-size:11px;color:#6b7d99}
+.cam{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}.cam.open{display:flex}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam .ring{position:absolute;top:18%;left:50%;width:62vw;max-width:300px;aspect-ratio:3/4;transform:translateX(-50%);border:3px solid rgba(255,255,255,.8);border-radius:50%;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none}
+.cam .bar{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;background:linear-gradient(transparent,rgba(0,0,0,.75))}.cam .bar button{max-width:260px}.cam .bar button{flex:1;height:60px;border-radius:18px;border:0;font-weight:700;font-size:18px;font-family:inherit}
+.cam .shot{background:#fff;color:#0a1f44}.cam .x{background:#333;color:#fff;flex:0 0 90px!important}
+.cam p{position:absolute;z-index:2;top:10%;left:0;right:0;text-align:center;color:#fff;font-weight:600;font-size:15px;text-shadow:0 1px 4px #000}
+.warn{background:#fff7e6;color:#8a5a00;border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.8;margin-bottom:14px;display:none}
+.recent{font-size:12.5px;color:#5d7090;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="hd"><img src="img/logo-full.jpg" alt=""><div><b id="nm">…</b><small id="dp"></small></div><a href="emp.html" style="margin-inline-start:auto;background:rgba(255,255,255,.1);color:#fff;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600;text-decoration:none">→ التطبيق</a><button id="out" style="margin-inline-start:6px">خروج</button></div>
+  <div class="clock" id="clk">--:--</div><div class="date" id="dt"></div>
+</div>
+<div class="wrap">
+  <div class="warn" id="warn"></div>
+  <div class="card">
+    <div class="st"><span class="dot" id="sdot"></span><div><b id="stt">…</b><small id="sts"></small></div></div>
+    <div class="shift" id="shift"></div>
+  </div>
+  <div class="card">
+    <button class="big in" id="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span id="goT">تسجيل حضور</span></button>
+    <div class="checks" id="checks">
+      <div class="ck" data-k="loc"><i>1</i>الموقع داخل المستشفى</div><div class="ck" data-k="net"><i>2</i>شبكة المستشفى</div>
+      <div class="ck" data-k="dev"><i>3</i>جهازك المعتمد</div><div class="ck" data-k="selfie"><i>4</i>صورة سيلفي</div>
+    </div>
+    <div class="res" id="res"></div>
+  </div>
+  <div class="card"><h3>سجلي هذا الشهر</h3><div class="sum" id="sum"></div><div style="overflow:auto"><table class="tbl" id="tbl"></table></div></div>
+  <div class="card"><h3>آخر المحاولات</h3><div class="recent" id="recent"></div></div>
+</div>
+<div class="cam" id="cam"><video id="vid" playsinline autoplay muted></video><div class="ring"></div><p>خلّي وجهك داخل الدائرة</p><div class="bar"><button class="x" id="camX">إلغاء</button><button class="shot" id="snap">📸 التقاط</button></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0'), hm = t => t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const ST = { in: ['حاضر', 'c-in'], late: ['متأخر', 'c-late'], absent: ['غياب', 'c-absent'], off: ['إجازة أسبوعية', 'c-off'], extra: ['يوم إضافي', 'c-extra'], none: ['—', 'c-off'], 'notyet-late': ['ما سجلش لسه', 'c-late'] };
+// رمز الجهاز: يتولد مرة وحدة ويتحفظ على الموبايل — أي جهاز جديد يحتاج موافقة شؤون العاملين
+let TOKEN = null; try { TOKEN = localStorage.getItem('hosp.dev.token'); if (!TOKEN) { TOKEN = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('hosp.dev.token', TOKEN); } } catch (e) {}
+let D = null, busy = false;
+setInterval(() => { const n = new Date(); $('clk').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes()) + ':' + pad(n.getSeconds()); $('dt').textContent = DAYS[n.getDay()] + ' ' + n.getDate() + '/' + (n.getMonth() + 1) + '/' + n.getFullYear(); }, 1000);
+$('out').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.replace('/login.html'); };
+if (!window.isSecureContext) { $('warn').style.display = 'block'; $('warn').innerHTML = '⚠ الموبايل ما يسمحش بالموقع والكاميرا إلا على الرابط الآمن. افتح المنظومة من الرابط اللي يبدا بـ <b>https://</b> (اطلبه من شؤون العاملين).'; }
+async function load() {
+  const r = await fetch('/api/presence/me', { headers: { 'x-device': TOKEN || '' } });
+  if (r.status === 401) return location.replace('/login.html?next=/checkin.html');
+  if (!r.ok) { $('stt').textContent = (await r.json()).error; return; }
+  D = await r.json(); render();
+}
+function render() {
+  const t = D.today;
+  $('nm').textContent = D.staff.name; $('dp').textContent = [D.staff.title, D.staff.dept].filter(Boolean).join(' — ');
+  const live = t.in && !t.out, map = { in: ['#22c55e', live ? 'حاضر — سجلت حضورك ' + hm(t.in) : 'سجلت حضور ' + hm(t.in) + (t.out ? ' وانصراف ' + hm(t.out) : '')], late: ['#f59e0b', 'متأخر ' + t.late + ' دقيقة — حضور ' + hm(t.in) + (t.out ? ' • انصراف ' + hm(t.out) : '')], absent: ['#e5484d', 'غياب اليوم'], off: ['#8a9bb5', 'اليوم إجازة أسبوعية'], extra: ['#1d5fb4', 'يوم إضافي — حضور ' + hm(t.in)], none: ['#8a9bb5', 'ما سجلتش حضور لسه'], 'notyet-late': ['#f59e0b', 'ما سجلتش حضور — الدوام بدا'] };
+  const m = map[t.st] || map.none; $('sdot').style.background = m[0]; $('stt').textContent = m[1];
+  $('sts').textContent = t.early ? 'خروج مبكر ' + t.early + ' دقيقة' : t.ot ? 'إضافي ' + t.ot + ' دقيقة' : '';
+  $('shift').innerHTML = `<span>وردية ${D.sched.name}: ${D.sched.start} — ${D.sched.end}</span><span>سماح ${D.sched.grace} دقايق</span>${D.device === 'pending' ? '<span style="background:#fff4e0;color:#9a5b00">جهازك بانتظار الموافقة</span>' : D.device === 'rejected' ? '<span style="background:#fdecec;color:#b42318">جهازك مرفوض</span>' : ''}`;
+  const out = D.next === 'out'; $('go').className = 'big ' + (out ? 'out' : 'in'); $('goT').textContent = out ? 'تسجيل انصراف' : 'تسجيل حضور';
+  if (!D.cfg.set) { $('warn').style.display = 'block'; $('warn').textContent = '⚠ شؤون العاملين لسه ما حددوش موقع المستشفى أو شبكته — التسجيل ما يشتغلش لين يتحددوا.'; }
+  const M = D.month;
+  $('sum').innerHTML = [[M.present, 'حضور'], [M.lateDays, 'تأخير'], [M.absent, 'غياب'], [Math.round(M.otMin / 60), 'ساعات إضافي']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  $('tbl').innerHTML = '<tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>ملاحظة</th></tr>' + M.days.slice().reverse().map(d => { const s = ST[d.st] || ST.none, x = new Date(d.t); return `<tr><td>${DAYS[x.getDay()]} ${x.getDate()}/${x.getMonth() + 1}</td><td><span class="chip ${s[1]}">${s[0]}</span></td><td>${hm(d.in)}</td><td>${hm(d.out)}</td><td>${[d.st === 'late' ? 'تأخير ' + d.late + ' د' : '', d.early ? 'مبكر ' + d.early + ' د' : '', d.ot ? 'إضافي ' + d.ot + ' د' : ''].filter(Boolean).join(' • ')}</td></tr>`; }).join('');
+  $('recent').innerHTML = D.recent.map(e => `${e.ok ? '✅' : '❌'} ${e.kind === 'in' ? 'حضور' : 'انصراف'} — ${new Date(e.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${e.ok ? '' : ' — ' + e.reasons}`).join('<br>') || 'ما فيش محاولات لسه';
+}
+const setCk = (k, st, msg) => { const el = document.querySelector(`.ck[data-k="${k}"]`); el.className = 'ck ' + st; el.querySelector('i').textContent = st === 'ok' ? '✓' : st === 'bad' ? '✕' : '…'; if (msg) el.title = msg; };
+// سيلفي من الكاميرا الأمامية — مضغوطة (عرض 480، جودة 60%)
+function selfie() {
+  return new Promise(async (ok, no) => {
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 } }, audio: false }); } catch (e) { return no(new Error('ما قدرناش نفتحوا الكاميرا — اسمح للمتصفح باستخدامها')); }
+    const v = $('vid'); v.srcObject = stream; $('cam').classList.add('open');
+    const end = () => { stream.getTracks().forEach(t => t.stop()); $('cam').classList.remove('open'); };
+    $('camX').onclick = () => { end(); no(new Error('اتلغى التصوير')); };
+    $('snap').onclick = () => { const w = 480, h = Math.round(w * (v.videoHeight || 640) / (v.videoWidth || 480)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.translate(w, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, w, h); end(); ok(c.toDataURL('image/jpeg', 0.6)); };
+  });
+}
+// الموقع بدقة عالية — ناخذوا أحسن قراءة خلال ثواني
+function locate() {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error('الموبايل ما يدعمش تحديد الموقع'));
+    let best = null; const id = navigator.geolocation.watchPosition(p => { if (!best || p.coords.accuracy < best.coords.accuracy) best = p; if (best.coords.accuracy <= 20) fin(); }, e => { navigator.geolocation.clearWatch(id); no(new Error(e.code === 1 ? 'لازم تسمح للمنظومة باستخدام الموقع' : 'ما قدرناش نحددوا موقعك — فعّل GPS')); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    const fin = () => { navigator.geolocation.clearWatch(id); clearTimeout(tm); best ? ok(best) : no(new Error('ما قدرناش نحددوا موقعك — فعّل GPS')); };
+    const tm = setTimeout(fin, 9000);
+  });
+}
+$('go').onclick = async () => {
+  if (busy) return; busy = true; $('go').disabled = true; const res = $('res'); res.className = 'res';
+  ['loc', 'net', 'dev', 'selfie'].forEach(k => setCk(k, ''));
+  try {
+    setCk('selfie', 'wait'); const img = await selfie(); setCk('selfie', 'ok');
+    setCk('loc', 'wait'); $('goT').textContent = 'نحددوا في موقعك…'; const pos = await locate();
+    $('goT').textContent = 'نتحققوا…';
+    const r = await fetch('/api/presence/punch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, token: TOKEN, selfie: img }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ');
+    j.checks.forEach(c => setCk(c.k, c.ok ? 'ok' : 'bad', c.msg));
+    if (j.ok) { res.className = 'res ok'; res.innerHTML = `✅ <b>تم تسجيل ${j.kind === 'in' ? 'الحضور' : 'الانصراف'}</b> الساعة ${hm(j.at)}`; if (navigator.vibrate) navigator.vibrate(120); }
+    else { res.className = 'res bad'; res.innerHTML = '❌ <b>ما تمش التسجيل:</b><ul>' + j.checks.filter(c => !c.ok).map(c => `<li>${c.msg}</li>`).join('') + '</ul>'; }
+  } catch (e) { res.className = 'res bad'; res.textContent = '❌ ' + e.message; ['loc', 'selfie'].forEach(k => { const el = document.querySelector(`.ck[data-k="${k}"]`); if (el.classList.contains('wait')) setCk(k, 'bad'); }); }
+  busy = false; $('go').disabled = false; await load();
+};
+load(); setInterval(() => { if (!busy) load(); }, 60000);
+</script>
+</body>
+</html>

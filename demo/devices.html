@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأجهزة الطبية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.wo{display:flex;gap:12px;padding:14px 18px;align-items:center}
+.wo+.wo{border-top:1px solid #f4f5f7}
+.wo.p1{background:linear-gradient(90deg,transparent,#fef2f2)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>الأجهزة الطبية والهندسة الطبية</h1><p>سجل كل جهاز في المستشفى، والصيانة الدورية والمعايرة، وبلاغات الأعطال من الأقسام لين يتصلح</p></div>
+      <div class="end"><button class="btn" id="xl"><i data-lucide="sheet"></i>تصدير Excel</button><button class="btn danger on" id="rep"><i data-lucide="wrench"></i>بلاغ عطل</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-21">
+      <div class="card"><div class="card-h"><h3><i data-lucide="cpu"></i>سجل الأجهزة</h3><div class="seg end" id="flt"><button class="on" data-f="all">الكل</button><button data-f="due">صيانة قريبة</button><button data-f="down">معطل</button></div></div>
+        <div style="overflow-x:auto"><table class="table"><thead><tr><th>الجهاز</th><th>القسم</th><th>الشركة</th><th>الصيانة الدورية</th><th>الحالة</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="clipboard-list"></i>أوامر العمل</h3><span class="end meta" id="wm"></span></div><div id="wo"></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let flt = 'all';
+const PM = UI.load('hosp.dev.pm', {});   // آخر صيانة اتسجلت في العرض
+const lastDays = D => PM[D.id] ? Math.floor((Date.now() - PM[D.id]) / 864e5) : D.last;
+const left = D => D.every - lastDays(D);
+const open = (d, id) => d.faults.find(f => f.device === id && f.status !== 'fixed');
+function render() {
+  const d = AB.read(), F = d.faults.slice().sort((a, b) => (a.status === 'fixed') - (b.status === 'fixed') || a.prio - b.prio || b.at - a.at);
+  const down = HD.DEVICES.filter(D => open(d, D.id)), due = HD.DEVICES.filter(D => left(D) <= 14);
+  UI.kpis($('kpis'), [['cpu', 't-accent', 'الأجهزة المسجلة', HD.DEVICES.length + AB.pad(214), 'بباركود وسجل صيانة'], ['activity', 't-green', 'جاهزية الأجهزة', (100 - down.length * .4).toFixed(1) + '%', 'الهدف فوق 98%'], ['wrench', 't-red', 'أعطال مفتوحة', down.length, `${F.filter(f => f.prio === 1 && f.status !== 'fixed').length} عاجلة`], ['calendar-clock', 't-amber', 'صيانة دورية خلال أسبوعين', due.length, 'تنبيه للمهندس المسؤول']]);
+  $('tb').innerHTML = HD.DEVICES.filter(D => flt === 'all' || (flt === 'due' ? left(D) <= 14 : open(d, D.id))).map(D => { const l = left(D), f = open(d, D.id);
+    return `<tr><td><b style="font-weight:600">${D.name}</b><small class="muted" style="display:block">${D.id}</small></td><td>${D.dept}</td><td>${D.brand}</td><td>${l <= 0 ? '<span class="chip red">متأخرة</span>' : l <= 14 ? `<span class="chip amber">بعد ${l} يوم</span>` : `<span class="muted">بعد ${l} يوم</span>`}</td><td>${f ? `<span class="chip red">${f.status === 'working' ? 'قيد الإصلاح' : 'معطل'}</span>` : '<span class="chip green">شغال</span>'}</td><td>${l <= 14 ? `<button class="btn sm" data-pm="${D.id}"><i data-lucide="check" class="sm"></i>صيانة تمت</button>` : ''}</td></tr>`; }).join('');
+  $('wm').textContent = `${F.filter(f => f.status !== 'fixed').length} مفتوح`;
+  $('wo').innerHTML = F.map(f => { const D = HD.DEVICES.find(x => x.id === f.device);
+    return `<div class="wo ${f.prio === 1 && f.status !== 'fixed' ? 'p1' : ''}"><span class="ico ${f.status === 'fixed' ? 't-green' : 't-red'}"><i data-lucide="${f.status === 'fixed' ? 'circle-check' : 'wrench'}" class="sm"></i></span><div style="min-width:0;flex:1"><b style="font-weight:600">${D.name} — ${D.dept} ${f.prio === 1 ? '<span class="chip red" style="height:20px">عاجل</span>' : ''}</b><small style="display:block;color:var(--text3);font-size:12.5px">${f.no} • ${UI.esc(f.text)} • بلّغ: ${UI.esc(f.by)} • ${AB.ago(f.at)}${f.tech ? ' • ' + f.tech : ''}</small></div>
+      <div>${f.status === 'new' ? `<button class="btn sm" data-take="${f.id}">استلم</button>` : f.status === 'working' ? `<button class="btn sm primary" data-fix="${f.id}"><i data-lucide="check"></i>اتصلح</button>` : `<span class="chip green">${AB.fmt(f.fixed)}</span>`}</div></div>`; }).join('') || '<div class="empty">ما فيش أعطال</div>';
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-f],[data-pm],[data-take],[data-fix],#rep,[data-repgo],#xl'); if (!t) return; const ds = t.dataset;
+  if (ds.f) { flt = ds.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
+  if (ds.pm) { PM[ds.pm] = Date.now(); UI.save('hosp.dev.pm', PM); const D = HD.DEVICES.find(x => x.id === ds.pm); AB.update(d => AB.log(d, 'calendar-check', `صيانة دورية تمت: ${D.name} (${D.dept}) — شهادة المعايرة في السجل`, 'devices')); render(); return UI.toast('الصيانة تسجلت — الموعد الجاي اتحسب وحده'); }
+  if (ds.take) { AB.update(d => { const f = d.faults.find(x => x.id === ds.take); f.status = 'working'; f.tech = 'م. عادل'; f.took = Date.now(); }); return UI.toast('استلمت البلاغ — القسم وصله إشعار إن المهندس في الطريق'); }
+  if (ds.fix) { AB.update(d => { const f = d.faults.find(x => x.id === ds.fix), D = HD.DEVICES.find(x => x.id === f.device); f.status = 'fixed'; f.fixed = Date.now(); AB.log(d, 'circle-check', `${f.no}: ${D.name} (${D.dept}) رجع شغال`, 'devices'); }); return UI.toast('الجهاز رجع شغال — القسم تبلّغ'); }
+  if (t.id === 'rep') return UI.modal('wrench', 't-red', 'بلاغ عطل جهاز', 'يوصل الهندسة الطبية فوراً', `<div class="field"><label>الجهاز</label><select class="input" id="rd">${HD.DEVICES.map(D => `<option value="${D.id}">${D.name} — ${D.dept} (${D.id})</option>`).join('')}</select></div><div class="field"><label>شنو المشكلة؟</label><input class="input" id="rt" data-must placeholder="مثلاً: الجهاز يطفى وحده"></div><div class="field"><label>الأولوية</label><select class="input" id="rp"><option value="1">عاجل — يأثر على مريض</option><option value="2" selected>عادي</option></select></div>`, '<button class="btn danger on" data-repgo><i data-lucide="send"></i>أرسل البلاغ</button>');
+  if ('repgo' in ds) { AB.update(d => AB.fault(d, { device: $('rd').value, text: $('rt').value, prio: +$('rp').value, by: 'الإدارة' })); UI.close(); return UI.toast('البلاغ وصل الهندسة الطبية — رقم أمر العمل في السجل'); }
+  if (t.id === 'xl') return PDF.xlsx('سجل-الأجهزة.xlsx', [{ name: 'الأجهزة', rows: [['الرمز', 'الجهاز', 'القسم', 'الشركة', 'آخر صيانة (يوم)', 'الدورة (يوم)']].concat(HD.DEVICES.map(D => [D.id, D.name, D.dept, D.brand, lastDays(D), D.every])) }]);
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

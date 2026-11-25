@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تغذية المرضى — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.dt{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px}
+.dc{border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.dc b{font-size:28px;font-weight:800;line-height:1.1}
+.od{display:flex;gap:12px;padding:13px 18px;align-items:center}
+.od+.od{border-top:1px solid #f4f5f7}
+.od.new{animation:nr 2s ease;background:linear-gradient(90deg,transparent,#fff7ed)}
+.wtab{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:16px}
+.tr{border-radius:12px;background:var(--soft);padding:9px 11px;font-size:12px;line-height:1.6}
+.tr b{font-size:13px;font-weight:600;display:block}
+.tr.npo{background:var(--red-bg)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>تغذية المرضى</h1><p>الوجبات حسب حمية كل سرير اللي يحددها الطبيب، وطلبات تابلت الغرفة توصل المطبخ لحظياً، مع تحذير الحساسية والصيام قبل العمليات</p></div>
+      <div class="end"><button class="btn" id="lbl"><i data-lucide="printer"></i>ملصقات الصواني</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-21">
+      <div class="stack">
+        <div class="card"><div class="card-h"><h3><i data-lucide="pie-chart"></i>الوجبة الجاية حسب الحمية</h3><span class="end meta" id="nm"></span></div><div class="dt" id="dt"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="layout-grid"></i>الصواني لكل سرير</h3><select class="select sm end" id="wsel"></select></div><div class="wtab" id="trays"></div></div>
+      </div>
+      <div class="stack">
+        <div class="card"><div class="card-h"><h3><i data-lucide="tablet"></i>طلبات تابلت الغرف</h3><span class="end live">مباشر</span></div><div id="ord"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="chef-hat"></i>منيو اليوم</h3></div><div class="card-b" style="font-size:13px;line-height:2" id="menu"></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let ward = 'all';
+const DIET = { 'عادي': ['t-green', 'utensils'], 'سكري': ['t-amber', 'candy-off'], 'قليل الملح': ['t-blue', 'heart'], 'سوائل': ['t-violet', 'cup-soda'] };
+const MEALS = [['الفطور', 7], ['الغدا', 13], ['العشا', 19]];
+const MENU = { 'عادي': 'كسكسي باللحم • دجاج مشوي ورز • شوربة فريك • سلطة • فواكه', 'سكري': 'دجاج مشوي وخضار • شوربة خضار • سمك بالفرن • زبادي قليل الدسم', 'قليل الملح': 'سمك مشوي بدون ملح • رز أبيض • خضار سوتيه • تفاح', 'سوائل': 'شوربة عدس مصفاة • عصير طبيعي • حليب • جيلي' };
+$('wsel').innerHTML = '<option value="all">كل الأقسام</option>' + HD.WARDS.filter(w => w.id !== 'nicu').map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+const nextMeal = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; const m = MEALS.find(x => x[1] > h) || MEALS[0]; let mins = Math.round(((m[1] - h + 24) % 24) * 60); return [m[0], mins]; };
+function trays(d) { return Object.entries(d.beds).filter(([b, x]) => x.status === 'occ' && !b.startsWith('nicu')).map(([b, x]) => ({ b, x, p: AB.person(d, x.mrn), npo: /عملية|استئصال|زائدة|فتق/.test(x.dx || '') && Date.now() - x.since < 2 * 864e5 })); }
+function render() {
+  const d = AB.read(), T = trays(d), [mn, mins] = nextMeal(), M = d.meals.slice().reverse();
+  const cnt = Object.keys(DIET).map(k => [k, T.filter(t => !t.npo && t.x.diet === k).length]);
+  UI.kpis($('kpis'), [['utensils', 't-amber', 'صواني الوجبة الجاية', T.filter(t => !t.npo).length, `${mn} بعد ${Math.floor(mins / 60)}س ${mins % 60}د`], ['tablet', 't-blue', 'طلبات التابلت', M.filter(m => m.status !== 'sent').length, `${M.length} اليوم`], ['ban', 't-red', 'صيام (قبل/بعد عملية)', T.filter(t => t.npo).length, 'ممنوع الأكل — تعليمات الطبيب'], ['triangle-alert', 't-violet', 'حساسية أكل', T.filter(t => (t.p.allergies || []).length).length + AB.pad(2), 'تتطبع على ملصق الصينية']]);
+  $('nm').textContent = `${mn} — يطلع من المطبخ بعد ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
+  $('dt').innerHTML = cnt.map(([k, n]) => `<div class="dc ${DIET[k][0]}"><i data-lucide="${DIET[k][1]}"></i><b>${n}</b><span style="font-weight:600">${k}</span></div>`).join('');
+  $('trays').innerHTML = T.filter(t => ward === 'all' || t.b.startsWith(ward + '-')).map(t => `<div class="tr ${t.npo ? 'npo' : ''}"><b>${HD.bedLabel(t.b)}</b>${UI.esc(t.p.name)}<br>${t.npo ? '<span style="color:var(--red);font-weight:700">صيام — ممنوع الأكل</span>' : `<span class="chip ${DIET[t.x.diet] ? DIET[t.x.diet][0].replace('t-', '') : ''}" style="height:20px;font-size:11px">${t.x.diet}</span>`}${(t.p.allergies || []).length ? `<br><span style="color:var(--red)">حساسية: ${t.p.allergies.join('، ')}</span>` : ''}</div>`).join('');
+  $('ord').innerHTML = M.map(m => { const x = d.beds[m.bed] || {}, st = m.status || 'new';
+    return `<div class="od ${st === 'new' ? 'new' : ''}"><span class="ico t-amber"><i data-lucide="utensils" class="sm"></i></span><div style="min-width:0"><b style="font-weight:600">${HD.bedLabel(m.bed)} <small class="muted">• ${x.diet || ''} • ${AB.ago(m.at)}</small></b><small style="display:block;color:var(--text2);font-size:12.5px">${m.items.join('، ')}</small></div><div style="margin-inline-start:auto">${st === 'new' ? `<button class="btn sm primary" data-st="${m.id}:prep">ابدأ التحضير</button>` : st === 'prep' ? `<button class="btn sm" data-st="${m.id}:sent"><i data-lucide="send" class="sm"></i>طلع للغرفة</button>` : '<span class="chip green">وصل</span>'}</div></div>`; }).join('') || '<div class="empty"><i data-lucide="tablet"></i>المرضى يطلبوا من تابلت الغرفة — الطلب يطلع هنا</div>';
+  $('menu').innerHTML = Object.entries(MENU).map(([k, v]) => `<div><span class="chip ${DIET[k][0].replace('t-', '')}">${k}</span> ${v}</div>`).join('');
+  UI.icons();
+}
+document.addEventListener('change', e => { if (e.target.id === 'wsel') { ward = e.target.value; render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-st],#lbl'); if (!t) return;
+  if (t.dataset.st) { const [id, st] = t.dataset.st.split(':'); AB.update(d => { const m = d.meals.find(x => x.id === id); m.status = st; if (st === 'sent') { m.sent = Date.now(); AB.log(d, 'utensils', `الأكل طلع لـ ${HD.bedLabel(m.bed)} — ${m.items.join('، ')}`, 'kitchen'); } }); return UI.toast(st === 'sent' ? 'الصينية طلعت — التابلت عند المريض يبين "الأكل في الطريق"' : 'الطلب قيد التحضير'); }
+  if (t.id === 'lbl') { const d = AB.read(), T = trays(d), [mn] = nextMeal(); return PDF.doc({ file: 'ملصقات-' + mn + '.pdf', title: 'ملصقات صواني ' + mn, no: 'KT-' + AB.todayKey().replace(/-/g, ''), table: { head: ['السرير', 'المريض', 'الحمية', 'تحذير'], rows: T.map(t => [HD.bedLabel(t.b), t.p.name, t.npo ? 'صيام' : t.x.diet, (t.p.allergies || []).length ? 'حساسية: ' + t.p.allergies.join('، ') : '']) }, sigs: [{ label: 'أخصائية التغذية', name: 'أ. رحاب' }, { label: 'رئيس المطبخ', name: 'شيف رمضان' }] }); }
+});
+AB.on(render); setInterval(render, 30000); render();
+</script>
+</body>
+</html>

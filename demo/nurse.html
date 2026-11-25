@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تطبيق الممرضة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.top{margin:-18px -16px 0;padding:18px 16px 20px;background:linear-gradient(135deg,#831843,#be185d);color:#fff;border-radius:0 0 26px 26px}
+.top select{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;height:34px;padding:0 10px;font-family:inherit}
+.top select option{color:#000}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.stats div{background:rgba(255,255,255,.13);border-radius:13px;padding:9px 10px;font-size:11.5px;opacity:.95}
+.stats b{display:block;font-size:19px}
+.vc{background:#fff;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.vc .h{display:flex;gap:10px;align-items:center;padding:14px}
+.vc .map{height:150px;border-radius:0}
+.vc .b{padding:12px 14px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line)}
+.scan{position:fixed;inset:0;z-index:150;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:#fff}
+.vf{width:250px;height:250px;position:relative;border-radius:24px;background:radial-gradient(circle,#1f2937,#030712);overflow:hidden;display:grid;place-items:center}
+.vf::before,.vf::after{content:'';position:absolute;width:60px;height:60px;border:4px solid #5b9bd5}
+.vf::before{top:12px;right:12px;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.vf::after{bottom:12px;left:12px;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.vf .ln{position:absolute;left:10%;right:10%;height:3px;background:#5b9bd5;box-shadow:0 0 18px #5b9bd5;animation:sc 1.6s ease-in-out infinite}
+@keyframes sc{0%,100%{top:15%}50%{top:85%}}
+.vf .ghost{opacity:.35;filter:blur(1px)}
+.ok{width:110px;height:110px;border-radius:50%;background:#10b981;display:grid;place-items:center;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.3)}}
+.ck{display:flex;gap:12px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.ck .bx{width:26px;height:26px;border-radius:8px;border:2px solid var(--line3);display:grid;place-items:center;flex-shrink:0}
+.ck .bx svg{opacity:0}
+.ck.on .bx{background:var(--green);border-color:var(--green);color:#fff}
+.ck.on .bx svg{opacity:1}
+.vi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style>
+</head>
+<body class="mob">
+<div class="phone">
+  <section class="scr on" id="scr"></section>
+</div>
+<div id="scanL"></div>
+<script>
+const $ = id => document.getElementById(id);
+let pro = UI.load('hosp.nurse.pro', 'P01'), cur = null, CK = {}, scanning = null;
+function render() {
+  const d = AB.read(), P = HD.carePro(pro), L = d.care.filter(c => c.pro === pro && c.status !== 'done').sort((a, b) => ['visit', 'atdoor', 'enroute', 'confirmed'].indexOf(a.status) - ['visit', 'atdoor', 'enroute', 'confirmed'].indexOf(b.status));
+  const doneN = d.care.filter(c => c.pro === pro).reduce((s, c) => s + c.done, 0) + AB.pad(38), earn = Math.round(doneN * 120 * .35);
+  if (cur && !L.find(c => c.id === cur)) cur = null;
+  const c = L.find(x => x.id === cur);
+  if (c && c.status === 'visit') return visit(d, c, P);
+  $('scr').innerHTML = `<div class="top"><div style="display:flex;align-items:center;gap:10px">${UI.av(P.name.split(' ').slice(1).join(' '), 46)}<div style="flex:1"><small style="opacity:.8">تطبيق مقدمي الخدمة • ${HOSP.short}</small><b style="display:block;font-size:16px">${P.name}</b></div><select id="psel">${HD.CARE_PROS.map(x => `<option value="${x.id}" ${x.id === pro ? 'selected' : ''}>${x.name.split(' ').slice(0, 2).join(' ')}</option>`).join('')}</select></div>
+      <div class="stats"><div>زيارات اليوم<b>${L.length}</b></div><div>هذا الشهر<b>${doneN}</b></div><div>مستحقاتك<b>${earn.toLocaleString('en-US')}</b></div></div></div>
+    <div class="m-sec">زياراتك <span class="live">متصل</span></div>
+    ${L.map(c => card(d, c)).join('') || '<div class="empty"><i data-lucide="coffee"></i>ما عندكش زيارات توا — الحجوزات الجديدة توصلك هنا وعلى الواتساب</div>'}`;
+  UI.icons();
+}
+function card(d, c) {
+  const S = HD.careSvc(c.svc), p = AB.person(d, c.mrn);
+  let map = '';
+  if (c.status === 'enroute' && c.leg) { const q = AB.legPos(c.leg); map = `<div class="map">${HD.mapSvg(`<line x1="${q.x}" y1="${q.y}" x2="${c.leg.tx}" y2="${c.leg.ty}" stroke="#be185d" stroke-width="3" stroke-dasharray="7 6"/><circle cx="${c.leg.tx}" cy="${c.leg.ty}" r="9" fill="#be185d"/><g transform="translate(${q.x} ${q.y})"><circle r="14" fill="#fff" stroke="#be185d" stroke-width="3"/><path d="M-6 2h12M-4 -3h8l2 5h-12z" stroke="#be185d" stroke-width="1.8" fill="none"/></g>`)}</div>`; }
+  return `<div class="vc"><div class="h"><span class="ico ${S.c}"><i data-lucide="${S.ic}"></i></span><div style="flex:1;min-width:0"><b>${UI.esc(c.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${S.name} • ${c.area} • ${c.when} ${c.slot}</small></div><span class="chip ${c.status === 'enroute' ? 'blue' : c.status === 'atdoor' ? 'amber' : ''}">زيارة ${c.done + 1}/${c.days}</span></div>${map}
+    <div class="b">${c.notes ? `<div style="font-size:12.5px;color:var(--text2);background:var(--soft);border-radius:10px;padding:8px 10px"><i data-lucide="sticky-note" class="sm"></i> ${UI.esc(c.notes)}</div>` : ''}${(p.allergies || []).length ? `<span class="chip red">حساسية: ${p.allergies.join('، ')}</span>` : ''}
+      ${c.status === 'confirmed' ? `<button class="btn primary" data-go="${c.id}"><i data-lucide="navigation"></i>ابدأ الطريق — المريضة تتبعك</button>` : c.status === 'enroute' ? `<div style="display:flex;gap:8px;align-items:center;font-weight:600;color:var(--accent)"><i data-lucide="car"></i>توصل خلال ${AB.etaMin(c) || 1} دقيقة<button class="btn sm" style="margin-inline-start:auto" data-arr="${c.id}">وصلت</button></div>` : `<button class="btn primary" style="background:#be185d" data-scan="${c.id}"><i data-lucide="scan-line"></i>امسح كود QR عند الباب</button>`}
+      <div style="display:flex;gap:8px"><button class="btn sm" style="flex:1" onclick="UI.toast('نتصلوا على ${c.phone}…')"><i data-lucide="phone"></i>اتصل</button><button class="btn sm" style="flex:1" onclick="UI.toast('فتحنا خرائط جوجل للعنوان')"><i data-lucide="map"></i>الخريطة</button></div></div></div>`;
+}
+function visit(d, c, P) {
+  const S = HD.careSvc(c.svc), p = AB.person(d, c.mrn), mom = c.svc === 'postnatal', baby = c.svc === 'newborn';
+  CK[c.id] = CK[c.id] || {};
+  $('scr').innerHTML = `<div class="back"><button data-back><i data-lucide="arrow-right"></i></button>الزيارة — ${UI.esc(c.name.split(' ')[0])}</div>
+    <div class="m-card" style="padding:14px;display:flex;gap:10px;align-items:center"><span class="ico ${S.c}"><i data-lucide="${S.ic}"></i></span><div style="flex:1"><b>${S.name}</b><small style="display:block;color:var(--text3);font-size:12px">زيارة ${c.done + 1} من ${c.days} • بدت ${AB.fmt(c.visitAt)}</small></div><span class="chip green"><i data-lucide="badge-check" class="sm"></i>QR مؤكد</span></div>
+    ${c.visits.length ? `<div class="m-card" style="padding:12px 14px;font-size:12.5px;color:var(--text2)"><b style="color:var(--text)">آخر زيارة (${AB.dateLabel(c.visits[c.visits.length - 1].at)})</b><br>${c.visits[c.visits.length - 1].vitals || ''}</div>` : ''}
+    <div class="m-sec">القياسات</div>
+    <div class="vi">${(baby ? [['w', 'وزن المولود (كجم)', '3.2'], ['bil', 'الصفراء (mg/dL)', '9'], ['t', 'الحرارة', '36.8'], ['dp', 'الحفاضات/يوم', '7']] : [['bp', 'الضغط', '118/76'], ['t', 'الحرارة', '36.9'], ['hr', 'النبض', '82'], [mom ? 'pain' : 'sug', mom ? 'الألم (0-10)' : 'السكر', mom ? '3' : '140']]).map(([k, l, v]) => `<div class="field"><label>${l}</label><input class="input" data-v="${l}" value="${v}"></div>`).join('')}</div>
+    <div class="m-sec">قائمة الفحص</div>
+    <div class="m-card" style="padding:0 14px">${S.checks.map((x, i) => `<div class="ck ${CK[c.id][i] ? 'on' : ''}" data-ck="${i}"><span class="bx"><i data-lucide="check" class="sm"></i></span>${x}</div>`).join('')}</div>
+    ${mom ? `<label class="ck" style="border:0;color:var(--red)"><input type="checkbox" id="al"> فيه علامة خطر (نزيف زايد، حرارة، صداع شديد) — بلّغ الطبيبة</label>` : ''}
+    <textarea class="input" id="note" placeholder="ملاحظات للعائلة والطبيب…">${mom ? 'الأم بحالة جيدة، الجرح يلتئم. علمتها وضعية الرضاعة الجانبية.' : baby ? 'المولود يرضع كويس، الصفراء خفيفة — تعريض للشمس الصبح.' : 'الحالة مستقرة.'}</textarea>
+    <button class="btn primary" style="height:50px;font-size:15px" data-fin><i data-lucide="send"></i>أنهي الزيارة — التقرير للواتساب</button>`;
+  UI.icons();
+}
+function scanUI(id) {
+  scanning = id; const d = AB.read(), c = d.care.find(x => x.id === id);
+  $('scanL').innerHTML = `<div class="scan" id="sc"><b style="font-size:17px">امسح كود QR من موبايل المريضة</b><div class="vf"><div class="ghost">${UI.qr('HSP-CARE:' + c.no + ':' + c.code, 150)}</div><div class="ln"></div></div><small style="opacity:.7">وجّه الكاميرا على الكود اللي في تطبيقها أو الواتساب</small><div style="display:flex;gap:8px"><input class="input" id="man" placeholder="أو اكتب الكود (6 أرقام)" style="width:190px;text-align:center;letter-spacing:.2em"><button class="btn" data-man>تأكيد</button></div><button class="btn" style="background:transparent;color:#fff;box-shadow:0 0 0 1px #475569" data-cancel>إلغاء</button></div>`;
+  setTimeout(() => { if (scanning === id) verify(id, c.code); }, 2600);
+}
+function verify(id, code) {
+  const c = AB.read().care.find(x => x.id === id); if (!c) return;
+  if (code !== c.code) { UI.beep(220); return UI.toast('الكود غلط — تأكد من المريضة'); }
+  scanning = null; UI.beep(1046);
+  $('sc').innerHTML = `<div class="ok"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></div><b style="font-size:20px">تم التحقق</b><div style="text-align:center;opacity:.85">${UI.esc(c.name)} • ${c.no}<br>${HD.careSvc(c.svc).name}</div>`;
+  setTimeout(() => { $('scanL').innerHTML = ''; AB.update(d => AB.careAdvance(d, id, 'visit')); cur = id; render(); }, 1400);
+}
+document.addEventListener('change', e => { if (e.target.id === 'psel') { pro = e.target.value; UI.save('hosp.nurse.pro', pro); cur = null; render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-arr],[data-scan],[data-cancel],[data-man],[data-ck],[data-fin],[data-back]'); if (!t) return; const ds = t.dataset;
+  if (ds.go) { AB.update(d => AB.careAdvance(d, ds.go, 'enroute')); return UI.waToast('المريضة وصلها إنك في الطريق مع وقت الوصول'); }
+  if (ds.arr) { AB.update(d => AB.careAdvance(d, ds.arr, 'atdoor')); return; }
+  if (ds.scan) return scanUI(ds.scan);
+  if ('cancel' in ds) { scanning = null; $('scanL').innerHTML = ''; return; }
+  if ('man' in ds) return verify(scanning, $('man').value.replace(/\s/g, ''));
+  if (ds.ck) { CK[cur][ds.ck] = !CK[cur][ds.ck]; t.classList.toggle('on'); return; }
+  if ('back' in ds) { cur = null; return render(); }
+  if ('fin' in ds) { const c = AB.read().care.find(x => x.id === cur), S = HD.careSvc(c.svc), checks = S.checks.filter((_, i) => CK[cur][i]);
+    if (!checks.length) return UI.toast('علّم على الفحوصات اللي درتيها');
+    const vitals = [...document.querySelectorAll('[data-v]')].map(i => i.dataset.v.split(' (')[0] + ' ' + i.value).join(' • '), al = $('al') && $('al').checked;
+    AB.update(d => AB.careAdvance(d, cur, 'done', { checks, vitals, note: $('note').value, alert: al ? 'علامة خطر بعد الولادة (نزيف/حرارة/صداع)' : null }));
+    delete CK[cur]; cur = null; UI.waToast(al ? 'التقرير وصل العائلة، والطبيبة وصلها تنبيه عاجل' : 'التقرير وصل العائلة على الواتساب وانحفظ في الملف الطبي'); return render(); }
+});
+AB.on(() => { if (!scanning && !(cur && document.querySelector('[data-fin]'))) render(); });
+AB.live(1000); setInterval(() => { if (!cur && !scanning) render(); }, 2000);
+render();
+</script>
+</body>
+</html>

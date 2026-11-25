@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الملف الطبي الموحد — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+.pl{max-height:calc(100vh - 150px);overflow-y:auto}
+.pl .row{cursor:pointer}
+.pl .row.on{background:var(--accent-bg)}
+.hd{display:flex;gap:16px;align-items:center;padding:20px}
+.hd h2{font-size:21px;font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.alg{background:var(--red-bg);color:var(--red);font-weight:600;padding:10px 20px;display:flex;gap:10px;align-items:center;border-top:1px solid #fee2e2}
+.sumg{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.sumg div{padding:14px 20px;font-size:12.5px;color:var(--text3)}
+.sumg div+div{border-inline-start:1px solid var(--line)}
+.sumg b{display:block;font-size:15px;color:var(--text);font-weight:600;margin-top:2px}
+.tl{position:relative;padding:8px 20px 20px}
+.tl::before{content:'';position:absolute;top:0;bottom:0;right:37px;width:2px;background:var(--line)}
+.ti{display:flex;gap:14px;padding:10px 0;position:relative}
+.ti .ico{width:36px;height:36px;border-radius:11px;z-index:1;box-shadow:0 0 0 4px #fff}
+.ti b{font-size:14px;font-weight:600;display:block}
+.ti small{font-size:12.5px;color:var(--text3);display:block;line-height:1.7}
+.ti .when{margin-inline-start:auto;font-size:12px;color:var(--text3);white-space:nowrap}
+.day{font-size:12px;font-weight:700;color:var(--text2);padding:12px 0 4px 0;margin-inline-start:52px}
+.lt{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;padding:16px}
+.lc{background:var(--soft);border-radius:14px;padding:12px 14px}
+.lc b{font-size:13.5px;font-weight:600}
+@media (max-width:1100px){.lay{grid-template-columns:1fr}.sumg{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>الملف الطبي الموحد</h1><p>كل تاريخ المريض في مكان واحد — العيادات والطوارئ والإسعاف والتحاليل والأشعة والأدوية والتنويم والفواتير</p></div>
+      <div class="end"><button class="btn" id="pdf"><i data-lucide="file-down"></i>ملخص طبي PDF</button><button class="btn primary" id="share"><i data-lucide="share-2"></i>مشاركة مع طبيب</button></div></header>
+    <div class="lay">
+      <div class="card"><div class="card-h" style="padding:10px"><input class="input" id="q" placeholder="ابحث بالاسم أو رقم الملف أو الهاتف…"></div><div class="pl" id="pl"></div></div>
+      <div class="stack" id="main"></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let sel = new URLSearchParams(location.search).get('mrn') || HD.ME, tab = 'tl', q = '';
+
+function people(d) {
+  const ids = new Set(HD.PATIENTS.map(p => p.mrn));
+  [d.er.map(e => e.mrn), Object.values(d.beds).map(b => b.mrn), d.dialysis.map(s => s.mrn), d.checkups.map(c => c.mrn)].flat().filter(Boolean).forEach(m => ids.add(m));
+  return [...ids].map(m => AB.person(d, m));
+}
+/* كل الأحداث الطبية للمريض في خط زمني واحد */
+function events(d, mrn) {
+  const E = [];
+  d.bookings.filter(b => b.mrn === mrn && b.status !== 'booked').forEach(b => E.push({ at: b.done || b.arrived || b.at, ic: 'stethoscope', c: 't-blue', t: `كشف ${HD.dept(b.dept).name} — ${HD.doc(b.doctor).full}`, s: b.dx || ({ waiting: 'في الانتظار', in: 'عند الطبيب توا' })[b.status] || '' }));
+  d.bookings.filter(b => b.mrn === mrn && b.status === 'booked').forEach(b => E.push({ at: b.at, ic: 'calendar-clock', c: 't-gray', t: `موعد قادم — ${HD.doc(b.doctor).full}`, s: `${AB.dateLabel(b.at)} الساعة ${b.slot}`, future: true }));
+  d.orders.filter(o => o.mrn === mrn).forEach(o => { const T = HD.test(o.test); E.push({ at: o.ready || o.at, ic: T.kind === 'lab' ? 'flask-conical' : 'scan', c: 't-violet', t: T.name + (o.home ? ' (سحب بالبيت)' : '') + (o.ext ? ' — ' + o.ext : ''), s: o.result ? o.result.text : 'قيد التنفيذ', flag: o.result && o.result.flag, rad: T.kind === 'rad' && o.result }); });
+  d.rx.filter(r => r.mrn === mrn).forEach(r => E.push({ at: r.at, ic: 'pill', c: 't-green', t: `وصفة ${r.no} — ${HD.doc(r.doctor).name}`, s: r.items.map(i => i.drug).join('، ') }));
+  d.er.filter(e => e.mrn === mrn).forEach(e => E.push({ at: e.at, ic: 'siren', c: 't-red', t: `زيارة طوارئ — فرز ${e.triage}`, s: e.complaint }));
+  d.sos.filter(s => s.mrn === mrn).forEach(s => E.push({ at: s.at, ic: 'ambulance', c: 't-red', t: `طلب إسعاف ${s.no}`, s: `${s.reason} — ${s.area}` }));
+  d.tele.filter(t => t.mrn === mrn).forEach(t => E.push({ at: t.at, ic: 'video', c: 't-blue', t: `استشارة فيديو — ${HD.doc(t.doctor).name}`, s: t.dx || t.complaint }));
+  d.homecare.filter(h => h.mrn === mrn).forEach(h => E.push({ at: h.at, ic: 'house-plus', c: 't-pink', t: HD.HOME_SVC[h.kind][0], s: h.area + (h.notes ? ' — ' + h.notes : '') }));
+  d.dialysis.filter(s => s.mrn === mrn && s.status !== 'sched').forEach(s => E.push({ at: s.start, ic: 'activity', c: 't-accent', t: `جلسة غسيل كلى — ${s.machine}`, s: `وزن قبل ${s.preW} كجم • سحب ${s.uf} لتر` }));
+  d.blood.filter(b => b.mrn === mrn).forEach(b => E.push({ at: b.at, ic: 'droplet', c: 't-red', t: `نقل دم — ${b.units} وحدة ${b.group}`, s: b.from }));
+  Object.entries(d.beds).filter(([, b]) => b.mrn === mrn).forEach(([id, b]) => E.push({ at: b.since, ic: 'bed-double', c: 't-violet', t: `تنويم — ${HD.bedLabel(id)}`, s: b.dx + ' • حمية ' + b.diet }));
+  return E.sort((a, b) => b.at - a.at);
+}
+/* تاريخ السكر التراكمي (قيم سابقة ثابتة لكل مريض + آخر نتيجة حقيقية) */
+function hist(d, mrn, test, base, step) {
+  let r = +mrn.replace(/\D/g, '') || 7; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const vals = Array.from({ length: 5 }, (_, i) => +(base + (rnd() - .4) * step + (4 - i) * step * .15).toFixed(1));
+  const last = d.orders.filter(o => o.mrn === mrn && o.test === test && o.result).sort((a, b) => b.at - a.at)[0];
+  if (last) vals.push(parseFloat(last.result.text) || vals[4]);
+  return vals;
+}
+function render() {
+  const d = AB.read(), L = people(d).filter(p => !q || (p.name + p.mrn + (p.phone || '')).includes(q));
+  $('pl').innerHTML = L.map(p => `<div class="row ${p.mrn === sel ? 'on' : ''}" data-p="${p.mrn}">${UI.av(p.name)}<div><b>${UI.esc(p.name)}</b><small>${p.mrn}${p.age !== '' ? ' • ' + p.age + ' سنة' : ''}${p.guest ? ' • طوارئ/تنويم' : ''}</small></div>${(p.allergies || []).length ? '<span class="end"><i data-lucide="triangle-alert" class="sm" style="color:var(--red)"></i></span>' : ''}</div>`).join('') || '<div class="empty">ما فيش نتائج</div>';
+  const p = AB.person(d, sel), I = HD.ins(p.insurer), E = events(d, sel), bed = Object.entries(d.beds).find(([, b]) => b.mrn === sel);
+  const inv = d.invoices.filter(i => i.mrn === sel), owe = inv.filter(i => i.status === 'open').reduce((s, i) => s + AB.invSplit(i).patient, 0);
+  const last = E.find(e => !e.future), next = E.filter(e => e.future).pop();
+  let body = '';
+  if (tab === 'tl') {
+    let day = ''; body = `<div class="tl">${E.map(e => { const k = AB.dateLabel(e.at), h = k !== day ? `<div class="day">${k}</div>` : ''; day = k;
+      return `${h}<div class="ti"><span class="ico ${e.c}"><i data-lucide="${e.ic}" class="sm"></i></span><div style="min-width:0"><b>${UI.esc(e.t)} ${e.flag ? UI.flagChip(e.flag) : ''}</b><small>${UI.esc(e.s)}</small>${e.rad ? `<a class="chip accent" style="margin-top:4px" href="pacs.html"><i data-lucide="scan" class="sm"></i>افتح الصور</a>` : ''}</div><span class="when">${AB.fmt(e.at)}</span></div>`; }).join('') || '<div class="empty">ملف جديد — ما فيش زيارات</div>'}</div>`;
+  }
+  if (tab === 'labs') {
+    const res = d.orders.filter(o => o.mrn === sel && o.result).sort((a, b) => b.at - a.at);
+    const diab = (p.chronic || []).some(c => c.includes('سكري'));
+    body = `${diab ? `<div class="card-b"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>السكر التراكمي HbA1c — آخر 6 قراءات</b><span class="chip green" style="margin-inline-start:auto">الهدف أقل من 7%</span></div>${UI.line(hist(d, sel, 'hba1c', 7.8, 1.2), { unit: '%', band: [4, 7], labels: ['قبل 15ش', '12ش', '9ش', '6ش', '3ش', 'آخر'], color: '#ea580c' })}</div>` : ''}
+      <div class="lt">${res.map(o => { const T = HD.test(o.test); return `<div class="lc"><div style="display:flex;gap:6px;align-items:center"><b>${T.name}</b><span style="margin-inline-start:auto">${UI.flagChip(o.result.flag)}</span></div><div style="font-size:13px;margin:6px 0">${UI.esc(o.result.text)}</div><small class="muted">${AB.dateLabel(o.at)} • ${T.ref || 'تقرير أخصائي'}</small></div>`; }).join('') || '<div class="empty">ما فيش نتائج</div>'}</div>`;
+  }
+  if (tab === 'meds') {
+    const meds = {}; d.rx.filter(r => r.mrn === sel).sort((a, b) => a.at - b.at).forEach(r => r.items.forEach(i => { meds[i.drug] = { ...i, at: r.at, doc: r.doctor, end: r.at + i.days * 864e5 }; }));
+    body = `<table class="table"><thead><tr><th>الدواء</th><th>الجرعة</th><th>من</th><th>الطبيب</th><th>الحالة</th></tr></thead><tbody>${Object.entries(meds).map(([n, m]) => `<tr><td><b style="font-weight:600">${n}</b></td><td>${m.dose}</td><td>${AB.dateLabel(m.at)}</td><td>${HD.doc(m.doc).name}</td><td>${m.end > Date.now() ? '<span class="chip green">مستمر</span>' : '<span class="chip">انتهى</span>'}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">ما فيش أدوية</div></td></tr>'}</tbody></table>`;
+  }
+  if (tab === 'bills') body = `<table class="table"><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الخدمات</th><th>الإجمالي</th><th>على المريض</th><th></th></tr></thead><tbody>${inv.map(i => { const s = AB.invSplit(i); return `<tr><td>${i.id}</td><td>${AB.dateLabel(i.at)}</td><td>${i.items.length}</td><td>${UI.money(s.total)}</td><td>${UI.money(s.patient)}</td><td>${i.status === 'paid' ? '<span class="chip green">مدفوعة</span>' : '<span class="chip amber">مفتوحة</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">ما فيش فواتير</div></td></tr>'}</tbody></table>`;
+  $('main').innerHTML = `<div class="card"><div class="hd">${UI.av(p.name, 64)}<div><h2>${UI.esc(p.name)}</h2><div class="chips"><span class="chip">ملف ${p.mrn}</span><span class="chip">${p.sex || ''}${p.age !== '' ? ' • ' + p.age + ' سنة' : ''}</span>${p.blood ? `<span class="chip red">فصيلة ${p.blood}</span>` : ''}<span class="chip blue">${I.name}${I.cover ? ' ' + I.cover + '%' : ''}</span>${bed ? `<span class="chip violet">منوّم: ${HD.bedLabel(bed[0])}</span>` : ''}${(p.chronic || []).map(c => `<span class="chip amber">${c}</span>`).join('')}</div></div>
+      <div style="margin-inline-start:auto;display:flex;gap:8px"><a class="btn sm" href="clinic.html"><i data-lucide="stethoscope"></i>للعيادة</a>${p.phone ? `<button class="btn sm icon" onclick="UI.toast('نتصلوا على ${p.phone}…')"><i data-lucide="phone"></i></button>` : ''}</div></div>
+    ${(p.allergies || []).length ? `<div class="alg"><i data-lucide="triangle-alert"></i>حساسية: ${p.allergies.join('، ')} — تظهر تحذير في الوصفة والصيدلية والتمريض</div>` : ''}
+    <div class="sumg"><div>آخر زيارة<b>${last ? AB.dateLabel(last.at) : '—'}</b></div><div>الموعد الجاي<b>${next ? AB.dateLabel(next.at) : 'ما فيش'}</b></div><div>إجمالي الزيارات<b>${E.filter(e => !e.future).length}</b></div><div>مستحق على المريض<b style="color:${owe ? 'var(--amber-t)' : 'var(--green)'}">${UI.money(owe)}</b></div></div></div>
+    <div class="card"><div class="card-h"><div class="seg" id="tabs">${[['tl', 'الخط الزمني', 'git-commit-vertical'], ['labs', 'التحاليل والاتجاهات', 'chart-line'], ['meds', 'الأدوية', 'pill'], ['bills', 'الفواتير', 'receipt-text']].map(([k, n, ic]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><i data-lucide="${ic}" class="sm"></i>${n}</button>`).join('')}</div><span class="end live">محدّث لحظياً</span></div>${body}</div>`;
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-p],[data-tab],#pdf,#share'); if (!t) return;
+  if (t.dataset.p) { sel = t.dataset.p; history.replaceState(null, '', '?mrn=' + sel); return render(); }
+  if (t.dataset.tab) { tab = t.dataset.tab; return render(); }
+  if (t.id === 'share') return UI.modal('share-2', 't-accent', 'مشاركة الملف', 'رابط مؤقت لطبيب من خارج المستشفى', `<div class="field"><label>الطبيب أو المستشفى</label><input class="input" value="مركز بنغازي الطبي — د. إدريس"></div><div class="field"><label>صلاحية الرابط</label><select class="input"><option>48 ساعة</option><option>أسبوع</option></select></div><div class="mini-t">الرابط يتسجل في سجل العمليات، والمريض يوصله إشعار بالمشاركة</div>`, '<button class="btn primary" onclick="UI.close();UI.toast(\'الرابط انبعت — صالح 48 ساعة\')"><i data-lucide="send"></i>أرسل</button>');
+  if (t.id === 'pdf') { const d = AB.read(), p = AB.person(d, sel), E = events(d, sel).filter(x => !x.future).slice(0, 18);
+    return PDF.doc({ file: 'ملخص-طبي-' + p.mrn + '.pdf', title: 'ملخص الملف الطبي', no: 'EMR-' + p.mrn, party: [['المريض', p.name], ['رقم الملف', p.mrn], ['العمر', p.age + ' سنة'], ['الفصيلة', p.blood || '—'], ['الحساسية', (p.allergies || []).join('، ') || 'لا يوجد'], ['أمراض مزمنة', (p.chronic || []).join('، ') || 'لا يوجد']], table: { head: ['التاريخ', 'الحدث', 'التفاصيل'], rows: E.map(x => [AB.dateLabel(x.at) + ' ' + AB.fmt(x.at), x.t, x.s]) }, sigs: [{ label: 'الطبيب المعالج', name: HD.doc('D01').full }, { label: 'السجلات الطبية', name: HOSP.name }] }); }
+});
+$('q').addEventListener('input', e => { q = e.target.value.trim(); render(); });
+AB.on(render); render();
+</script>
+</body>
+</html>

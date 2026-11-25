@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تطبيق المالك — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.hi{display:flex;align-items:center;gap:12px}
+.hi .lm{width:44px;height:44px;border-radius:14px;background:var(--accent);color:#fff;display:grid;place-items:center}
+.hi h1{font-size:19px;font-weight:700}
+.hi p{font-size:12.5px;color:var(--text3)}
+.hero{background:linear-gradient(150deg,#1d5fb4,#0a1f44);color:#fff;border-radius:22px;padding:18px;position:relative;overflow:hidden}
+.hero::after{content:'';position:absolute;left:-40px;top:-50px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.08)}
+.hero small{opacity:.8;font-size:13px}
+.hero b{display:block;font-size:34px;font-weight:700;margin:4px 0 2px}
+.hero .r2{display:flex;gap:16px;margin-top:10px;font-size:12.5px;opacity:.92}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mm{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:14px}
+.mm .t{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--text2)}
+.mm .t i{width:30px;height:30px;border-radius:9px;display:grid;place-items:center}
+.mm b{display:block;font-size:23px;font-weight:700;margin-top:6px}
+.mm small{font-size:12px;color:var(--text3)}
+.row{padding:12px 14px}
+.wa{background:#e7f8ee;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:13.5px;line-height:1.85;white-space:pre-line;color:#14532d}
+.spark{width:100%;height:80px;display:block}
+.tabbar{grid-template-columns:repeat(4,1fr)}
+</style>
+</head>
+<body class="mob">
+<div class="phone">
+  <section class="scr on" id="s-home"></section>
+  <section class="scr" id="s-fin"></section>
+  <section class="scr" id="s-dept"></section>
+  <section class="scr" id="s-wa"></section>
+  <nav class="tabbar" id="nav"><button data-s="home" class="on"><i data-lucide="house"></i>الرئيسية</button><button data-s="fin"><i data-lucide="wallet"></i>المالية</button><button data-s="dept"><i data-lucide="building-2"></i>الأقسام</button><button data-s="wa"><i data-lucide="message-circle"></i>ملخص اليوم</button></nav>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let cur = 'home';
+const spark = (vals, c) => { const W = 300, H = 70, mx = Math.max(...vals) * 1.1, mn = Math.min(...vals) * .9, st = W / (vals.length - 1), p = vals.map((v, i) => [i * st, H - (v - mn) / (mx - mn) * H]); return `<svg class="spark" viewBox="0 0 ${W} ${H + 4}" preserveAspectRatio="none"><path d="M0 ${H} ${p.map(x => 'L' + x.join(' ')).join(' ')} L${W} ${H}Z" fill="${c}" fill-opacity=".12"/><path d="M${p.map(x => x.join(' ')).join(' L')}" fill="none" stroke="${c}" stroke-width="2.5"/></svg>`; };
+function render() {
+  const d = AB.read(), h = new Date().getHours(), all = HD.bedIds(), occ = all.filter(b => d.beds[b] && d.beds[b].status === 'occ').length;
+  const er = d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status)), today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey());
+  const rev = d.invoices.filter(i => i.status === 'paid' && AB.todayKey(i.paidAt || i.at) === AB.todayKey()).reduce((s, i) => s + AB.invTotal(i), 0) + AB.pad(41300);
+  const sos = d.sos.filter(s => AB.todayKey(s.at) === AB.todayKey());
+  if (cur === 'home') $('s-home').innerHTML = `<div class="hi"><span class="lm"><i data-lucide="hospital"></i></span><div><h1>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، د. فتحي</h1><p>${HOSP.name} • كل شي تحت السيطرة</p></div></div>
+    <div class="hero"><small>دخل اليوم لحد توا</small><b>${UI.money(rev)}</b><small>+12% عن نفس اليوم الأسبوع اللي فات</small><div class="r2"><span>الشهر <b style="display:inline;font-size:14px;margin:0">2.83 مليون</b></span><span>صافي الربح <b style="display:inline;font-size:14px;margin:0">41%</b></span></div></div>
+    <div class="mini"><div class="mm"><div class="t">الإشغال<i class="t-blue"><i data-lucide="bed-double"></i></i></div><b>${Math.round(occ / all.length * 100)}%</b><small>${occ} من ${all.length} سرير</small></div><div class="mm"><div class="t">الطوارئ توا<i class="t-red"><i data-lucide="siren"></i></i></div><b>${er.length}</b><small>${er.filter(e => e.status === 'waiting').length} ينتظروا</small></div><div class="mm"><div class="t">العيادات<i class="t-green"><i data-lucide="stethoscope"></i></i></div><b>${today.length}</b><small>زيارة اليوم</small></div><div class="mm"><div class="t">الإسعاف<i class="t-amber"><i data-lucide="ambulance"></i></i></div><b>${sos.length + AB.pad(11)}</b><small>مهمة اليوم</small></div></div>
+    <div class="m-sec">الدخل آخر 14 يوم</div><div class="m-card" style="padding:10px 12px">${spark([71, 78, 69, 84, 88, 62, 75, 81, 86, 79, 92, 96, 89, Math.round(rev / 1000) + AB.pad(40)], '#1d5fb4')}</div>
+    <div class="m-sec">يحتاج انتباهك</div><div class="m-card">
+      <div class="row" style="display:flex;gap:10px;align-items:center"><span class="ico t-amber"><i data-lucide="shield-alert"></i></span><div><b style="font-size:13.5px">مستحقات المتحدة للتأمين 37% بس محصّلة</b><small style="display:block;color:var(--text3)">الأقدم من 74 يوم</small></div></div>
+      <div class="row" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line)"><span class="ico t-red"><i data-lucide="bed"></i></span><div><b style="font-size:13.5px">العناية المركزة ممتلية تقريباً</b><small style="display:block;color:var(--text3)">7 من 8 — وارد تحويل حالات</small></div></div>
+      <div class="row" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line)"><span class="ico t-green"><i data-lucide="star"></i></span><div><b style="font-size:13.5px">رضا المرضى 4.8 هذا الأسبوع</b><small style="display:block;color:var(--text3)">أعلى قسم: الأطفال • أقل: الطوارئ (وقت الانتظار)</small></div></div></div>`;
+  if (cur === 'fin') $('s-fin').innerHTML = `<div class="back">المالية — نوفمبر</div>
+    <div class="mini"><div class="mm"><div class="t">الإيراد<i class="t-green"><i data-lucide="trending-up"></i></i></div><b>2.83M</b><small>+6.8%</small></div><div class="mm"><div class="t">المصاريف<i class="t-red"><i data-lucide="trending-down"></i></i></div><b>1.68M</b><small>61% رواتب ونسب</small></div><div class="mm"><div class="t">صافي الربح<i class="t-accent"><i data-lucide="piggy-bank"></i></i></div><b>1.15M</b><small>هامش 41%</small></div><div class="mm"><div class="t">عند التأمين<i class="t-amber"><i data-lucide="shield-check"></i></i></div><b>470K</b><small>18% أكثر من 60 يوم</small></div></div>
+    <div class="m-sec">الإيراد حسب القسم</div><div class="m-card">${[['التنويم', 693], ['العمليات', 548], ['العيادات', 486], ['الصيدلية', 303], ['الأشعة', 232], ['الطوارئ', 215], ['الولادة', 187], ['المختبر', 168]].map(([n, v]) => `<div class="row" style="display:grid;grid-template-columns:80px 1fr 60px;gap:8px;align-items:center;font-size:13px"><span>${n}</span><div class="bar" style="height:8px"><i style="width:${v / 7}%;background:var(--accent)"></i></div><b>${v}K</b></div>`).join('')}</div>`;
+  if (cur === 'dept') $('s-dept').innerHTML = `<div class="back">الأقسام توا</div><div class="m-card">${HD.WARDS.map(w => { const ids = all.filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length; return `<div class="row" style="display:grid;grid-template-columns:1fr 90px 44px;gap:8px;align-items:center;font-size:13px;border-bottom:1px solid var(--line)"><span><b style="font-weight:600">${w.name}</b><small style="display:block;color:var(--text3)">${w.floor}</small></span><div class="bar" style="height:8px"><i style="width:${o / ids.length * 100}%;background:${w.c}"></i></div><b>${o}/${ids.length}</b></div>`; }).join('')}</div>
+    <div class="m-sec">أكثر الأطباء زيارات اليوم</div><div class="m-card">${HD.DOCTORS.filter(D => today.some(b => b.doctor === D.id)).map(D => [D, today.filter(b => b.doctor === D.id).length]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([D, n]) => `<div class="row" style="display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)">${UI.av(D.name)}<div><b style="font-size:13.5px">${D.full}</b><small style="display:block;color:var(--text3)">${HD.dept(D.dept).name}</small></div><b style="margin-inline-start:auto">${n}</b></div>`).join('')}</div>`;
+  if (cur === 'wa') $('s-wa').innerHTML = `<div class="back">الملخص اليومي على الواتساب</div><small class="muted">يوصلك كل يوم الساعة 10 الليل</small>
+    <div class="wa" data-noicon>📊 ملخص ${HOSP.name} — ${new Date().toLocaleDateString('ar-LY', { weekday: 'long', day: 'numeric', month: 'long' })}
+
+💰 الدخل: ${UI.money(rev)} (+12%)
+🏥 العيادات: ${today.length} زيارة
+🚑 الطوارئ: ${d.er.length + AB.pad(23)} حالة • الإسعاف ${sos.length + AB.pad(11)} مهمة
+🛏 الإشغال: ${Math.round(occ / all.length * 100)}% • العناية 7/8
+🔪 العمليات: 11 (كلها ناجحة)
+⭐ رضا المرضى: 4.8
+
+⚠️ يحتاج متابعة:
+• المتحدة للتأمين متأخرة في الدفع
+• الإنسولين قرب يخلص — أمر الشراء انبعت
+
+تصبح على خير 🤍</div><button class="btn primary" onclick="UI.toast('انبعت توا على الواتساب')"><i data-lucide="send"></i>ابعته توا</button>`;
+  UI.icons();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; cur = b.dataset.s; document.querySelectorAll('.scr').forEach(x => x.classList.toggle('on', x.id === 's-' + cur)); document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+AB.on(render); render();
+</script>
+</body>
+</html>

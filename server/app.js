@@ -1,0 +1,515 @@
+/* خادم منظومة مستشفى بيروت — قاعدة بيانات مركزية + حسابات الأقسام + الصلاحيات + التحديث اللحظي
+   التشغيل:  node server/app.js        (من فولدر hosp)
+   يشتغل على الشبكة الداخلية: كل أجهزة المستشفى تفتح http://<IP-السيرفر>:8767 */
+'use strict';
+process.removeAllListeners('warning');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
+const { DatabaseSync } = require('node:sqlite');
+const ACCESS = require('./access.js');
+
+const ROOT = path.resolve(__dirname, '..'), WEB = path.join(ROOT, 'demo'), DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+const PORT = +process.env.PORT || 8767;
+fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
+
+/* ===== قاعدة البيانات ===== */
+const db = new DatabaseSync(path.join(DATA, 'hospital.db'));
+db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, name TEXT, unit TEXT, grp TEXT, pages TEXT, home TEXT, admin INTEGER DEFAULT 0, salt TEXT, pass TEXT, must_change INTEGER DEFAULT 1, active INTEGER DEFAULT 1, last_login INTEGER, created INTEGER);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER, created INTEGER, expires INTEGER, ip TEXT);
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS items(coll TEXT, id TEXT, v TEXT, seq INTEGER, PRIMARY KEY(coll, id));
+CREATE INDEX IF NOT EXISTS items_seq ON items(coll, seq);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at INTEGER, user TEXT, unit TEXT, action TEXT, coll TEXT, ref TEXT, ip TEXT);
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);`);
+const meta = (k, v) => v === undefined ? (db.prepare('SELECT v FROM meta WHERE k=?').get(k) || {}).v : db.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, String(v));
+let VER = +(meta('ver') || 0), SEQ = +((db.prepare('SELECT MAX(seq) m FROM items').get() || {}).m || 0);
+
+/* ===== الهيكل والحسابات (من نفس ملف الهيكل التنظيمي اللي تستخدمه الواجهة) ===== */
+global.window = global; global.AB = { todayKey: () => '' }; global.HD = {};
+eval(fs.readFileSync(path.join(WEB, 'js', 'org.js'), 'utf8'));
+const ORG = global.ORG;
+// شاشات إضافية يحتاجها كل قسم في شغله اليومي (غير بنود الخطاب)
+const EXTRA = {
+  director: ['*'], it: ['*'],
+  secretary: ['org.html'], media: ['complaints.html', 'queue.html'],
+  staff: ['payroll.html', 'attendance.html', 'org.html', 'presence.html', 'report-day.html'],
+  security: ['monitor.html'],
+  reception: ['patients.html', 'access.html', 'messages.html', 'care.html', 'checkups.html', 'queue.html', 'records.html'],
+  visitors: ['access.html'], maint: ['devices.html'],
+  treasury: ['billing.html', 'payroll.html', 'reports.html'], accounts: ['reports.html', 'billing.html', 'payroll.html'], journal: ['accounting.html'], corp: ['billing.html'], bank: ['accounting.html'], diff: ['billing.html'],
+  stores: ['expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
+  archive: ['records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'records.html'], cssd: ['surgery.html'],
+  icu: ['records.html', 'medrec.html', 'nursing.html'], ipc: ['lab.html', 'icu.html', 'wards.html'], lab: ['records.html', 'bloodbank.html', 'lab.html?t=rad'], rad: ['lab.html?t=rad'],
+  opd: ['records.html', 'telemed.html', 'followup.html', 'chronic.html', 'physio.html', 'vaccines.html', 'dialysis.html', 'doctors.html'],
+  pharm: ['medrec.html?t=ph', 'chronic.html', 'expiry.html', 'stores.html'], amb: ['ambulance.html', 'er.html'],
+};
+function unitAccounts() {
+  const out = {};
+  ORG.TREE.forEach(g => (g.depts || g.groups.flatMap(x => x.depts)).forEach(d => {
+    const a = out[d.k] || (out[d.k] = { unit: d.k, name: d.n, grp: g.name, home: d.href, pages: new Set() });
+    a.pages.add(d.href); d.items.forEach(i => a.pages.add(i[1]));
+  }));
+  Object.values(out).forEach(a => (EXTRA[a.unit] || []).forEach(p => a.pages.add(p)));
+  // صفحة فيها تبويبات: لو القسم بيته تبويب معيّن، الرابط العام للصفحة يتحول لتبويبه هو (السكرتارية ما تشوفش لوحة المدير)
+  Object.values(out).forEach(a => { const [hf, hq] = a.home.split('?'); if (hq && a.pages.has(hf)) { a.pages.delete(hf); a.pages.add(a.home); } });
+  out.screens = { unit: 'screens', name: 'شاشات الانتظار والكشك', grp: 'شاشات عامة', home: 'queue.html', pages: new Set(['queue.html', 'kiosk.html']) };
+  return out;
+}
+const hashPw = (p, salt) => crypto.scryptSync(p, salt, 32).toString('hex');
+const genPw = () => { const A = 'abcdefghjkmnpqrstuvwxyz', D = '23456789'; const r = n => crypto.randomInt(n); return A[r(23)].toUpperCase() + A[r(23)] + A[r(23)] + '-' + [0, 0, 0, 0].map(() => D[r(8)]).join('') + '-' + A[r(23)] + A[r(23)]; };
+function ensureAccounts() {
+  const acc = unitAccounts(), created = [];
+  const ins = db.prepare('INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created) VALUES(?,?,?,?,?,?,?,?,?,1,1,?)');
+  try { db.exec('ALTER TABLE users ADD COLUMN pages_locked INTEGER'); } catch (e) {}
+  const upd = db.prepare('UPDATE users SET pages=?, home=?, grp=? WHERE username=? AND pages_locked IS NULL');
+  const add = (username, name, unit, grp, pages, home, admin) => {
+    const ex = db.prepare('SELECT id FROM users WHERE username=?').get(username);
+    if (ex) { upd.run(JSON.stringify(pages), home, grp, username); return; }
+    const pw = genPw(), salt = crypto.randomBytes(16).toString('hex');
+    ins.run(username, name, unit, grp, JSON.stringify(pages), home, admin ? 1 : 0, salt, hashPw(pw, salt), Date.now());
+    created.push([username, pw, name, grp]);
+  };
+  add('admin', 'مدير المنظومة', 'it', 'الإدارة العامة', ['*'], 'index.html', 1);
+  Object.values(acc).forEach(a => add(a.unit, a.name, a.unit, a.grp, [...a.pages], a.home, a.pages.has('*')));
+  if (created.length) {
+    const f = path.join(ROOT, 'حسابات-الأقسام.txt');
+    const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '﻿حسابات أقسام مستشفى بيروت — كلمات المرور المؤقتة\nكل حساب يطلب تغيير كلمة المرور أول ما يدخل. احتفظ بالملف هذا في مكان آمن واحذفه بعد ما توزّع الحسابات.\n' + '='.repeat(60) + '\n';
+    fs.writeFileSync(f, old + `\n[${new Date().toLocaleString('en-GB')}]\n` + created.map(([u, p, n, g]) => `${n}  (${g})\n   اسم المستخدم: ${u}\n   كلمة المرور:   ${p}\n`).join('\n'));
+    console.log(`  ✓ تم إنشاء ${created.length} حساب — كلمات المرور في ملف: حسابات-الأقسام.txt`);
+  }
+}
+ensureAccounts();
+const MAP = ACCESS.build(WEB); // خريطة البيانات: كل شاشة شن تقرا وتكتب
+const keyCache = new Map();
+const keysOf = u => { const ck = u.id + '|' + u.pages; if (!keyCache.has(ck)) keyCache.set(ck, u.admin ? null : ACCESS.keysFor(MAP, u.pagesArr)); return keyCache.get(ck); };
+
+/* ===== الجلسات ===== */
+const SESSION_H = 12;
+const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(s => s.trim().split('=')).filter(x => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+try { db.exec('ALTER TABLE sessions ADD COLUMN as_by TEXT'); } catch (e) {}
+function userOf(req) {
+  const t = cookies(req).sid; if (!t) return null;
+  const s = db.prepare('SELECT * FROM sessions WHERE token=?').get(t); if (!s || s.expires < Date.now()) return null;
+  const u = db.prepare('SELECT * FROM users WHERE id=? AND active=1').get(s.user_id); if (!u) return null;
+  u.pagesArr = JSON.parse(u.pages || '[]'); u.token = t;
+  if (s.as_by) { u.as_by = s.as_by; u.must_change = 0; } // دخول تجريبي من لوحة التجارب (مدير المنظومة)
+  return u;
+}
+/* ===== لوحة التجارب (مؤقتة): مدير المنظومة يدخل بأي حساب بضغطة، ويرجع لحسابه ===== */
+const testingOn = () => { const r = db.prepare("SELECT v FROM meta WHERE k='testing'").get(); return !r || r.v !== 'off'; };
+const BACK_BTN = '<div id="as-back" style="position:fixed;top:10px;left:10px;z-index:99999;display:flex;gap:6px;align-items:center;background:#7c2d12;color:#fff;border-radius:14px;padding:6px 6px 6px 12px;font:600 13px \'IBM Plex Sans Arabic\',Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)">🧪 تجربة: __NAME__<button onclick="fetch(\'/api/as-back\',{method:\'POST\'}).then(r=>r.json()).then(j=>location.replace(j.go||\'/\'))" style="border:0;border-radius:10px;background:#fff;color:#7c2d12;font:700 12.5px inherit;font-family:inherit;padding:6px 10px;cursor:pointer">↩ رجوع للوحة التجارب</button></div>';
+const pub = u => ({ id: u.id, staff_id: u.staff_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
+const TABBED = { 'finance.html': 'tr', 'director.html': 'dash', 'security.html': 'sec', 'support.html': 'it', 'lab.html': 'lab', 'medrec.html': 'rec' };
+function canPage(u, file, t) {
+  if (u.admin || u.pagesArr.includes('*')) return true;
+  if (!t && TABBED[file]) { // بدون تبويب: مسموح لو عنده أي تبويب في الصفحة (الواجهة تحوّله لتبويبه)
+    return u.pagesArr.some(p => p.split('?')[0] === file);
+  }
+  return u.pagesArr.some(p => { const [f, q] = p.split('?'); let pt = q && new URLSearchParams(q).get('t'); if (!pt && TABBED[f]) pt = TABBED[f]; return f === file && (!pt || !t || pt === t); });
+}
+const ipOf = req => (req.socket.remoteAddress || '').replace('::ffff:', '');
+const audit = (u, action, coll, ref, req) => db.prepare('INSERT INTO audit(at,user,unit,action,coll,ref,ip) VALUES(?,?,?,?,?,?,?)').run(Date.now(), u ? u.username : '-', u ? u.unit : '-', action, coll || '', String(ref || '').slice(0, 200), req ? ipOf(req) : '');
+
+/* ===== حالة المنظومة (نفس شكل المخزن في الواجهة) ===== */
+function state(keys) { // keys = البيانات المسموحة للحساب (null = كل شي)
+  const d = {}, ok = k => ACCESS.allowed(keys, k);
+  for (const r of db.prepare('SELECT k,v FROM kv').all()) if (ok(r.k)) d[r.k] = JSON.parse(r.v);
+  for (const r of db.prepare('SELECT coll,v FROM items ORDER BY coll, seq').all()) if (ok(r.coll)) (d[r.coll] || (d[r.coll] = [])).push(JSON.parse(r.v));
+  return d;
+}
+const putItem = db.prepare('INSERT INTO items(coll,id,v,seq) VALUES(?,?,?,?) ON CONFLICT(coll,id) DO UPDATE SET v=excluded.v');
+const delItem = db.prepare('DELETE FROM items WHERE coll=? AND id=?');
+const setKv = db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
+const delKv = db.prepare('DELETE FROM kv WHERE k=?');
+function applyOps(ops) {
+  db.exec('BEGIN');
+  try {
+    for (const o of ops) {
+      if (typeof o.c !== 'string' || o.c.length > 80) continue;
+      if (o.op === 'put') putItem.run(o.c, String(o.id), JSON.stringify(o.v), ++SEQ);
+      else if (o.op === 'del') delItem.run(o.c, String(o.id));
+      else if (o.op === 'list') { db.prepare('DELETE FROM items WHERE coll=?').run(o.c); (o.v || []).forEach((it, i) => putItem.run(o.c, (it && it.id) || '_' + i, JSON.stringify(it), ++SEQ)); }
+      else if (o.op === 'set') { if (o.v === undefined || o.v === null) delKv.run(o.c); else setKv.run(o.c, JSON.stringify(o.v)); }
+    }
+    meta('ver', ++VER); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+/* ===== البث اللحظي (SSE) ===== */
+const clients = new Set();
+function broadcast(msg) { // كل جهاز يوصله بس اللي من صلاحية حسابه
+  for (const c of clients) {
+    let m = msg; if (msg.ops && c.keys) { const ops = msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); }
+    try { c.res.write('data: ' + JSON.stringify(m) + '\n\n'); } catch (e) {}
+  }
+}
+setInterval(() => { for (const c of clients) { try { c.res.write(': ping\n\n'); } catch (e) {} } }, 25000);
+
+/* ===== الربط الحقيقي: واتساب + البصمة ===== */
+// تعديل من السيرفر نفسه (رد واتساب، بصمة من الجهاز) يتحفظ ويوصل للشاشات لحظياً
+const serverOps = ops => { applyOps(ops); broadcast({ ver: VER, cid: 'server', by: 'system', ops }); };
+const INT = require('./integrations.js')({
+  db, WEB,
+  put: (c, v) => serverOps([{ c, op: 'put', id: String(v.id), v }]),
+  setKv: (k, v) => serverOps([{ c: k, op: 'set', v }]),
+  getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
+  log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
+  audit: (u, a, c, r) => audit(u, a, c, r),
+});
+/* ===== الحضور والانصراف بالموقع ===== */
+const HDATA = (() => { const w = {}; try { new Function('window', fs.readFileSync(path.join(WEB, 'js', 'data.js'), 'utf8'))(w); } catch (e) { console.error('data.js', e.message); } return w.HD || { STAFF: [] }; })();
+const PRES = require('./presence.js')({
+  db, DATA, HD: HDATA, hashPw, genPw,
+  setKv: (k, v) => serverOps([{ c: k, op: 'set', v }]),
+  getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
+  log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
+  audit: (u, a, c, r) => audit(u, a, c, r),
+});
+/* ===== تطبيق الموظف ===== */
+const EMP = require('./employee.js')({
+  db, WEB, HD: HDATA, audit: (u, a, c, r) => audit(u, a, c, r),
+  getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
+  log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
+});
+// حسابات الموظفين: تطبيق الموظف هو بيتهم، وفيه التسجيل بالموقع
+db.prepare("UPDATE users SET pages=?, home='emp.html' WHERE staff_id IS NOT NULL AND home='checkin.html'").run(JSON.stringify(['emp.html', 'checkin.html']));
+/* ===== المراقبة الذكية بالكاميرات ===== */
+const MON = require('./monitor.js')({
+  db, DATA, audit: (u, a, c, r) => audit(u, a, c, r),
+  log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
+});
+const isMonView = u => u.admin || (u.pagesArr || []).includes('*') || u.unit === 'security'; // الأمن: التنبيهات وحالة الكاميرات
+// شؤون العاملين + المدير العام + مدير المنظومة
+const isHR = u => u.admin || (u.pagesArr || []).includes('*') || u.unit === 'staff';
+/* ===== التقرير اليومي ===== */
+const REP = require('./reports.js')({
+  db, DATA, PRES, MON, port: PORT,
+  log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
+});
+const rawBody = (req, max = 2e6) => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { no(new Error('large')); req.destroy(); } }); req.on('end', () => ok(b)); });
+
+/* ===== أدوات HTTP ===== */
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const send = (res, code, obj, headers) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {})); res.end(JSON.stringify(obj)); };
+const body = (req, max = 8e6) => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { no(new Error('large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
+const PUBLIC = new Set(['login.html', 'denied.html', 'cert.html']);
+const fails = new Map(); // محاولات دخول فاشلة لكل IP
+
+const handler = async (req, res) => {
+  const url = new URL(req.url, 'http://x'), p = decodeURIComponent(url.pathname);
+  try {
+    /* ---------- أجهزة البصمة ZKTeco (ADMS) — الجهاز يتصل بدون حساب، والسيرفر ما يقبل بصماته إلا بعد موافقة المدير ---------- */
+    if (p.startsWith('/iclock/')) {
+      const raw = req.method === 'POST' ? await rawBody(req) : '';
+      INT.lastIp = ipOf(req);
+      res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(INT.iclock(p, url.searchParams, raw, req.method));
+    }
+    /* ---------- لوحة التجارب العامة (بدون حساب — طول ما وضع التجارب شغال) ---------- */
+    if (p === '/api/test/list') {
+      if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
+      return send(res, 200, db.prepare("SELECT username, name, grp, home, staff_id FROM users WHERE active=1 AND username NOT IN ('admin','it') AND username NOT LIKE 'qa-%' ORDER BY id").all());
+    }
+    if (p === '/api/test/as' && req.method === 'POST') {
+      if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
+      const b = await body(req), t = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(String(b.u || ''));
+      if (!t || ['admin', 'it'].includes(t.username)) return send(res, 404, { error: 'الحساب هذا مش متاح للتجربة' });
+      const token = crypto.randomBytes(32).toString('hex');
+      db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip,as_by) VALUES(?,?,?,?,?,?)').run(token, t.id, Date.now(), Date.now() + 4 * 36e5, ipOf(req), 'لوحة التجارب');
+      audit({ username: 'لوحة-التجارب', unit: '-' }, 'impersonate', 'users', 'دخول تجريبي كـ ' + t.username, req);
+      const page = String(b.page || '').replace(/[^\w.?=&-]/g, '') || t.home;
+      return send(res, 200, { go: '/' + page }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${4 * 3600}` });
+    }
+    /* ---------- شهادة المستشفى (عامة — تتثبت على الأجهزة باش الرابط الآمن ما يطلعش تحذير) ---------- */
+    if (p === '/test.html' || p === '/test' || p === '/tests') { res.writeHead(302, { Location: '/testing.html' }); return res.end(); } // اختصار للوحة التجارب
+    if (p === '/favicon.ico') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return fs.createReadStream(path.join(WEB, 'img', 'logo-mark.svg')).pipe(res); }
+    if (p === '/ca.crt' || p === '/beirut-hospital-ca.crt') {
+      const f = path.join(DATA, 'certs', 'ca.crt'); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/x-x509-ca-cert', 'Content-Disposition': 'attachment; filename="beirut-hospital-ca.crt"' }); return fs.createReadStream(f).pipe(res);
+    }
+    /* ---------- طباعة التقرير بمتصفح السيرفر (رابط مؤقت لمدة 5 دقايق) ---------- */
+    if (p === '/api/report/data' && REP.tokenDay(url.searchParams.get('rt'))) return send(res, 200, REP.build(REP.tokenDay(url.searchParams.get('rt'))));
+    /* ---------- خدمة ai-monitor (برمز سري، مش بحساب مستخدم) ---------- */
+    if (p === '/api/monitor/config' || p === '/api/monitor/ingest' || p === '/api/monitor/snapshot') {
+      if (!MON.serviceAuth(req)) return send(res, 401, { error: 'رمز الخدمة غلط' });
+      if (p === '/api/monitor/config') return send(res, 200, MON.serviceConfig());
+      const b = await body(req, 8e6);
+      return send(res, 200, p === '/api/monitor/ingest' ? MON.ingest(b) : MON.snapshot(b));
+    }
+    /* ---------- Webhook واتساب من ميتا ---------- */
+    if (p === '/api/wa/webhook') {
+      if (req.method === 'GET') { const ch = INT.waVerify(url.searchParams); res.writeHead(ch ? 200 : 403, { 'Content-Type': 'text/plain' }); return res.end(ch || 'forbidden'); }
+      const raw = await rawBody(req); const ok = INT.waHook(raw, req.headers['x-hub-signature-256']);
+      res.writeHead(ok ? 200 : 401); return res.end();
+    }
+    /* ---------- الدخول ---------- */
+    if (p === '/api/login' && req.method === 'POST') {
+      const ip = ipOf(req), f = fails.get(ip) || { n: 0, until: 0 };
+      if (f.until > Date.now()) return send(res, 429, { error: 'محاولات كثيرة — استنى دقيقة وجرّب' });
+      const { u, pw } = await body(req);
+      const user = db.prepare('SELECT * FROM users WHERE username=?').get(String(u || '').trim().toLowerCase());
+      if (!user || !user.active || hashPw(String(pw || ''), user.salt) !== user.pass) {
+        f.n++; if (f.n >= 5) { f.until = Date.now() + 60000; f.n = 0; } fails.set(ip, f);
+        audit(user, 'login-fail', '', u, req); return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غلط' });
+      }
+      fails.delete(ip);
+      const token = crypto.randomBytes(32).toString('hex');
+      db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip) VALUES(?,?,?,?,?)').run(token, user.id, Date.now(), Date.now() + SESSION_H * 36e5, ip);
+      db.prepare('UPDATE users SET last_login=? WHERE id=?').run(Date.now(), user.id);
+      audit(user, 'login', '', '', req);
+      return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}` });
+    }
+    const me = userOf(req);
+    if (p === '/api/logout') { if (me) { db.prepare('DELETE FROM sessions WHERE token=?').run(me.token); audit(me, 'logout', '', '', req); } return send(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' }); }
+
+    /* ---------- الملفات ---------- */
+    if (!p.startsWith('/api/')) {
+      let rel = p.replace(/^\/+/, '') || '';
+      if (!rel) { if (!me) { res.writeHead(302, { Location: '/login.html' }); return res.end(); } res.writeHead(302, { Location: '/' + (me.must_change ? 'account.html' : me.home) }); return res.end(); }
+      const file = path.join(WEB, rel); if (!file.startsWith(WEB)) { res.writeHead(403); return res.end(); }
+      if (rel.endsWith('.html') && !PUBLIC.has(rel) && !(rel === 'testing.html' && testingOn()) && !(rel === 'report-day.html' && REP.tokenDay(url.searchParams.get('rt')))) {
+        if (!me) { res.writeHead(302, { Location: '/login.html?next=' + encodeURIComponent(req.url) }); return res.end(); }
+        if (me.must_change && rel !== 'account.html') { res.writeHead(302, { Location: '/account.html' }); return res.end(); }
+        if (rel !== 'account.html' && !canPage(me, rel, url.searchParams.get('t'))) { audit(me, 'denied', '', rel, req); res.writeHead(302, { Location: '/denied.html?p=' + encodeURIComponent(rel) }); return res.end(); }
+      }
+      return fs.readFile(file, (err, data) => {
+        if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('غير موجود'); }
+        // دخول تجريبي: زر "رجوع للوحة التجارب" على كل شاشة
+        if (me && me.as_by && rel.endsWith('.html')) data = Buffer.from(String(data).replace('</body>', BACK_BTN.replace('__NAME__', String(me.name).replace(/[<>&"']/g, '')) + '</body>'));
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
+      });
+    }
+
+    /* ---------- كل الـ API بعدها تحتاج دخول ---------- */
+    if (!me) return send(res, 401, { error: 'لازم تسجّل دخول' });
+    if (p === '/api/me') return send(res, 200, Object.assign(pub(me), { as_by: me.as_by || null }));
+    /* ---------- لوحة التجارب ---------- */
+    if (p === '/api/as-back' && req.method === 'POST') {
+      const back = cookies(req).sid_back, s = back && db.prepare('SELECT * FROM sessions WHERE token=?').get(back);
+      const ok = s && s.expires > Date.now() && db.prepare('SELECT admin FROM users WHERE id=?').get(s.user_id);
+      if (me.as_by) db.prepare('DELETE FROM sessions WHERE token=?').run(me.token);
+      if (!ok || !ok.admin) return send(res, 200, { go: testingOn() ? '/testing.html' : '/login.html' }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
+      return send(res, 200, { go: '/testing.html' }, { 'Set-Cookie': [`sid=${back}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}`, 'sid_back=; Path=/; Max-Age=0'] });
+    }
+    if (p === '/api/admin/as' && req.method === 'POST') {
+      if (!me.admin || me.as_by) return send(res, 403, { error: 'لوحة التجارب لمدير المنظومة بس' });
+      if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة — افتحها من صفحة التجارب' });
+      const b = await body(req), t = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(String(b.u || ''));
+      if (!t) return send(res, 404, { error: 'الحساب مش موجود أو موقوف' });
+      const token = crypto.randomBytes(32).toString('hex');
+      db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip,as_by) VALUES(?,?,?,?,?,?)').run(token, t.id, Date.now(), Date.now() + 4 * 36e5, ipOf(req), me.username);
+      audit(me, 'impersonate', 'users', 'دخول تجريبي كـ ' + t.username, req);
+      const page = String(b.page || '').replace(/[^\w.?=&-]/g, '') || t.home;
+      return send(res, 200, { go: '/' + page }, { 'Set-Cookie': [`sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${4 * 3600}`, `sid_back=${me.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}`] });
+    }
+    if (p === '/api/admin/testing' && req.method === 'POST') {
+      if (!me.admin || me.as_by) return send(res, 403, { error: 'لمدير المنظومة' });
+      const b = await body(req); meta('testing', b.on ? 'on' : 'off'); if (!b.on) db.prepare('DELETE FROM sessions WHERE as_by IS NOT NULL').run();
+      audit(me, 'testing', '', b.on ? 'فتح لوحة التجارب' : 'قفل لوحة التجارب', req); return send(res, 200, { on: testingOn() });
+    }
+    if (p === '/api/admin/testing') { if (!me.admin) return send(res, 403, {}); return send(res, 200, { on: testingOn(), users: db.prepare('SELECT username, name, unit, grp, home, staff_id, active FROM users ORDER BY id').all() }); }
+    if (p === '/api/password' && req.method === 'POST') {
+      const { old, pw } = await body(req);
+      if (hashPw(String(old || ''), me.salt) !== me.pass) return send(res, 400, { error: 'كلمة المرور الحالية غلط' });
+      if (String(pw || '').length < 8) return send(res, 400, { error: 'كلمة المرور الجديدة لازم 8 حروف على الأقل' });
+      const salt = crypto.randomBytes(16).toString('hex');
+      db.prepare('UPDATE users SET salt=?, pass=?, must_change=0 WHERE id=?').run(salt, hashPw(pw, salt), me.id);
+      db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(me.id, me.token);
+      audit(me, 'password', '', '', req); return send(res, 200, { ok: true, home: me.home });
+    }
+    if (me.must_change) return send(res, 403, { error: 'غيّر كلمة المرور أولاً' });
+
+    /* ---------- المراقبة بالكاميرات: الأمن (عرض) + المدير ومدير المنظومة (إعدادات) ---------- */
+    if (p.startsWith('/api/mon/')) {
+      if (!isMonView(me)) return send(res, 403, { error: 'هذا للأمن والمدير العام' });
+      const q = url.searchParams, sub = p.slice(9);
+      const img = f => { if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); };
+      if (sub === 'live') return send(res, 200, MON.live());
+      if (sub === 'events') return send(res, 200, MON.events(Object.fromEntries(q)));
+      if (sub === 'thumb') return img(MON.thumbPath(+q.get('id')));
+      if (sub === 'day') return send(res, 200, MON.day(q.get('d')));
+      if (sub === 'ack' && req.method === 'POST') { const b = await body(req); MON.ack(+b.id, me); return send(res, 200, { ok: true }); }
+      if (!me.admin) return send(res, 403, { error: 'إعدادات الكاميرات للمدير ومدير المنظومة بس' });
+      if (sub === 'snap') return img(MON.snapPath(q.get('cam')));
+      if (sub === 'settings') { if (req.method === 'POST') return send(res, 200, MON.save(await body(req), me)); return send(res, 200, MON.settings(me)); }
+      if (sub === 'snapreq' && req.method === 'POST') { const b = await body(req), c = MON.cfg(), cam = c.cameras.find(x => x.id === b.cam); if (cam) { cam.snapReq = Date.now(); MON.save({ cameras: c.cameras }, me); } return send(res, 200, { ok: true }); }
+      if (sub === 'telegram-test' && req.method === 'POST') return send(res, 200, await MON.telegram('✅ رسالة تجربة من منظومة مستشفى بيروت — تنبيهات الكاميرات توصلك هنا'));
+    }
+    /* ---------- التقرير اليومي: شؤون العاملين والمدير العام ---------- */
+    if (p.startsWith('/api/report/')) {
+      if (!isHR(me)) return send(res, 403, { error: 'التقرير لشؤون العاملين والمدير العام' });
+      const q = url.searchParams, sub = p.slice(12);
+      if (sub === 'data') return send(res, 200, REP.build(q.get('d')));
+      if (sub === 'files') return send(res, 200, REP.files());
+      if (sub === 'pdf') {
+        const d = q.get('d'), today = !d || d === new Date().toISOString().slice(0, 10);
+        let f = !today && q.get('fresh') !== '1' ? REP.file(d) : null;
+        try { if (!f) f = await REP.pdf(d); } catch (e) { return send(res, 500, { error: e.message }); }
+        audit(me, 'report-pdf', 'report', d || 'اليوم');
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(path.basename(f)), 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res);
+      }
+      if (!me.admin) return send(res, 403, { error: 'للمدير ومدير المنظومة' });
+      if (sub === 'settings') { if (req.method === 'POST') return send(res, 200, REP.save(await body(req))); return send(res, 200, REP.cfg()); }
+      if (sub === 'run' && req.method === 'POST') return send(res, 200, await REP.daily(true));
+    }
+    /* ---------- تطبيق الموظف: بياناته هو بس ---------- */
+    if (p.startsWith('/api/emp/')) {
+      if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' });
+      const sub = p.slice(9);
+      if (sub === 'me') return send(res, 200, { profile: EMP.profile(me.staff_id), presence: PRES.me(me, req.headers['x-device']), payslip: EMP.payslip(me.staff_id), requests: EMP.mine(me), types: EMP.TYPES, leave: EMP.leave(me.staff_id), notices: EMP.notices(me.staff_id), secure: !!req.socket.encrypted });
+      if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.create(me, await body(req, 1e5))); return send(res, 200, EMP.mine(me)); }
+    }
+    /* ---------- الحضور بالموقع: الموظف ---------- */
+    if (p === '/api/presence/me') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.me(me, req.headers['x-device'])); }
+    if (p === '/api/presence/punch' && req.method === 'POST') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.punch(me, await body(req, 1e6), req)); }
+    /* ---------- الحضور بالموقع: شؤون العاملين والمدير ---------- */
+    if (p.startsWith('/api/presence/hr/')) {
+      if (!isHR(me)) return send(res, 403, { error: 'هذا لشؤون العاملين والمدير العام' });
+      const q = url.searchParams, sub = p.slice(17);
+      if (sub === 'board') return send(res, 200, Object.assign(PRES.board(), { openRequests: EMP.openCount() }));
+      if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.answer(await body(req), me)); return send(res, 200, EMP.all(Object.fromEntries(q))); }
+      if (sub === 'payslip') return send(res, 200, EMP.payslip(q.get('staff')));
+      if (sub === 'events') return send(res, 200, PRES.events(Object.fromEntries(q)));
+      if (sub === 'selfie') { const f = PRES.selfiePath(+q.get('id')); if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }); return fs.createReadStream(f).pipe(res); }
+      if (sub === 'month') return send(res, 200, PRES.monthOf(q.get('staff'), q.get('t')));
+      if (sub === 'devices') { if (req.method === 'POST') { const b = await body(req); PRES.decide(+b.id, b.status, me); } return send(res, 200, PRES.devices()); }
+      if (sub === 'sched' && req.method === 'POST') { const b = await body(req); (Array.isArray(b.ids) ? b.ids : [b.id]).forEach(id => PRES.setSched(String(id), b, me)); return send(res, 200, { ok: true }); }
+      if (sub === 'settings') { if (req.method === 'POST') PRES.saveCfg(await body(req), me); return send(res, 200, Object.assign({ myIp: PRES.clientIp(req) }, PRES.cfg())); }
+      if (sub === 'accounts') { if (req.method === 'POST') { const b = await body(req); return send(res, 200, b.reset ? { reset: PRES.resetEmp(String(b.reset), me) } : { created: PRES.makeAccounts(Array.isArray(b.ids) ? b.ids : null, me) }); } return send(res, 200, PRES.accounts()); }
+    }
+    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: state(keysOf(me)) }); }
+    if (p === '/api/patch' && req.method === 'POST') {
+      const { cid, ops, ifVer } = await body(req);
+      if (!Array.isArray(ops) || !ops.length) return send(res, 200, { ver: VER });
+      if (ifVer !== undefined && ifVer !== VER) return send(res, 409, { error: 'البيانات اتغيرت', ver: VER });
+      const keys = keysOf(me), okOps = ops.filter(o => ACCESS.allowed(keys, o.c)), dropped = ops.length - okOps.length;
+      if (dropped) audit(me, 'denied-write', [...new Set(ops.filter(o => !okOps.includes(o)).map(o => o.c))].slice(0, 6).join(','), dropped + ' تغيير مرفوض', req);
+      if (!okOps.length) return send(res, 200, { ver: VER, dropped });
+      const waIds = okOps.filter(o => o.c === 'wa' && o.op === 'put').map(o => String(o.id));
+      const before = new Set(waIds.filter(id => db.prepare("SELECT 1 FROM items WHERE coll='wa' AND id=?").get(id)));
+      applyOps(okOps);
+      if (waIds.length) INT.onOps(okOps, before); // رسائل واتساب جديدة ← تنبعت فعلياً
+      const colls = [...new Set(okOps.map(o => o.c))].filter(c => c !== 'events').slice(0, 6).join(',');
+      if (colls) audit(me, 'write', colls, ops.length + ' تغيير', req);
+      broadcast({ ver: VER, cid, by: me.username, ops: okOps });
+      return send(res, 200, { ver: VER, dropped });
+    }
+    if (p === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      res.write('retry: 3000\n\n'); const c = { res, user: me.username, keys: keysOf(me) }; clients.add(c); req.on('close', () => clients.delete(c)); return;
+    }
+    if (p === '/api/online') return send(res, 200, [...clients].map(c => c.user));
+
+    /* ---------- إدارة الحسابات (مدير المنظومة) ---------- */
+    if (p.startsWith('/api/admin/')) {
+      if (me.as_by) return send(res, 403, { error: 'الإعدادات الحساسة مقفولة في الدخول التجريبي' });
+      if (!me.admin) return send(res, 403, { error: 'هذا لمدير المنظومة بس' });
+      if (p === '/api/admin/users') return send(res, 200, db.prepare('SELECT id,username,name,unit,grp,pages,home,admin,active,must_change,last_login FROM users ORDER BY id').all().map(u => Object.assign(u, { pages: JSON.parse(u.pages), online: [...clients].some(c => c.user === u.username) })));
+      if (p === '/api/admin/audit') return send(res, 200, db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(Math.min(1000, +url.searchParams.get('n') || 300)));
+      if (p === '/api/admin/user' && req.method === 'POST') {
+        const b = await body(req), u = db.prepare('SELECT * FROM users WHERE id=?').get(+b.id); if (!u) return send(res, 404, { error: 'الحساب مش موجود' });
+        if (u.id === me.id && (b.active === false)) return send(res, 400, { error: 'ما تقدرش توقّف حسابك انت' });
+        let out = { ok: true };
+        if (typeof b.active === 'boolean') { db.prepare('UPDATE users SET active=? WHERE id=?').run(b.active ? 1 : 0, u.id); if (!b.active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); audit(me, b.active ? 'user-on' : 'user-off', 'users', u.username, req); }
+        if (b.reset) { const pw = genPw(), salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?, pass=?, must_change=1 WHERE id=?').run(salt, hashPw(pw, salt), u.id); db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); audit(me, 'reset-pw', 'users', u.username, req); out.pw = pw; }
+        if (Array.isArray(b.pages)) { db.prepare('UPDATE users SET pages=?, pages_locked=1 WHERE id=?').run(JSON.stringify(b.pages.map(String).slice(0, 200)), u.id); audit(me, 'pages', 'users', u.username, req); }
+        if (typeof b.name === 'string' && b.name.trim()) db.prepare('UPDATE users SET name=? WHERE id=?').run(b.name.trim().slice(0, 80), u.id);
+        return send(res, 200, out);
+      }
+      if (p === '/api/admin/user-new' && req.method === 'POST') {
+        const b = await body(req), un = String(b.username || '').trim().toLowerCase();
+        if (!/^[a-z][a-z0-9._-]{2,30}$/.test(un)) return send(res, 400, { error: 'اسم المستخدم بالإنجليزي، 3 حروف على الأقل، بدون مسافات' });
+        if (db.prepare('SELECT 1 FROM users WHERE username=?').get(un)) return send(res, 400, { error: 'اسم المستخدم موجود من قبل' });
+        const src = db.prepare('SELECT * FROM users WHERE username=?').get(String(b.like || '')) || {};
+        const pw = genPw(), salt = crypto.randomBytes(16).toString('hex');
+        db.prepare('INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created,pages_locked) VALUES(?,?,?,?,?,?,0,?,?,1,1,?,1)').run(un, String(b.name || un).slice(0, 80), src.unit || '', src.grp || '', src.pages || '[]', src.home || 'index.html', salt, hashPw(pw, salt), Date.now());
+        audit(me, 'user-new', 'users', un, req); return send(res, 200, { ok: true, pw });
+      }
+      if (p === '/api/admin/integrations') { if (req.method === 'POST') INT.save(await body(req), me); return send(res, 200, INT.info()); }
+      if (p === '/api/admin/wa-test' && req.method === 'POST') { const b = await body(req); return send(res, 200, await INT.testSend(String(b.phone || ''), String(b.text || ''), me)); }
+      if (p === '/api/admin/att-import' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'الملف فاضي' }); return send(res, 200, INT.importRows(b.rows.slice(0, 50000), me)); }
+      if (p === '/api/admin/backup' && req.method === 'POST') { const f = backup(); audit(me, 'backup', '', path.basename(f), req); return send(res, 200, { ok: true, file: path.basename(f) }); }
+      /* ===== الجاهزية للتشغيل الفعلي ===== */
+      if (p === '/api/admin/readiness') return send(res, 200, readiness());
+      if (p === '/api/admin/go-live' && req.method === 'POST') {
+        if (me.as_by) return send(res, 403, { error: 'لمدير المنظومة' });
+        const b = await body(req); if (b.confirm !== 'تشغيل فعلي') return send(res, 400, { error: 'اكتب «تشغيل فعلي» بالضبط للتأكيد' });
+        const f = backup(); if (!fs.existsSync(f)) return send(res, 500, { error: 'النسخة الاحتياطية ما اتعملتش — ما مسحناش حاجة' });
+        db.exec('BEGIN');
+        try {
+          db.exec('DELETE FROM items');
+          const keep = new Set(LIVE_KEEP); for (const r of db.prepare('SELECT k FROM kv').all()) if (!keep.has(r.k)) delKv.run(r.k);
+          setKv.run('seeded', JSON.stringify('live'));
+          // سيارات الإسعاف كلها في المستشفى وجاهزة
+          const units = {}; (HDATA.UNITS || []).forEach(u => { units[u.id] = { status: 'free', x: HDATA.HOSP_POS ? HDATA.HOSP_POS[0] : u.x, y: HDATA.HOSP_POS ? HDATA.HOSP_POS[1] : u.y, mission: null }; }); setKv.run('units', JSON.stringify(units));
+          if (b.clearTests) db.exec("DELETE FROM presence_events; DELETE FROM emp_requests; DELETE FROM wa_log; DELETE FROM att_raw; DELETE FROM mon_events; DELETE FROM mon_counts; DELETE FROM emp_devices WHERE status!='approved';");
+          meta('testing', 'off'); db.prepare('DELETE FROM sessions WHERE as_by IS NOT NULL').run(); // لوحة التجارب تتقفل
+          meta('live_at', Date.now()); meta('ver', ++VER); db.exec('COMMIT');
+        } catch (e) { db.exec('ROLLBACK'); console.error('go-live', e); return send(res, 500, { error: 'صار خطأ وما تغيّر شي: ' + e.message }); }
+        try { if (b.clearTests) PRES.publishDuty(); } catch (e) {}
+        audit(me, 'go-live', '', path.basename(f), req);
+        broadcast({ ver: VER, reload: true }); return send(res, 200, { ok: true, backup: path.basename(f) });
+      }
+      if (p === '/api/admin/wipe' && req.method === 'POST') {
+        const b = await body(req); if (b.confirm !== 'WIPE') return send(res, 400, { error: 'لازم تأكيد' });
+        backup(); db.exec('DELETE FROM items'); { const keep = new Set(LIVE_KEEP); for (const r of db.prepare('SELECT k FROM kv').all()) if (!keep.has(r.k)) delKv.run(r.k); } meta('ver', ++VER); audit(me, 'wipe', '', b.reseed ? 'reseed' : 'empty', req);
+        if (!b.reseed) applyOps([{ c: 'seeded', op: 'set', v: 'live' }]);
+        broadcast({ ver: VER, reload: true }); return send(res, 200, { ok: true });
+      }
+    }
+    send(res, 404, { error: 'غير موجود' });
+  } catch (e) { console.error(e); try { send(res, 500, { error: 'خطأ في السيرفر' }); } catch (x) {} }
+};
+const server = http.createServer(handler);
+
+/* ===== التشغيل الفعلي: اللي يتحفظ عند مسح البيانات التجريبية (حضور حقيقي وإعدادات) ===== */
+const LIVE_KEEP = ['attReal', 'onDuty', 'ls:hosp.perm', 'ls:hosp.users.act', 'ls:hosp.wa.rules', 'ls:hosp.rep.sched', 'ls:hosp.amb.unit'];
+function readiness() {
+  const c = PRES.cfg(), seeded = (db.prepare("SELECT v FROM kv WHERE k='seeded'").get() || {}).v, live = seeded === '"live"';
+  const users = db.prepare("SELECT username, name, must_change FROM users WHERE active=1 AND staff_id IS NULL").all();
+  const defPw = users.filter(u => u.must_change && u.username !== 'admin'), admin = users.find(u => u.username === 'admin');
+  const bk = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.endsWith('.db')).sort(), lastBk = bk.length ? fs.statSync(path.join(DATA, 'backups', bk[bk.length - 1])).mtimeMs : 0;
+  const I = INT.info(), M = MON.cfg(), cams = (M.cameras || []), realCams = cams.filter(x => /^rtsp|^http/i.test(String(x.url || x.src || '')));
+  const zk = Object.values(I.att.devices || {}), zkOk = zk.filter(x => x && (x.status === 'approved' || x.approved === true || x.ok));
+  const R = []; const add = (k, t, st, why, fix, href) => R.push({ k, t, st, why, fix, href });
+  add('mode', 'وضع المنظومة', live ? 'ok' : 'todo', live ? 'تشغيل فعلي من ' + new Date(+meta('live_at') || Date.now()).toLocaleDateString('en-GB') : 'لسه وضع العرض — بيانات تجريبية تتجدد كل يوم', 'اضغط «ابدأ التشغيل الفعلي» تحت');
+  add('loc', 'موقع المستشفى للبصمة والإسعاف', c.lat == null ? 'bad' : c.trial ? 'warn' : 'ok', c.lat == null ? 'ما تحددش' : c.trial ? 'وضع التجربة شغال — الموقع المسجّل هو مكان التجربة مش المستشفى' : 'محدد • نصف القطر ' + c.radius + 'م', 'من داخل المستشفى: الحضور بالموقع ← الإعدادات ← «موقعي الحالي» ← حفظ', 'presence.html');
+  add('test', 'لوحة التجارب (دخول بدون كلمة مرور)', testingOn() ? 'bad' : 'ok', testingOn() ? 'مفتوحة — أي حد على الشبكة يدخل الأقسام' : 'مقفولة', 'تتقفل وحدها مع التشغيل الفعلي، أو من لوحة التجارب', 'testing.html');
+  add('pw', 'كلمات مرور الأقسام', defPw.length ? 'warn' : 'ok', defPw.length ? defPw.length + ' حساب لسه على كلمة المرور المؤقتة (تتغير إجبارياً أول دخول)' : 'كل الأقسام غيّروها', 'سلّم كل قسم كرته — أول دخول يغيّرها', 'accounts.html');
+  add('admin', 'كلمة مرور مدير المنظومة', admin && !admin.must_change ? 'ok' : 'bad', admin && !admin.must_change ? 'متغيّرة' : 'لسه الافتراضية', 'حسابي ← كلمة المرور', 'account.html');
+  add('https', 'الرابط الآمن (للموبايلات: البصمة والـ GPS)', fs.existsSync(path.join(DATA, 'certs', 'server.crt')) ? 'ok' : 'bad', fs.existsSync(path.join(DATA, 'certs', 'server.crt')) ? 'شغال على 8443 — كل موبايل يركّب الشهادة مرة من cert.html' : 'ما فيش شهادة', 'node tools/make-cert.js', 'cert.html');
+  add('backup', 'النسخ الاحتياطي', lastBk && Date.now() - lastBk < 26 * 36e5 ? 'warn' : 'bad', lastBk ? 'آخر نسخة ' + new Date(lastBk).toLocaleString('en-GB') + ' — ' + bk.length + ' نسخة، كلها على نفس الجهاز' : 'ما فيش نسخ', 'لازم نسخة برا الجهاز (هارد خارجي أو سحابة) — لو الجهاز خرب تضيع كل البيانات');
+  add('staff', 'قائمة الموظفين والأطباء الحقيقية', meta('staff_real') ? 'ok' : 'todo', meta('staff_real') ? 'مستوردة' : 'الأسماء الحالية (' + (HDATA.STAFF || []).length + ' موظف) تجريبية — الرواتب والبصمة والحجز يعتمدوا عليها', 'نحتاجوا ملف الموظفين من المستشفى (الاسم، الرقم، القسم، الراتب، الوردية)');
+  add('stock', 'جرد الصيدلية والمخازن وبنك الدم', 'todo', live ? 'المخزون يبدا صفر في التشغيل الفعلي — لازم يتدخل الجرد الحقيقي' : 'الكميات الحالية تجريبية — مع التشغيل الفعلي تتصفّر', 'الصيدلي وأمين المخزن يدخلوا الكميات من شاشاتهم أول يوم', 'pharmacy.html');
+  add('wa', 'واتساب الرسمي', I.wa.mode === 'live' && I.wa.hasToken ? 'ok' : 'todo', I.wa.mode === 'live' ? 'مربوط' : 'وضع ' + (I.wa.mode || 'off') + ' — الرسايل ما تطلعش للمرضى', 'حساب Meta Business ورقم مخصص', 'integrations.html');
+  add('zk', 'أجهزة البصمة', zkOk.length ? 'ok' : 'todo', zkOk.length ? zkOk.length + ' جهاز معتمد' : 'ما فيش جهاز مربوط — الموظفين يبصموا من التطبيق بس', 'نوع الجهاز من المستشفى', 'integrations.html');
+  add('cam', 'الكاميرات', realCams.length ? 'ok' : 'todo', realCams.length ? realCams.length + ' كاميرا حقيقية' : 'مجرّبة على فيديو تجريبي بس', 'روابط RTSP من المستشفى', 'cameras.html');
+  add('tg', 'تنبيهات تيليجرام', M.telegram && M.telegram.token ? 'ok' : 'todo', M.telegram && M.telegram.token ? 'مربوط' : 'مش مربوط — التقرير اليومي وتنبيهات الكاميرات ما يوصلوش للموبايل', 'بوت تيليجرام من المستشفى', 'cameras.html');
+  const n = k => db.prepare('SELECT COUNT(*) n FROM ' + k).get().n;
+  return { live, items: R, counts: { items: n('items'), presence: n('presence_events'), requests: n('emp_requests'), wa: n('wa_log'), mon: n('mon_events'), pendingDevices: db.prepare("SELECT COUNT(*) n FROM emp_devices WHERE status!='approved'").get().n }, keep: LIVE_KEEP };
+}
+
+/* ===== النسخ الاحتياطي اليومي ===== */
+function backup() {
+  const f = path.join(DATA, 'backups', 'hospital-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.db');
+  try { fs.rmSync(f, { force: true }); db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); } catch (e) { console.error('backup', e.message); }
+  const all = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.endsWith('.db')).sort();
+  all.slice(0, Math.max(0, all.length - 30)).forEach(x => fs.rmSync(path.join(DATA, 'backups', x), { force: true }));
+  return f;
+}
+setInterval(backup, 24 * 36e5);
+setInterval(() => db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()), 36e5);
+
+// رابط آمن https على الشبكة الداخلية (الموبايل ما يعطيش الموقع والكاميرا إلا على https) — الشهادة من data/certs
+const HTTPS_PORT = +process.env.HTTPS_PORT || 8443, CERT = path.join(DATA, 'certs');
+if (fs.existsSync(path.join(CERT, 'server.key')) && fs.existsSync(path.join(CERT, 'server.crt'))) {
+  try { require('https').createServer({ key: fs.readFileSync(path.join(CERT, 'server.key')), cert: fs.readFileSync(path.join(CERT, 'server.crt')) }, handler).on('error', e => console.error('https', e.message)).listen(HTTPS_PORT, '0.0.0.0', () => console.log('  الرابط الآمن (للموبايل): https://<IP>:' + HTTPS_PORT)); } catch (e) { console.error('https', e.message); }
+}
+server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('المنظومة شغالة من قبل — افتح http://localhost:' + PORT); process.exit(0); } throw e; });
+server.listen(PORT, '0.0.0.0', () => {
+  const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
+  console.log('\n  منظومة مستشفى بيروت شغالة ✓');
+  console.log('  على هذا الجهاز:      http://localhost:' + PORT);
+  ips.forEach(ip => console.log('  من أجهزة المستشفى:   http://' + ip + ':' + PORT));
+  console.log('  قاعدة البيانات: data/hospital.db  — نسخة احتياطية كل يوم في data/backups\n');
+  backup();
+});

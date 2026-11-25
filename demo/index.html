@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منظومة المستشفى — كل التطبيقات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/org.js"></script>
+<script src="js/help.js"></script>
+<style>
+body{background:#f2f5fa}
+/* ===== الواجهة الكحلية ===== */
+.hero{position:relative;overflow:hidden;color:#fff;padding:34px 0 120px;background:radial-gradient(900px 480px at 85% -10%,rgba(91,155,213,.45),transparent 60%),radial-gradient(700px 400px at 5% 110%,rgba(42,111,196,.35),transparent 60%),linear-gradient(135deg,#050f24 0%,#0a1f44 45%,#123468 100%)}
+.hero::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 28px;position:relative}
+.top{display:flex;align-items:center;gap:14px}
+.top .brand{display:flex;align-items:center;gap:12px}
+.top .brand svg{width:48px;height:48px;filter:drop-shadow(0 8px 20px rgba(0,0,0,.4))}
+.top .brand b{font-family:'Roboto Slab',serif;font-size:20px;font-weight:800;display:block;line-height:1}
+.top .brand b span{color:var(--sky)}
+.top .brand small{font-size:12.5px;color:#9fb8da}
+.top .act{margin-inline-start:auto;display:flex;gap:10px}
+.gbtn{height:42px;padding:0 18px;border-radius:12px;display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:#fff;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);backdrop-filter:blur(8px);transition:.2s}
+.gbtn:hover{background:rgba(255,255,255,.16)}
+.gbtn.pri{background:linear-gradient(135deg,#2a6fc4,#5b9bd5);box-shadow:0 10px 30px rgba(42,111,196,.45)}
+.headline{display:grid;grid-template-columns:1.4fr 1fr;gap:40px;align-items:end;margin-top:54px}
+.tag{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#bcd5f3;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);padding:6px 14px;border-radius:99px}
+.tag i{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 4px rgba(74,222,128,.18)}
+.headline h1{font-size:50px;line-height:1.2;font-weight:700;margin:16px 0 14px;letter-spacing:-.01em}
+.headline h1 em{font-style:normal;background:linear-gradient(90deg,#8ec0f0,#cfe3fb);-webkit-background-clip:text;background-clip:text;color:transparent}
+.headline p{font-size:16.5px;line-height:1.9;color:#b9cde8;max-width:680px}
+.hstats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hs{border-radius:20px;padding:18px 20px;background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(10px)}
+.hs b{display:block;font-size:38px;font-weight:700;line-height:1}
+.hs span{font-size:13px;color:#a9c3e4}
+/* ===== شريط التنقل ===== */
+.nav2{position:sticky;top:12px;z-index:20;margin:-56px auto 0;max-width:1280px;padding:0 28px}
+.nav2 .in{display:flex;gap:6px;padding:8px;border-radius:18px;background:rgba(255,255,255,.82);backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(10,31,68,.14),inset 0 0 0 1px rgba(255,255,255,.6);overflow-x:auto}
+.nav2 a{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;color:#465a78;white-space:nowrap;transition:.15s}
+.nav2 a:hover{background:#eef3fa;color:#0a1f44}
+.nav2 a.on{background:#0a1f44;color:#fff}
+.nav2 a em{font-style:normal;font-size:11.5px;background:#e7eef8;color:#1d5fb4;border-radius:99px;padding:1px 8px}
+.nav2 a.on em{background:rgba(255,255,255,.18);color:#fff}
+/* ===== الإدارات ===== */
+.dir{padding-top:54px;scroll-margin-top:90px}
+.dh{display:flex;align-items:center;gap:18px;margin-bottom:22px}
+.dh .num{width:62px;height:62px;border-radius:20px;display:grid;place-items:center;color:#fff;font-size:26px;font-weight:700;box-shadow:0 14px 30px rgba(10,31,68,.25);flex-shrink:0}
+.dh .num svg{width:28px;height:28px}
+.dh h2{font-size:28px;font-weight:700;color:#0a1f44;line-height:1.3}
+.dh h2 small{font-size:16px;font-weight:500;color:#6b7f9e;margin-inline-start:6px}
+.dh p{font-size:13.5px;color:#7b8ea9}
+.dh .line{flex:1;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#d9e3f0)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grp{background:linear-gradient(180deg,#ffffff,#f7f9fd);border-radius:26px;padding:18px;box-shadow:0 0 0 1px #e3eaf3;margin-bottom:16px}
+.grp-h{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;color:#0a1f44;margin:4px 6px 14px}
+.grp-h .ico{width:36px;height:36px;border-radius:11px;background:#eaf2fc;color:#1d5fb4}
+/* ===== كرت القسم ===== */
+.dc{position:relative;background:#fff;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 0 0 1px #e6edf5,0 6px 18px rgba(10,31,68,.05);transition:transform .2s,box-shadow .2s}
+.dc:hover{transform:translateY(-3px);box-shadow:0 0 0 1.5px #a9cbef,0 18px 40px rgba(10,31,68,.12)}
+.dc.flash{animation:fl 1.6s ease}
+@keyframes fl{0%,60%{box-shadow:0 0 0 3px #5b9bd5,0 18px 40px rgba(29,95,180,.25)}}
+.dc .hd{display:flex;gap:12px;align-items:flex-start}
+.dc .gi{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;flex-shrink:0;box-shadow:0 8px 18px rgba(10,31,68,.18)}
+.dc .gi svg{width:22px;height:22px}
+.dc h3{font-size:15.5px;font-weight:700;color:#0a1f44;line-height:1.45}
+.dc h3 small{display:block;font-size:12px;font-weight:500;color:#8a9bb5;margin-top:2px}
+.dc .kp{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#1d5fb4;background:#eaf2fc;padding:3px 10px;border-radius:99px;margin-top:6px}
+.dc .kp i{width:6px;height:6px;border-radius:50%;background:#22c55e}
+.its{display:flex;flex-direction:column;gap:4px}
+.its a{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;font-size:13.5px;color:#26395a;background:#f5f8fc;transition:.15s}
+.its a:hover{background:#0a1f44;color:#fff}
+.its a svg{width:15px;height:15px;opacity:.55;margin-inline-start:auto}
+.its a::before{content:'';width:6px;height:6px;border-radius:50%;background:#5b9bd5;flex-shrink:0}
+.lk{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:10px;border-top:1px dashed #e1e8f2;font-size:11.5px;color:#8a9bb5}
+.lk button{font-size:11.5px;font-weight:600;color:#465a78;background:#fff;border:1px solid #dbe4ef;border-radius:99px;padding:2px 9px}
+.lk button:hover{border-color:#5b9bd5;color:#1d5fb4}
+.open{position:absolute;top:16px;left:16px;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#8a9bb5;transition:.15s}
+.dc:hover .open{background:#0a1f44;color:#fff}
+.dc .ex{display:flex;gap:8px;align-items:flex-start;background:linear-gradient(180deg,#f3f8ff,#eaf3fe);border:1px solid #d3e4f7;border-inline-start:4px solid #1d5fb4;border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.65;color:#33476a}
+.dc .ex svg{color:#1d5fb4;flex-shrink:0;margin-top:3px}
+.xt .xn{display:flex;flex-direction:column;gap:3px;min-width:0}.xt .xn small{font-size:12px;font-weight:500;color:#5d7090;line-height:1.55}
+.xt a{align-items:flex-start}
+/* ===== الخدمات الإضافية ===== */
+.xt{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.xt a{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #e6edf5;font-size:13.5px;font-weight:600;color:#26395a;transition:.15s}
+.xt a:hover{box-shadow:0 0 0 1.5px #a9cbef,0 10px 24px rgba(10,31,68,.1);transform:translateY(-2px)}
+.xt .ico{width:34px;height:34px;border-radius:11px}
+/* ===== سيناريو العرض ===== */
+.drawer{position:fixed;inset:0;background:rgba(5,15,36,.55);backdrop-filter:blur(4px);display:none;z-index:200;justify-content:flex-start}
+.drawer.open{display:flex}
+.drawer .pn{width:min(560px,100%);height:100%;background:#fff;overflow-y:auto;padding:26px;animation:sl .25s ease}
+@keyframes sl{from{transform:translateX(-30px);opacity:0}}
+.drawer ol{display:flex;flex-direction:column;gap:12px;padding-inline-start:0;list-style:none;counter-reset:s}
+.drawer li{counter-increment:s;display:flex;gap:12px;font-size:14px;line-height:1.85;color:#26395a;background:#f5f8fc;border-radius:16px;padding:14px}
+.drawer li::before{content:counter(s);width:30px;height:30px;border-radius:10px;background:#0a1f44;color:#fff;display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.drawer li a{color:#1d5fb4;font-weight:600}
+footer{text-align:center;color:#8a9bb5;font-size:13px;padding:50px 0 40px}
+@media (max-width:1100px){.grid{grid-template-columns:1fr 1fr}.headline{grid-template-columns:1fr}}
+@media (max-width:700px){.grid{grid-template-columns:1fr}.headline h1{font-size:34px}.top .act .gbtn span{display:none}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="top"><div class="brand"><span id="mk"></span><div><b>Beirut <span>Hospital</span></b><small id="hn"></small></div></div>
+      <div class="act"><button class="gbtn" id="scn"><i data-lucide="presentation"></i><span>سيناريو العرض</span></button><button class="gbtn" id="reset" title="ترجيع بيانات العرض للبداية"><i data-lucide="rotate-ccw"></i><span>بيانات جديدة</span></button><a class="gbtn pri" href="org.html"><i data-lucide="network"></i><span>الهيكل التنظيمي التفاعلي</span></a></div></div>
+    <div class="headline">
+      <div><span class="tag"><i></i>حسب الهيكل التنظيمي المعتمد — خطاب م.ب 1240-2026</span>
+        <h1>منظومة <em>مستشفى بيروت</em><br>الإلكترونية المتكاملة</h1>
+        <p>كل إدارة وقسم بالضبط كيف في الهيكل، وتحت كل قسم البنود المطلوبة منه — كل بند يفتح شاشته، وكل قسم مربوط بالأقسام اللي يتعامل معاها لحظياً.</p></div>
+      <div class="hstats" id="hstats"></div>
+    </div>
+  </div>
+</header>
+<nav class="nav2"><div class="in" id="nav2"></div></nav>
+<main class="wrap" id="main"></main>
+<footer></footer>
+<div class="drawer" id="drw"><div class="pn"><div style="display:flex;align-items:center;gap:10px;margin-bottom:16px"><span class="ico t-accent"><i data-lucide="presentation"></i></span><div><b style="font-size:18px">سيناريو العرض المقترح</b><small style="display:block;color:#8a9bb5">افتح كل شاشة في نافذة — أي حاجة في شاشة تطلع في الباقي لحظياً</small></div><button class="btn icon" style="margin-inline-start:auto" id="cls"><i data-lucide="x"></i></button></div>
+  <ol>
+    <li><div><b>الهيكل أولاً:</b> افتح <a href="org.html" target="_blank">الهيكل التنظيمي</a> — نفس هيكل الخطاب، اضغط "إظهار الصلاحيات".</div></li>
+    <li><div><b>الإدارة العامة:</b> <a href="director.html" target="_blank">مكتب المدير</a> يعتمد طلب، و<a href="director.html?t=sec" target="_blank">السكرتارية</a> فيها خطاب م.ب 1240-2026 في الصادر.</div></li>
+    <li><div><b>الشؤون الإدارية:</b> امسح بطاقة موظف في <a href="attendance.html" target="_blank">الحضور</a>، سجّل زائر في <a href="security.html?t=vis" target="_blank">مكتب الزوار</a>، وافتح بلاغ في <a href="support.html" target="_blank">تقنية المعلومات</a>.</div></li>
+    <li><div><b>رحلة مريض:</b> <a href="reception.html" target="_blank">الاستقبال</a> ← <a href="clinic.html" target="_blank">العيادة</a> ← <a href="lab.html" target="_blank">المختبر</a> ← <a href="pharmacy.html" target="_blank">الصيدلية</a> ← <a href="billing.html" target="_blank">خزينة المقبوضات</a>.</div></li>
+    <li><div><b>المالية:</b> في <a href="finance.html" target="_blank">خزينة المدفوعات</a> اصرف إذن ← القيد يطلع وحده في <a href="finance.html?t=je" target="_blank">القيود اليومية</a> ← <a href="finance.html?t=acc" target="_blank">ميزان المراجعة</a> متوازن.</div></li>
+    <li><div><b>المخازن:</b> قسم يطلب من <a href="stores.html" target="_blank">المخزن الرئيسي</a>، وأمر شراء كبير يروح للمدير العام للاعتماد.</div></li>
+    <li><div><b>الطوارئ والعناية:</b> زر SOS في <a href="patient.html" target="_blank">تطبيق المريض</a> ← <a href="dispatch.html" target="_blank">الإسعاف</a> ← <a href="er.html" target="_blank">الطوارئ</a> ← <a href="icu.html" target="_blank">العناية الفائقة</a>.</div></li>
+    <li><div><b>الختام:</b> <a href="reports.html" target="_blank">التقارير</a> للمدير على الواتساب، واسأل <a href="ask.html" target="_blank">المنظومة</a>: "عطيني ملخص اليوم".</div></li>
+  </ol></div></div>
+<script>
+const $ = id => document.getElementById(id);
+$('mk').innerHTML = UI.MARK; $('hn').textContent = HOSP.name + ' • #صحتكم_تهمنا';
+const T = ORG.TREE, U = ORG.units(), NAME = {}; T.forEach(g => (g.depts || g.groups.flatMap(x => x.depts)).forEach(dp => { NAME[dp.k] = NAME[dp.k] || dp.n; }));
+const EXTRA = [['patient.html', 'smartphone', 't-accent', 'تطبيق المريض وزر SOS'], ['care.html', 'hand-heart', 't-pink', 'رعاية في البيت'], ['telemed.html', 'video', 't-blue', 'الاستشارات أونلاين'], ['followup.html', 'bot', 't-violet', 'المتابعة الذكية AI'], ['messages.html', 'send', 't-green', 'الواتساب والتذكيرات'], ['ask.html', 'sparkles', 't-violet', 'اسأل المنظومة'], ['network.html', 'share-2', 't-amber', 'شبكة الإحالات'], ['access.html', 'accessibility', 't-blue', 'التسهيلات والمرافقين'], ['chronic.html', 'heart-pulse', 't-red', 'الأمراض المزمنة'], ['vaccines.html', 'syringe', 't-blue', 'التطعيمات'], ['education.html', 'graduation-cap', 't-pink', 'التثقيف وورش العمل'], ['physio.html', 'activity', 't-accent', 'العلاج الطبيعي'], ['bloodbank.html', 'droplet', 't-red', 'بنك الدم'], ['dialysis.html', 'activity', 't-accent', 'غسيل الكلى'], ['checkups.html', 'clipboard-check', 't-green', 'باقات الفحص'], ['homecare.html', 'house-plus', 't-pink', 'الرعاية المنزلية'], ['quality.html', 'award', 't-gold', 'الجودة والاعتماد'], ['expiry.html', 'calendar-x', 't-amber', 'مراقبة الصلاحية'], ['owner.html', 'crown', 't-gold', 'تطبيق المالك'], ['room.html', 'tablet', 't-violet', 'تابلت غرفة المريض'], ['nurse.html', 'heart-handshake', 't-pink', 'تطبيق الممرضة'], ['ambulance.html', 'tablet', 't-amber', 'تابلت الإسعاف'], ['whatsapp.html', 'message-circle', 't-green', 'مساعد الواتساب'], ['payroll.html', 'wallet', 't-green', 'الرواتب — 60 موظف']];
+// اسم مختصر للرابط: "قسم المختبرات الطبية" ← "المختبرات الطبية"
+const short = k => (NAME[k] || k).replace(/^(قسم|موظفو|موظف|موظفة|إدارة|وحدة|مكتب) /, '').split(' (')[0];
+function card(dp, g, d) {
+  const u = U.find(x => x.id === dp.k), kpi = u ? u.kpi(d) : '';
+  return `<div class="dc" data-k="${dp.k}"><a class="open" href="${dp.href}" title="افتح القسم"><i data-lucide="arrow-up-left" class="sm"></i></a>
+    <div class="hd"><span class="gi" style="background:${g.grad}"><i data-lucide="${dp.ic}"></i></span><div style="min-width:0;padding-inline-end:30px"><h3>${dp.n}${dp.sub ? `<small>${dp.sub}</small>` : ''}</h3>${kpi ? `<span class="kp"><i></i>${kpi}</span>` : ''}</div></div>
+    ${HELP.D[dp.n] ? `<div class="ex"><i data-lucide="info" class="sm"></i><span>${HELP.D[dp.n]}</span></div>` : ''}
+    <div class="its">${dp.items.map(([t, h]) => `<a href="${h}">${t}<i data-lucide="chevron-left"></i></a>`).join('')}</div>
+    <div class="lk"><i data-lucide="link-2" class="sm"></i>مربوط بـ:${dp.links.map(k => `<button data-go="${k}">${short(k)}</button>`).join('')}</div></div>`;
+}
+function render() {
+  const d = AB.read(), allD = T.flatMap(g => g.depts || g.groups.flatMap(x => x.depts));
+  $('hstats').innerHTML = [['4', 'إدارات حسب الهيكل'], [allD.length, 'قسم ووحدة ووظيفة'], [new Set(allD.flatMap(x => x.items.map(i => i[1].split('?')[0]))).size + EXTRA.length, 'شاشة شغالة ومربوطة'], [HD.STAFF.length, 'موظف بصلاحيات']].map(([v, l]) => `<div class="hs"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('nav2').innerHTML = T.map(g => `<a href="#${g.id}" data-n="${g.id}"><i data-lucide="${g.ic}" class="sm"></i>${g.no ? g.no + '. ' : ''}${g.name}<em>${(g.depts || g.groups.flatMap(x => x.depts)).length}</em></a>`).join('') + `<a href="#extra" data-n="extra"><i data-lucide="sparkles" class="sm"></i>خدمات ذكية إضافية<em>${EXTRA.length}</em></a>`;
+  $('main').innerHTML = T.map(g => `<section class="dir" id="${g.id}"><div class="dh"><span class="num" style="background:${g.grad}">${g.no || `<i data-lucide="${g.ic}"></i>`}</span><div><h2>${g.name}${g.sub ? `<small>${g.sub}</small>` : ''}</h2><p>${(g.depts || g.groups.flatMap(x => x.depts)).length} ${g.groups ? 'وظائف في قسمين' : 'أقسام ووحدات'} — كل بند يفتح شاشته</p></div><span class="line"></span></div>
+    ${g.groups ? g.groups.map(gr => `<div class="grp"><div class="grp-h"><span class="ico"><i data-lucide="${gr.ic}" class="sm"></i></span>${gr.n}</div><div class="grid">${gr.depts.map(dp => card(dp, g, d)).join('')}</div></div>`).join('') : `<div class="grid">${g.depts.map(dp => card(dp, g, d)).join('')}</div>`}</section>`).join('')
+    + `<section class="dir" id="extra"><div class="dh"><span class="num" style="background:linear-gradient(135deg,#7c3aed,#5b9bd5)"><i data-lucide="sparkles"></i></span><div><h2>خدمات ذكية إضافية <small>(مقترحة فوق الهيكل)</small></h2><p>تطبيقات المرضى والواتساب والذكاء الاصطناعي — كلها على نفس البيانات</p></div><span class="line"></span></div><div class="xt">${EXTRA.map(([h, ic, c, n]) => `<a href="${h}"><span class="ico ${c}"><i data-lucide="${ic}" class="sm"></i></span><span class="xn">${n}${HELP.X[h] ? `<small>${HELP.X[h]}</small>` : ''}</span></a>`).join('')}</div></section>`;
+  UI.icons(); spy();
+}
+function spy() { const secs = [...document.querySelectorAll('.dir')]; let cur = secs[0] && secs[0].id; secs.forEach(s => { if (s.getBoundingClientRect().top < 140) cur = s.id; }); document.querySelectorAll('#nav2 a').forEach(a => a.classList.toggle('on', a.dataset.n === cur)); }
+addEventListener('scroll', spy, { passive: true });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],#scn,#cls,#reset,#drw'); if (!t) return;
+  if (t.dataset.go) { const c = document.querySelector(`.dc[data-k="${t.dataset.go}"]`); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } return; }
+  if (t.id === 'scn') return $('drw').classList.add('open');
+  if (t.id === 'cls' || (t.id === 'drw' && e.target === t)) return $('drw').classList.remove('open');
+  if (t.id === 'reset') { if (!confirm('نرجعوا البيانات التجريبية للبداية؟ (تنحفظ نسخة احتياطية قبلها)')) return; fetch('/api/admin/wipe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'WIPE', reseed: true }) }).then(r => r.ok ? location.reload() : r.json().then(j => alert(j.error))); }
+});
+document.querySelector('footer').textContent = HOSP.name + ' — منظومة المستشفى الإلكترونية المتكاملة • تنفيذ CHESS TECH & MARKETING';
+AB.on(render); render();
+</script>
+</body>
+</html>

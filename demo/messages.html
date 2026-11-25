@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الواتساب والتذكيرات — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/hr.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:300px 380px 1fr;gap:16px;align-items:start}
+.cv{display:flex;gap:10px;padding:11px 14px;cursor:pointer;align-items:center}
+.cv+.cv{border-top:1px solid #f4f5f7}
+.cv.on{background:#f0fdf4}
+.cv b{font-size:13.5px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv small{font-size:12px;color:var(--text3);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa{border-radius:26px;overflow:hidden;box-shadow:var(--shadow-lg);border:7px solid #0f172a;background:#efeae2;display:flex;flex-direction:column;height:calc(100vh - 210px);min-height:520px}
+.wa .hd{background:#075e54;color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:center}
+.wa .bd{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;background-color:#efeae2;background-image:radial-gradient(#d9d2c5 1px,transparent 1px);background-size:18px 18px}
+.bb{align-self:flex-end;max-width:85%;background:#d9fdd3;border-radius:12px 12px 12px 3px;padding:8px 10px 4px;font-size:13.5px;line-height:1.7;white-space:pre-line;box-shadow:0 1px 1px rgba(0,0,0,.08);animation:mIn .25s}
+.bb .tm{display:flex;justify-content:flex-start;gap:4px;align-items:center;font-size:11px;color:#667781;margin-top:2px}
+.tk{font-size:12px;letter-spacing:-3px;color:#8696a0}.tk.read{color:#53bdeb}
+.att{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.65);border-radius:9px;padding:8px;margin-bottom:6px;font-size:12.5px}
+.att i{width:30px;height:36px;background:#e34b4b;color:#fff;border-radius:4px;display:grid;place-items:center;font-size:9px;font-style:normal;font-weight:700}
+.dayc{align-self:center;background:#fff;color:#54656f;font-size:11.5px;padding:3px 10px;border-radius:8px;box-shadow:0 1px 1px rgba(0,0,0,.06)}
+.rl{display:flex;gap:12px;align-items:center;padding:13px 16px}
+.rl+.rl{border-top:1px solid #f4f5f7}
+.sw{width:38px;height:22px;border-radius:99px;background:var(--line3);position:relative;transition:.2s;flex-shrink:0}
+.sw::after{content:'';position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:#25d366}.sw.on::after{right:19px}
+@media (max-width:1300px){.lay{grid-template-columns:1fr 1fr}.lay>.card:last-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الواتساب والتذكيرات</h1><p>كل رسالة تطلع من المنظومة: تأكيد الحجوزات بالـ QR، تذكير المرضى والأطباء، النتائج، قسائم الرواتب، والتقارير — وكلها أوتوماتيك</p></div>
+      <div class="end"><span class="chip green" style="height:32px"><i data-lucide="badge-check" class="sm"></i>WhatsApp Business API متصل • ${HOSP.wa}</span></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay">
+      <div class="card"><div class="card-h" style="padding:10px;flex-direction:column;align-items:stretch;gap:8px"><input class="input" id="ph" placeholder="📱 تابع مريض برقم الواتساب… مثلاً 0925514420" style="height:38px"><div class="seg" id="flt" style="width:100%"></div></div><div id="cvs" style="max-height:calc(100vh - 270px);overflow-y:auto"></div></div>
+      <div class="wa"><div class="hd" id="wh"></div><div class="bd" id="wb"></div></div>
+      <div class="stack"><div id="pcard"></div><div class="card"><div class="card-h"><h3><i data-lucide="alarm-clock"></i>الرسائل الأوتوماتيكية</h3><span class="meta">تشتغل وحدها في وقتها</span></div><div id="rules"></div></div></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let flt = 'all', sel = null, ph = '';
+const digits = s => String(s || '').replace(/\D/g, '');
+const KIND = { booking: ['calendar-check', 'المرضى'], reminder: ['alarm-clock', 'المرضى'], results: ['flask-conical', 'المرضى'], track: ['car', 'المرضى'], report: ['file-chart-column', 'التقارير'], doctor: ['stethoscope', 'الأطباء'], staff: ['user', 'الموظفين'], payslip: ['wallet', 'الموظفين'], info: ['message-circle', 'المرضى'], followup: ['bot', 'المرضى'], 'followup-in': ['bot', 'المرضى'], vax: ['syringe', 'المرضى'], edu: ['graduation-cap', 'المرضى'], 'med-in': ['pill', 'المرضى'], med: ['pill', 'المرضى'] };
+const ON = UI.load('hosp.wa.rules', { after: true, appt: true, doc: true, res: true, med: true, owner: true, bill: false, lic: true, care: true });
+const tomorrow = () => { const t = new Date(Date.now() + 864e5); return t.getDay(); };
+/* القواعد: كل وحدة تولّد رسائلها من بيانات المنظومة الحالية */
+const RULES = [
+  ['appt', 'calendar-clock', 'تذكير المرضى بالموعد', 'قبل الموعد بيوم — 8:00 مساءً', d => d.bookings.filter(b => b.status === 'booked' && b.at > Date.now()).map(b => { const p = AB.person(d, b.mrn), D = HD.doc(b.doctor); return { to: p.phone, name: p.name, kind: 'reminder', qr: 'HSP-BOOK:' + b.code, text: `تذكير 🔔 عندك موعد مع ${D.full} (${HD.dept(D.dept).name})\n${AB.dateLabel(b.at)} الساعة ${b.slot} — غرفة ${D.room}\nامسح الكود في الكشك عند وصولك. للتأجيل رد بكلمة "تغيير".` }; })],
+  ['doc', 'stethoscope', 'تذكير الأطباء بجدول بكرة', 'كل يوم — 9:00 مساءً', d => HD.DOCTORS.filter(D => D.dept !== 'er' && D.days.includes(tomorrow())).map((D, i) => { const n = d.bookings.filter(b => b.doctor === D.id && AB.todayKey(b.at) === AB.todayKey(Date.now() + 864e5)).length + 5 + (i * 3) % 7; return { to: D.id, name: D.full, kind: 'doctor', text: `مساء الخير ${D.name} 🌙\nجدولك بكرة: ${n} مرضى في غرفة ${D.room}\nأول موعد ${D.hours[0]}:00 — آخر موعد ${D.hours[1] - 1}:40\n${i % 2 ? '2 منهم أول زيارة، والملفات جاهزة في المنظومة.' : 'فيه مريض نتايجه مرتفعة — شوف الملف قبل الكشف.'}` }; })],
+  ['res', 'flask-conical', 'النتائج الجاهزة للمرضى', 'أول ما المختبر يعتمد النتيجة', d => d.orders.filter(o => o.status === 'ready' && AB.todayKey(o.ready || o.at) === AB.todayKey() && !o.wa).map(o => { const p = AB.person(d, o.mrn); return { to: p.phone, name: p.name, kind: 'results', id: o.id, attach: o.no + '.pdf', text: `نتيجة ${HD.test(o.test).name} جاهزة ✅\nتقدر تشوفها في التطبيق — والتقرير مرفق.${o.result.flag === 'high' ? '\nالطبيب شاف النتيجة وحيتواصل معاك.' : ''}` }; })],
+  ['after', 'message-square-heart', 'بعد الموعد: كيف كانت زيارتك + التعليمات', 'بعد الكشف بساعتين', d => d.bookings.filter(b => b.status === 'done' && AB.todayKey(b.done || b.at) === AB.todayKey()).map(b => { const p = AB.person(d, b.mrn), D = HD.doc(b.doctor); return { to: p.phone, name: p.name, kind: 'followup', text: `شكراً على زيارتك لـ ${D.full} اليوم 🤍\n${b.dx ? 'التشخيص: ' + b.dx + '\n' : ''}الوصفة والتحاليل في التطبيق.\nكيف كانت تجربتك؟ قيّمنا من 1 لـ 5.` }; })],
+  ['med', 'pill', 'تذكير مواعيد الدواء', 'حسب الوصفة — 3 مرات يومياً', d => d.rx.filter(r => r.status === 'done' && Date.now() - r.at < 30 * 864e5).slice(-6).map(r => { const p = AB.person(d, r.mrn); return { to: p.phone, name: p.name, kind: 'med', text: `💊 وقت الدواء:\n${r.items.map(i => i.drug + ' — ' + i.dose).join('\n')}\nرد بـ "تم" لما تاخذه.` }; })],
+  ['care', 'hand-heart', 'تذكير زيارات البيت', 'قبل الزيارة بساعة', d => d.care.filter(c => c.status === 'confirmed').map(c => ({ to: c.phone, name: c.name, kind: 'track', qr: 'HSP-CARE:' + c.no + ':' + c.code, text: `تذكير: ${HD.carePro(c.pro).name} جاية ليك ${c.when} ${c.slot} 🤍\n${HD.careSvc(c.svc).name} — زيارة ${c.done + 1} من ${c.days}\nجهّز الكود للتحقق.` }))],
+  ['owner', 'crown', 'التقرير اليومي للمالك والمدير', 'كل يوم — 10:00 مساءً', d => { const inv = d.invoices.filter(i => AB.todayKey(i.at) === AB.todayKey()), rev = inv.reduce((s, i) => s + AB.invTotal(i), 0), beds = HD.bedIds(), occ = beds.filter(b => d.beds[b] && d.beds[b].status === 'occ').length, att = HD.STAFF.filter(S => d.att[S.id] && ['in', 'late', 'out'].includes(d.att[S.id].status)).length;
+    return [{ to: 'owner', name: 'المالك — ' + HOSP.short, kind: 'report', attach: 'التقرير-اليومي.pdf', text: `📊 تقرير ${HOSP.name} — ${AB.dateLabel(Date.now())}\n💰 الدخل: ${Math.round(rev).toLocaleString('en-US')} د.ل\n🩺 مرضى العيادات: ${d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey()).length}\n🚑 الطوارئ: ${d.er.length} • الإسعاف: ${d.sos.filter(s => AB.todayKey(s.at) === AB.todayKey()).length}\n🛏 الإشغال: ${Math.round(occ / beds.length * 100)}%\n🏠 زيارات البيت: ${d.care.length}\n👥 الحضور: ${att}/${HD.STAFF.length}\n📝 شكاوي مفتوحة: ${d.feedback.filter(f => f.kind !== 'praise' && !['resolved', 'closed'].includes(f.status)).length}` }, { to: HD.STAFF[58].phone, name: HD.STAFF[58].name, kind: 'report', attach: 'التقرير-اليومي.pdf', text: 'التقرير اليومي مرفق 📎' }]; }],
+  ['bill', 'receipt-text', 'تذكير الفواتير المفتوحة', 'بعد 3 أيام من الزيارة', d => d.invoices.filter(i => i.status === 'open').slice(0, 6).map(i => { const p = AB.person(d, i.mrn); return { to: p.phone, name: p.name, kind: 'info', text: `عندك فاتورة ${i.id} بمبلغ ${Math.round(AB.invSplit(i).patient)} د.ل.\nادفع من التطبيق بسداد أو البطاقة: ${HOSP.site}/pay/${i.id}` }; })],
+  ['lic', 'id-card', 'تجديد رخص المزاولة', 'قبل الانتهاء بـ 3 أشهر', () => HD.STAFF.filter(S => S.lic && S.lic <= 3).map(S => ({ to: S.phone, name: S.name, kind: 'staff', text: `تنبيه: رخصة مزاولة المهنة متاعك تنتهي بعد ${S.lic} ${S.lic === 1 ? 'شهر' : 'أشهر'}.\nجهّز أوراق التجديد وسلمها للموارد البشرية.` }))],
+];
+function convs(d) {
+  const G = {}; d.wa.forEach(m => { const k = m.group || m.to || m.name; (G[k] = G[k] || { k, name: m.group === 'payslips' ? 'قسائم الرواتب (60 موظف)' : m.inbound ? m.name : m.name, list: [] }).list.push(m); });
+  return Object.values(G).map(g => Object.assign(g, { last: g.list[g.list.length - 1], cat: (KIND[g.list[g.list.length - 1].kind] || KIND.info)[1] })).sort((a, b) => b.last.at - a.last.at);
+}
+const tick = m => { const s = AB.waTick(m); if (s === 'failed' || s === 'nophone') return `<span class="tk" style="color:#d92d20" title="${UI.esc(m.err || (s === 'nophone' ? 'ما فيش رقم واتساب صالح' : 'ما انبعتتش'))}">⚠ ما انبعتتش</span>`; return `<span class="tk ${s === 'read' ? 'read' : ''}">${s === 'sent' || s === 'queued' ? '✓' : '✓✓'}</span>`; };
+function render() {
+  const d = AB.read(), C = convs(d), today = d.wa.filter(m => AB.todayKey(m.at) === AB.todayKey());
+  UI.kpis($('kpis'), [['send', 't-green', 'رسائل اليوم', today.length + AB.pad(312), 'كلها أوتوماتيك من المنظومة'], ['check-check', 't-blue', 'وصلت', '99.2%', 'فشل 3 أرقام غلط'], ['eye', 't-accent', 'انقرت', '87%', 'خلال ساعة من الإرسال'], ['calendar-x', 't-amber', 'نسبة الغياب عن المواعيد', '4%', 'كانت 19% قبل التذكيرات']]);
+  const cats = ['all', 'المرضى', 'الأطباء', 'الموظفين', 'التقارير'];
+  $('flt').innerHTML = cats.map(c => `<button data-f="${c}" class="${flt === c ? 'on' : ''}" style="flex:1">${c === 'all' ? 'الكل' : c}</button>`).join('');
+  const L = C.filter(g => (flt === 'all' || g.cat === flt) && (!ph || digits(g.k).includes(ph) || g.list.some(m => digits(m.to).includes(ph))));
+  patientCard(d);
+  if (!sel || !C.find(g => g.k === sel)) sel = (L[0] || {}).k;
+  $('cvs').innerHTML = L.map(g => `<div class="cv ${g.k === sel ? 'on' : ''}" data-c="${UI.esc(g.k)}"><span class="ico ${g.cat === 'الأطباء' ? 't-blue' : g.cat === 'الموظفين' ? 't-violet' : g.cat === 'التقارير' ? 't-gold' : 't-green'}"><i data-lucide="${(KIND[g.last.kind] || KIND.info)[0]}" class="sm"></i></span><div style="min-width:0;flex:1"><b>${UI.esc(g.name)}</b><small>${UI.esc(g.last.text.split('\n')[0])}</small></div><small style="flex-shrink:0;align-self:flex-start">${AB.fmt(g.last.at)}${g.list.length > 1 ? `<span class="chip green" style="height:18px;padding:0 6px;font-size:10.5px;display:flex;margin-top:3px">${g.list.length}</span>` : ''}</small></div>`).join('') || '<div class="empty">ما فيش رسائل</div>';
+  const g = C.find(x => x.k === sel);
+  $('wh').innerHTML = g ? `<span class="av" style="background:#dcf8c6;color:#075e54">${UI.esc(g.name.replace('د. ', '').split(' ').map(x => x[0]).slice(0, 2).join(' '))}</span><div><b style="font-size:14.5px">${UI.esc(g.name)}</b><small style="display:block;opacity:.8;font-size:11.5px">${g.k.startsWith('09') ? g.k : g.cat}</small></div><i data-lucide="video" class="sm" style="margin-inline-start:auto"></i><i data-lucide="phone" class="sm"></i>` : '';
+  let day = ''; $('wb').innerHTML = g ? `<div class="dayc"><i data-lucide="lock" class="sm" style="width:11px;height:11px"></i> ${HOSP.name} — حساب أعمال موثّق</div>` + g.list.slice(-40).map(m => { const k = AB.dateLabel(m.at), h = k !== day ? `<div class="dayc">${k}</div>` : ''; day = k;
+    return `${h}<div class="bb"${m.inbound ? ' style="align-self:flex-start;background:#fff;border-radius:12px 12px 3px 12px"' : ''}>${m.attach ? `<div class="att"><i>PDF</i><div><b style="font-weight:600">${UI.esc(m.attach)}</b><small style="display:block;color:#667781">مستند • ${HOSP.short}</small></div></div>` : ''}${m.qr ? `<div style="background:#fff;border-radius:9px;padding:8px;display:flex;justify-content:center;margin-bottom:6px">${UI.qr(m.qr, 130)}</div>` : ''}${UI.esc(m.text)}<div class="tm">${AB.fmt(m.at)} ${tick(m)}</div></div>`; }).join('') : '<div class="empty">اختار محادثة</div>';
+  // ننزلوا لآخر رسالة بس لما المحادثة تتبدل أو توصل رسالة جديدة
+  const sig = sel + ':' + (g ? g.list.length : 0); if (sig !== render.sig) { render.sig = sig; requestAnimationFrame(() => { $('wb').scrollTop = 1e9; }); }
+  $('rules').innerHTML = RULES.map(([k, ic, n, when, fn]) => { const cnt = fn(d).length; return `<div class="rl"><span class="ico t-green"><i data-lucide="${ic}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600;font-size:13.5px">${n}</b><small style="display:block;color:var(--text3);font-size:12px">${when} • ${cnt} رسالة جاهزة</small></div><button class="btn sm" data-run="${k}" ${cnt ? '' : 'disabled style="opacity:.4"'}>أرسل الآن</button><button class="sw ${ON[k] ? 'on' : ''}" data-tg="${k}"></button></div>`; }).join('');
+  UI.icons();
+}
+/* ملف المريض من رقم الواتساب: كل رحلته في كارت واحد */
+function patientCard(d) {
+  const el = $('pcard'); if (ph.length < 6) { el.innerHTML = ''; return; }
+  const mrn = HD.PATIENTS.map(p => p.mrn).concat(Object.keys(d.guests || {})).find(m => digits(AB.person(d, m).phone).includes(ph));
+  if (!mrn) { el.innerHTML = '<div class="card"><div class="empty">الرقم مش مسجل — <a href="patients.html" style="color:var(--accent);font-weight:600">سجّله كمريض جديد</a></div></div>'; return; }
+  const p = AB.person(d, mrn), B = d.bookings.filter(b => b.mrn === mrn && b.status === 'booked').sort((a, b) => a.at - b.at), F = d.fu.find(f => f.mrn === mrn), R = d.refills.filter(r => r.mrn === mrn && r.status !== 'delivered'), O = d.orders.filter(o => o.mrn === mrn && o.result).slice(-2), C = d.care.filter(c => c.mrn === mrn && c.status !== 'done'), M = d.wa.filter(m => digits(m.to) === digits(p.phone));
+  const row = (ic, c, t) => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px"><i data-lucide="${ic}" class="sm" style="color:var(--${c})"></i>${t}</div>`;
+  el.innerHTML = `<div class="card"><div class="card-h">${UI.av(p.name)}<div><h3>${UI.esc(p.name)}</h3><small class="muted">${p.phone} • ملف ${p.mrn} • ${M.length} رسالة</small></div><a class="chip accent end" href="patients.html?mrn=${mrn}">الملف</a></div><div class="card-b">
+    ${B.map(b => row('calendar-check', 'accent', 'موعد ' + AB.dateLabel(b.at) + ' ' + b.slot + ' — ' + HD.doc(b.doctor).name)).join('')}
+    ${F ? row('bot', F.risk === 'high' ? 'red' : 'violet', 'متابعة ذكية: ' + F.dx + (F.risk === 'high' ? ' — ⚠️ خطر' : '')) : ''}
+    ${R.map(r => row('pill', 'amber', 'طلب دواء: ' + r.drug)).join('')}${C.map(c => row('hand-heart', 'pink', HD.careSvc(c.svc).name + ' — ' + c.done + '/' + c.days)).join('')}${O.map(o => row('flask-conical', 'violet', HD.test(o.test).name + ': ' + o.result.text)).join('')}
+    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm" style="flex:1" data-quick="ask">كيف حالك؟</button><button class="btn sm" style="flex:1" data-quick="appt">ذكّره بموعده</button></div></div></div>`;
+  el.dataset.mrn = mrn;
+}
+document.addEventListener('input', e => { if (e.target.id === 'ph') { ph = digits(e.target.value); sel = null; render(); } });
+document.addEventListener('click', e => {
+  const q = e.target.closest('[data-quick]'); if (q) { const d = AB.read(), m = $('pcard').dataset.mrn, p = AB.person(d, m), b = d.bookings.filter(x => x.mrn === m && x.status === 'booked').sort((a, c) => a.at - c.at)[0];
+    AB.update(x => AB.wa(x, q.dataset.quick === 'ask' ? { to: p.phone, name: p.name, kind: 'followup', text: `مرحبا ${p.name.split(' ')[0]} 👋 نطمنوا عليك — كيف حالك اليوم؟ لو تحتاج أي حاجة رد هنا.` } : { to: p.phone, name: p.name, kind: 'reminder', text: b ? `🗓 تذكير: موعدك مع ${HD.doc(b.doctor).full} ${AB.dateLabel(b.at)} الساعة ${b.slot}.` : 'ما عندكش مواعيد قادمة — تبي نحجزلك؟', qr: b ? 'HSP-BOOK:' + b.code : null }));
+    return UI.waToast('انبعتت على رقم المريض'); }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-f],[data-c],[data-run],[data-tg]'); if (!t) return; const ds = t.dataset;
+  if (ds.f) { flt = ds.f; sel = null; return render(); }
+  if (ds.c) { sel = ds.c; return render(); }
+  if (ds.tg) { ON[ds.tg] = !ON[ds.tg]; UI.save('hosp.wa.rules', ON); return render(); }
+  if (ds.run) { const R = RULES.find(r => r[0] === ds.run); let n = 0, last;
+    AB.update(d => { R[4](d).forEach(m => { if (m.id) { const o = d.orders.find(x => x.id === m.id); if (o) o.wa = true; } last = AB.wa(d, m); n++; }); AB.log(d, 'send', `واتساب: ${R[2]} — ${n} رسالة`, 'system'); });
+    if (last) { sel = last.group || last.to; flt = 'all'; }
+    return UI.waToast(`انبعتت ${n} رسالة — ${R[2]}`); }
+});
+AB.on(render); setInterval(render, 4000); render();
+</script>
+</body>
+</html>

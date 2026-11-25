@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رعاية في بيتك — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.tabbar{grid-template-columns:repeat(4,1fr)}
+.hero{margin:-18px -16px 0;padding:22px 18px 26px;background:linear-gradient(135deg,#1d5fb4 0%,#102c5e 55%,#9d174d 130%);color:#fff;border-radius:0 0 28px 28px;position:relative;overflow:hidden}
+.hero::after{content:'';position:absolute;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07);top:-80px;left:-60px}
+.hero h1{font-size:21px;font-weight:700;line-height:1.4}
+.hero p{opacity:.85;font-size:13px}
+.hero .srch{margin-top:14px;background:#fff;border-radius:14px;height:46px;display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--text3);font-size:14px;position:relative;z-index:1}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cats button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:var(--text2);text-align:center;line-height:1.35}
+.cats .ico{width:54px;height:54px;border-radius:17px}
+.cats .ico svg{width:24px;height:24px}
+.promo{border-radius:20px;padding:16px;background:linear-gradient(120deg,#fdf2f8,#fce7f3 60%,#fbcfe8);display:flex;gap:12px;align-items:center;cursor:pointer}
+.promo b{font-size:15px;color:#9d174d}
+.promo small{display:block;color:#831843;font-size:12.5px;line-height:1.7}
+.hs{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}
+.hs::-webkit-scrollbar{display:none}
+.pc{flex:0 0 150px;background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;cursor:pointer;position:relative}
+.pc b{font-size:13px;line-height:1.4}
+.pc small{font-size:11.5px;color:var(--text3);line-height:1.4}
+.on-dot{position:absolute;top:12px;left:12px;width:10px;height:10px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px #d1fae5}
+.bigav{width:64px;height:64px;font-size:20px}
+.pro{display:flex;gap:12px;padding:14px;align-items:flex-start;cursor:pointer}
+.pro+.pro{border-top:1px solid var(--line)}
+.pro .meta{display:flex;gap:10px;font-size:12px;color:var(--text3);margin-top:4px;flex-wrap:wrap}
+.pro .meta span{display:inline-flex;align-items:center;gap:3px}
+.star{color:#f59e0b;fill:#fbbf24}
+.avl{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.avl.now{background:var(--green-bg);color:#047857}.avl.later{background:var(--soft2);color:var(--text2)}
+.ph2{margin:-18px -16px 0;padding:18px 16px 22px;background:linear-gradient(180deg,var(--accent-bg),var(--bg));text-align:center}
+.days{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}
+.days button{flex:0 0 62px;height:70px;border-radius:15px;background:#fff;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11.5px;color:var(--text3)}
+.days button b{font-size:19px;color:var(--text)}
+.days button.on{background:var(--accent);color:#d6e6f8}.days button.on b{color:#fff}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.slots button{height:40px;border-radius:11px;background:#fff;box-shadow:var(--shadow);font-size:13px;font-weight:600}
+.slots button.on{background:var(--accent);color:#fff}
+.slots button:disabled{opacity:.35;text-decoration:line-through}
+.opt{display:flex;gap:12px;align-items:center;background:#fff;border-radius:15px;box-shadow:var(--shadow);padding:12px 14px;cursor:pointer}
+.opt.on{box-shadow:0 0 0 2px var(--accent)}
+.opt b{font-size:14px}.opt small{display:block;font-size:12px;color:var(--text3)}
+.pk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pk button{background:#fff;border-radius:14px;box-shadow:var(--shadow);padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--text3);position:relative}
+.pk button b{font-size:15px;color:var(--text)}
+.pk button.on{box-shadow:0 0 0 2px var(--accent);background:var(--accent-bg)}
+.pk em{position:absolute;top:-8px;font-style:normal;background:var(--pink);color:#fff;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px}
+.sum{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:14px;font-size:13.5px;display:flex;flex-direction:column;gap:6px}
+.sum div{display:flex;justify-content:space-between}
+.okc{width:84px;height:84px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;margin:10px auto 0;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+.okc svg{width:42px;height:42px;stroke-width:2.5}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.tkt{background:#fff;border-radius:22px;box-shadow:var(--shadow-lg);overflow:hidden}
+.tkt .top{padding:16px;display:flex;flex-direction:column;align-items:center;gap:8px;border-bottom:2px dashed var(--line2);position:relative}
+.tkt .top::before,.tkt .top::after{content:'';position:absolute;bottom:-11px;width:20px;height:20px;border-radius:50%;background:var(--bg)}
+.tkt .top::before{right:-10px}.tkt .top::after{left:-10px}
+.tkt .bot{padding:14px 16px;font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tkt .bot em{font-style:normal;color:var(--text3);font-size:11.5px;display:block}
+.trk .map{height:230px;border-radius:18px}
+.steps{display:flex;flex-direction:column;gap:0}
+.stp{display:flex;gap:12px;align-items:center;padding:8px 0;font-size:13.5px;color:var(--text3)}
+.stp i{width:26px;height:26px;border-radius:50%;background:var(--soft2);display:grid;place-items:center;flex-shrink:0}
+.stp.ok{color:var(--text)}.stp.ok i{background:var(--green);color:#fff}
+.stp.cur{color:var(--text);font-weight:600}.stp.cur i{background:var(--accent);color:#fff;animation:livep 1.6s infinite}
+.live-card{border-radius:20px;padding:14px;background:linear-gradient(135deg,#eaf2fc,#fff);box-shadow:0 0 0 1.5px #b9d6f5;display:flex;flex-direction:column;gap:10px}
+.rv{background:var(--soft);border-radius:13px;padding:10px 12px;font-size:12.5px;line-height:1.8}
+</style>
+</head>
+<body class="mob">
+<div class="phone">
+  <section class="scr on" id="scr"></section>
+  <nav class="tabbar" id="nav">
+    <button data-tab="home" class="on"><i data-lucide="house"></i>الرئيسية</button>
+    <button data-tab="mine"><i data-lucide="calendar-check"></i>حجوزاتي<em id="bMine" style="display:none"></em></button>
+    <button data-tab="docs"><i data-lucide="stethoscope"></i>الأطباء</button>
+    <button data-tab="me"><i data-lucide="user-round"></i>حسابي</button>
+  </nav>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const ME = 'G9001', MY_AREA = 'الحدائق';
+let V = { v: 'home' }, B = {}, tab = 'home';
+const me = () => AB.person(AB.read(), ME);
+const km = a => { const A = HD.AREAS.find(x => x[0] === a), M = HD.AREAS.find(x => x[0] === MY_AREA); return Math.max(1, Math.round(Math.hypot(A[1] - M[1], A[2] - M[2]) / 22 * 10) / 10); };
+const busy = (d, P) => d.care.some(c => c.pro === P.id && ['enroute', 'atdoor', 'visit'].includes(c.status));
+// متاح توا: حسب الوقت (يتغير كل كم دقيقة) وما عندوش زيارة شغالة
+const availNow = (d, P) => !busy(d, P) && (Math.floor(Date.now() / 3e5) + +P.id.slice(1)) % 4 !== 0;
+const nextSlot = P => { const h = new Date().getHours() + 1 + (+P.id.slice(1) % 3); return h < 21 ? `اليوم ${h}:00` : 'بكرة 9:00'; };
+const docsNow = () => { const day = new Date().getDay(), h = new Date().getHours(); return HD.DOCTORS.filter(D => D.dept !== 'er' && D.days.includes(day)).map(D => ({ D, now: h >= D.hours[0] && h < D.hours[1] })); };
+const fmtSlotsFor = D => { const d = AB.read(), taken = d.bookings.filter(b => b.doctor === D.id && AB.todayKey(b.at) === AB.todayKey()).map(b => b.slot), nowHM = AB.fmt(Date.now() + 15 * 6e4), out = []; for (let h = D.hours[0]; h < D.hours[1]; h++) for (const m of ['00', '20', '40']) { const s = String(h).padStart(2, '0') + ':' + m; if (s > nowHM && !taken.includes(s)) out.push(s); } return out; };
+const stars = r => `<span style="display:inline-flex;align-items:center;gap:3px"><i data-lucide="star" class="sm star"></i>${r}</span>`;
+const go = (v, extra) => { V = Object.assign({ v }, extra || {}); render(); $('scr').scrollTop = 0; };
+const back = to => `<div class="back"><button data-go="${to || 'home'}"><i data-lucide="arrow-right"></i></button>`;
+
+function home(d) {
+  const h = new Date().getHours(), act = d.care.filter(c => c.mrn === ME && c.status !== 'done').sort((a, b) => b.at - a.at)[0];
+  const pros = HD.CARE_PROS.filter(P => availNow(d, P)), dn = docsNow().filter(x => x.now);
+  return `<div class="hero"><div style="display:flex;align-items:center;gap:10px;position:relative;z-index:1"><span class="lm" style="width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.18);display:grid;place-items:center"><i data-lucide="hand-heart"></i></span><div><small style="opacity:.8">${HOSP.name}</small><h1 style="font-size:17px">${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${me().name.split(' ')[0]} 🤍</h1></div><button style="margin-inline-start:auto;color:#fff" data-tab="mine"><i data-lucide="bell"></i></button></div>
+      <h1 style="margin-top:14px;position:relative;z-index:1">المستشفى يجيك لحد البيت</h1><p style="position:relative;z-index:1">ممرضات وقابلات وأطباء وعلاج طبيعي — معتمدين من ${HOSP.short}</p>
+      <div class="srch" data-go="search"><i data-lucide="search"></i>ابحث: ممرضة، قابلة، علاج طبيعي…</div></div>
+    ${act ? liveCard(d, act) : ''}
+    <div class="m-sec">شنو تحتاج؟</div>
+    <div class="cats">${HD.CARE_SVC.map(S => `<button data-svc="${S.id}"><span class="ico ${S.c}"><i data-lucide="${S.ic}"></i></span>${S.name.replace(' في البيت', '').replace(' في البيت', '')}</button>`).join('')}<button data-tab="docs"><span class="ico t-blue"><i data-lucide="calendar-plus"></i></span>احجز طبيب في العيادة</button></div>
+    <div class="promo" data-svc="postnatal"><span class="ico" style="background:#fff;color:#be185d;width:52px;height:52px;border-radius:16px"><i data-lucide="baby"></i></span><div><b>ولدتي جديد؟ مبروك 🤍</b><small>باقة الأم والمولود 7 أيام — قابلة تزورك كل يوم، خصم 15%</small></div><i data-lucide="chevron-left" style="color:#be185d;margin-inline-start:auto"></i></div>
+    <div class="m-sec">متوفرين توا <span class="live">${pros.length} متاح</span></div>
+    <div class="hs">${pros.map(P => `<div class="pc" data-pro="${P.id}"><span class="on-dot"></span>${UI.av(P.name.replace(/^(ممرضة|ممرض|قابلة|أخصائي|أخصائية|د\.) /, ''), 64)}<b>${P.name}</b><small>${P.title.split('—')[0]}</small><small>${stars(P.rating)} • ${km(P.area)} كم</small></div>`).join('')}</div>
+    <div class="m-sec">أطباء في العيادات توا <button data-tab="docs">الكل</button></div>
+    <div class="hs">${dn.map(({ D }) => { const s = fmtSlotsFor(D)[0]; return `<div class="pc" data-doc="${D.id}"><span class="on-dot"></span>${UI.av(D.name, 64)}<b>${D.full}</b><small>${HD.dept(D.dept).name}</small><small>${s ? 'أقرب موعد ' + s : 'مكتمل اليوم'}</small></div>`; }).join('') || '<div class="muted" style="font-size:13px;padding:10px">ما فيش عيادات شغالة في الوقت هذا</div>'}</div>
+    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-green"><i data-lucide="shield-check"></i></span><div style="font-size:12.5px;line-height:1.8;color:var(--text2)">كل مقدمي الخدمة موظفين عند ${HOSP.short} ومرخصين — وكل زيارة تتأكد بكود QR وتتسجل في ملفك الطبي.</div></div>`;
+}
+const ST = { confirmed: 'محجوز', enroute: 'في الطريق', atdoor: 'قدام البيت', visit: 'الزيارة شغالة', done: 'خلصت' };
+function liveCard(d, c) {
+  const P = HD.carePro(c.pro), S = HD.careSvc(c.svc);
+  return `<div class="live-card"><div style="display:flex;gap:10px;align-items:center">${UI.av(P.name.split(' ').slice(1).join(' '), 46)}<div style="flex:1"><b style="font-size:14.5px">${S.name}</b><small style="display:block;color:var(--text3);font-size:12px">${P.name} • زيارة ${Math.min(c.done + 1, c.days)} من ${c.days}</small></div><span class="chip ${c.status === 'enroute' ? 'blue' : c.status === 'atdoor' ? 'amber' : 'accent'}">${ST[c.status]}</span></div>
+    ${c.status === 'enroute' ? `<div style="font-size:14px;font-weight:600;color:var(--accent);display:flex;gap:8px;align-items:center"><i data-lucide="car"></i>توصلك خلال ${AB.etaMin(c) || 1} دقيقة</div>` : c.status === 'atdoor' ? '<div style="font-size:14px;font-weight:600;color:var(--amber-t)">وصلت قدام البيت — وريها كود الـ QR</div>' : c.status === 'visit' ? '<div style="font-size:13.5px;color:var(--green);font-weight:600">الهوية مؤكدة — الزيارة شغالة توا</div>' : `<div style="font-size:13px;color:var(--text2)">الزيارة الجاية: ${c.when} ${c.slot}</div>`}
+    <div style="display:flex;gap:8px"><button class="btn sm primary" style="flex:1" data-track="${c.id}"><i data-lucide="map-pin"></i>تتبع</button><button class="btn sm" style="flex:1" data-showqr="${c.id}"><i data-lucide="qr-code"></i>كود QR</button><button class="btn sm icon" onclick="UI.toast('نتصلوا بـ ${P.name}…')"><i data-lucide="phone"></i></button></div></div>`;
+}
+function list(d) {
+  const S = HD.careSvc(V.svc), L = HD.CARE_PROS.filter(P => P.svcs.includes(S.id)).sort((a, b) => availNow(d, b) - availNow(d, a) || km(a.area) - km(b.area));
+  return `${back()}${S.name}</div>
+    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico ${S.c}" style="width:48px;height:48px"><i data-lucide="${S.ic}"></i></span><div style="font-size:12.5px;line-height:1.8;color:var(--text2)">${S.sub}<br><b style="color:var(--text);font-size:14px">${S.price} د.ل</b> لكل ${S.unit}</div></div>
+    <div class="m-sec">${L.length} متوفرين <span class="muted" style="font-size:12px;font-weight:500">الأقرب أولاً</span></div>
+    <div class="m-card">${L.map(P => `<div class="pro" data-pro="${P.id}">${UI.av(P.name.split(' ').slice(1).join(' '), 54)}<div style="flex:1;min-width:0"><b style="font-size:14.5px">${P.name}</b><small style="display:block;color:var(--text3);font-size:12px">${P.title}</small><div class="meta">${stars(P.rating)}<span>(${P.reviews})</span><span><i data-lucide="briefcase" class="sm"></i>${P.yrs} سنة</span><span><i data-lucide="map-pin" class="sm"></i>${km(P.area)} كم</span></div></div><span class="avl ${availNow(d, P) ? 'now' : 'later'}">${availNow(d, P) ? 'متاحة توا' : busy(d, P) ? 'في زيارة' : nextSlot(P)}</span></div>`).join('')}</div>`;
+}
+function profile(d) {
+  const P = HD.carePro(V.pro), av = availNow(d, P);
+  const RV = [['أم يوسف', 5, 'جت في الوقت وكانت حنونة مع المولود، علمتني الرضاعة الصح'], ['منى', 5, 'مرتبة ونظيفة، والتقرير يوصلني على الواتساب بعد كل زيارة'], ['عبدالله', 4, 'خدمة ممتازة، بس تأخرت 10 دقايق مرة']];
+  return `<div class="ph2">${back(V.from || 'home')}<span style="flex:1"></span></div>${UI.av(P.name.split(' ').slice(1).join(' '), 92)}<h2 style="font-size:19px;margin-top:8px">${P.name}</h2><div class="muted" style="font-size:13px">${P.title}</div>
+      <div style="display:flex;justify-content:center;gap:8px;margin-top:10px"><span class="chip">${stars(P.rating)} (${P.reviews} تقييم)</span><span class="chip">${P.yrs} سنة خبرة</span><span class="avl ${av ? 'now' : 'later'}">${av ? '● متاحة توا' : nextSlot(P)}</span></div></div>
+    <div class="m-card" style="padding:14px;font-size:13px;line-height:1.9;color:var(--text2)"><b style="color:var(--text)">نبذة</b><br>${P.bio}. موظفة في ${HOSP.name} ومرخصة من وزارة الصحة.<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><span class="chip green"><i data-lucide="badge-check" class="sm"></i>هوية مؤكدة</span><span class="chip blue"><i data-lucide="syringe" class="sm"></i>مطعّمة</span><span class="chip"><i data-lucide="map-pin" class="sm"></i>${P.area}</span></div></div>
+    <div class="m-sec">الخدمات</div>
+    ${P.svcs.map(id => { const S = HD.careSvc(id); return `<div class="opt" data-book="${P.id}:${id}"><span class="ico ${S.c}"><i data-lucide="${S.ic}"></i></span><div style="flex:1"><b>${S.name}</b><small>${S.price} د.ل / ${S.unit}</small></div><span class="btn sm primary">احجز</span></div>`; }).join('')}
+    <div class="m-sec">آراء العائلات</div>${RV.map(([n, s, t]) => `<div class="rv"><b>${n}</b> <span style="color:#f59e0b">${'★'.repeat(s)}</span><br>${t}</div>`).join('')}`;
+}
+function book(d) {
+  const P = HD.carePro(B.pro), S = HD.careSvc(B.svc), days = []; for (let i = 0; i < 7; i++) days.push(Date.now() + i * 864e5);
+  if (B.day == null) B.day = 0; B.pkg = B.pkg || S.pkg[0];
+  const shift = S.id === 'nurse12', slots = shift ? ['نهار 8:00–20:00', 'ليل 20:00–8:00'] : ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '16:00', '18:00'], nowH = new Date().getHours();
+  const disc = B.pkg >= 7 ? .15 : B.pkg >= 3 ? .08 : 0, tot = Math.round(S.price * B.pkg * (1 - disc));
+  return `${back('pro')}حجز ${S.name}</div>
+    <div class="opt" style="cursor:default">${UI.av(P.name.split(' ').slice(1).join(' '), 46)}<div><b>${P.name}</b><small>${P.title} • ${stars(P.rating)}</small></div></div>
+    ${S.pkg.length > 1 ? `<div class="m-sec">عدد ${S.unit === 'وردية' ? 'الورديات' : 'الزيارات'}</div><div class="pk">${S.pkg.map(n => `<button data-pkg="${n}" class="${B.pkg === n ? 'on' : ''}">${n >= 7 ? `<em>خصم 15%</em>` : n >= 3 ? `<em>خصم 8%</em>` : ''}<b>${n}</b>${n === 1 ? S.unit + ' وحدة' : n >= 30 ? 'شهر كامل' : n + ' أيام'}</button>`).join('')}</div>` : ''}
+    <div class="m-sec">اليوم</div><div class="days">${days.map((t, i) => { const x = new Date(t); return `<button data-day="${i}" class="${B.day === i ? 'on' : ''}">${i === 0 ? 'اليوم' : i === 1 ? 'بكرة' : AB.dayName(t)}<b>${x.getDate()}</b></button>`; }).join('')}</div>
+    <div class="m-sec">${shift ? 'الوردية' : 'الوقت'}</div><div class="slots" ${shift ? 'style="grid-template-columns:1fr 1fr"' : ''}>${slots.map(s => `<button data-slot="${s}" class="${B.slot === s ? 'on' : ''}" ${!shift && B.day === 0 && +s.slice(0, 2) <= nowH ? 'disabled' : ''}>${s}</button>`).join('')}${!shift && B.day === 0 && availNow(d, P) ? `<button data-slot="توا" class="${B.slot === 'توا' ? 'on' : ''}" style="grid-column:span 4;background:${B.slot === 'توا' ? '' : 'var(--green-bg)'};color:${B.slot === 'توا' ? '' : '#047857'}">⚡ توا — توصلك خلال ${10 + km(P.area) * 3 | 0} دقيقة</button>` : ''}</div>
+    <div class="m-sec">العنوان</div><select class="input" id="ar">${HD.AREAS.map(a => `<option ${a[0] === (B.area || MY_AREA) ? 'selected' : ''}>${a[0]}</option>`).join('')}</select>
+    <input class="input" id="nt" placeholder="ملاحظة (الدور، أقرب علامة، حالة المريض…)" value="${UI.esc(B.notes || (S.id === 'postnatal' ? 'ولادة قيصرية من 3 أيام' : ''))}">
+    <div class="m-sec">الدفع</div>
+    ${[['online', 'smartphone', 'ادفع توا — سداد أو بطاقة', 'الأسرع، والإيصال يوصلك واتساب'], ['cash', 'banknote', 'كاش للممرضة', 'تعطيها إيصال إلكتروني']].map(([k, ic, n, s]) => `<div class="opt ${(B.pay || 'online') === k ? 'on' : ''}" data-pay="${k}"><i data-lucide="${ic}"></i><div><b>${n}</b><small>${s}</small></div></div>`).join('')}
+    <div class="sum"><div><span>${S.name} × ${B.pkg}</span><span>${UI.money(S.price * B.pkg)}</span></div>${disc ? `<div style="color:var(--pink)"><span>خصم الباقة</span><span>− ${UI.money(S.price * B.pkg * disc)}</span></div>` : ''}<div style="font-weight:700;font-size:15px;border-top:1px solid var(--line);padding-top:6px"><span>الإجمالي</span><span>${UI.money(tot)}</span></div></div>
+    <button class="btn primary" style="height:50px;font-size:15px" data-confirm ${B.slot ? '' : 'disabled style="opacity:.5;height:50px"'}><i data-lucide="check"></i>أكّد الحجز</button>`;
+}
+function ticket(c, title) {
+  const P = HD.carePro(c.pro), S = HD.careSvc(c.svc);
+  return `<div class="tkt"><div class="top"><b style="font-size:13px;color:var(--text3)">${title || 'كود الزيارة — وريه للممرضة'}</b>${UI.qr('HSP-CARE:' + c.no + ':' + c.code, 170)}<b style="font-size:22px;letter-spacing:.12em">${c.code.slice(0, 3)} ${c.code.slice(3)}</b></div>
+    <div class="bot"><div><em>الحجز</em><b>${c.no}</b></div><div><em>الخدمة</em><b>${S.name}</b></div><div><em>مقدم الخدمة</em><b>${P.name}</b></div><div><em>الموعد</em><b>${c.when} ${c.slot}</b></div><div><em>العنوان</em><b>${c.area}</b></div><div><em>المبلغ</em><b>${UI.money(c.price)}</b></div></div></div>`;
+}
+function done(d) {
+  const c = d.care.find(x => x.id === V.id);
+  return `<div class="okc"><i data-lucide="check"></i></div><h2 style="text-align:center;font-size:20px">تم الحجز!</h2><p style="text-align:center;color:var(--text2);font-size:13.5px;margin-top:-8px">${HD.carePro(c.pro).name} وصلها الطلب، والتأكيد انبعتلك على الواتساب</p>
+    ${ticket(c)}
+    <div style="display:flex;gap:8px"><button class="btn" style="flex:1" onclick="UI.toast('انضاف لتقويم الموبايل مع تذكير قبل ساعة')"><i data-lucide="calendar-plus"></i>للتقويم</button><button class="btn primary" style="flex:1" data-track="${c.id}"><i data-lucide="map-pin"></i>تتبع الحجز</button></div>`;
+}
+function track(d) {
+  const c = d.care.find(x => x.id === V.id), P = HD.carePro(c.pro), [hx, hy] = (() => { const A = HD.AREAS.find(a => a[0] === c.area); return [A[1] + 6, A[2] - 6]; })();
+  let car = ''; if (c.status === 'enroute' && c.leg) { const p = AB.legPos(c.leg); car = `<line x1="${p.x}" y1="${p.y}" x2="${hx}" y2="${hy}" stroke="#1d5fb4" stroke-width="3" stroke-dasharray="7 6"/><g transform="translate(${p.x} ${p.y})"><circle r="17" fill="#fff" stroke="#1d5fb4" stroke-width="3"/><text y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#1d5fb4" font-family="IBM Plex Sans Arabic">${P.name.split(' ')[1][0]}</text></g>`; }
+  const home = `<g transform="translate(${hx} ${hy})"><circle r="20" fill="#db2777" opacity=".15"/><path d="M0 -16c-7 0-11 5-11 10 0 8 11 17 11 17s11-9 11-17c0-5-4-10-11-10z" fill="#db2777"/><circle cy="-6" r="4" fill="#fff"/></g>`;
+  const order = ['confirmed', 'enroute', 'atdoor', 'visit', 'done'], i = order.indexOf(c.status);
+  const L = [['تم الحجز', 'calendar-check'], [`${P.name.split(' ')[0]} في الطريق${c.status === 'enroute' ? ' — ' + (AB.etaMin(c) || 1) + ' د' : ''}`, 'car'], ['وصلت قدام البيت', 'map-pin'], ['مسحت الكود وبدت الزيارة', 'scan-line'], ['التقرير وصلك واتساب', 'file-check']];
+  return `${back('mine')}تتبع ${c.no}</div><div class="trk"><div class="map">${HD.mapSvg(home + car)}</div></div>
+    <div class="m-card" style="padding:14px"><div style="display:flex;gap:10px;align-items:center">${UI.av(P.name.split(' ').slice(1).join(' '), 46)}<div style="flex:1"><b>${P.name}</b><small style="display:block;color:var(--text3);font-size:12px">${HD.careSvc(c.svc).name} • زيارة ${Math.min(c.done + 1, c.days)}/${c.days}</small></div><button class="btn icon" onclick="UI.toast('نتصلوا…')"><i data-lucide="phone"></i></button><button class="btn icon" onclick="UI.waToast('فتحنا محادثة واتساب مع ${P.name}')"><i data-lucide="message-circle"></i></button></div>
+      <div class="steps" style="margin-top:10px">${L.map(([t, ic], k) => `<div class="stp ${k < i || c.status === 'done' ? 'ok' : k === i ? 'cur' : ''}"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="${k < i || c.status === 'done' ? 'M20 6 9 17l-5-5' : 'M12 12h.01'}"/></svg></i>${t}</div>`).join('')}</div></div>
+    ${c.status !== 'done' ? ticket(c) : ''}
+    ${c.visits.length ? `<div class="m-sec">تقارير الزيارات</div>${c.visits.slice().reverse().map((v, k) => `<div class="rv"><b>زيارة ${c.visits.length - k} — ${AB.dateLabel(v.at)} ${AB.fmt(v.at)}</b><br>${(v.checks || []).map(x => '✓ ' + x).join('<br>')}${v.vitals ? '<br>' + v.vitals : ''}${v.note ? '<br><i>' + UI.esc(v.note) + '</i>' : ''}</div>`).join('')}` : ''}`;
+}
+function mine(d) {
+  const C = d.care.filter(c => c.mrn === ME).sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.at - a.at), Bk = d.bookings.filter(b => b.mrn === ME && b.status !== 'done');
+  return `<div class="back">حجوزاتي</div>
+    ${C.map(c => { const S = HD.careSvc(c.svc), P = HD.carePro(c.pro); return `<div class="m-card" style="padding:14px;display:flex;flex-direction:column;gap:10px" data-track="${c.id}"><div style="display:flex;gap:10px;align-items:center"><span class="ico ${S.c}"><i data-lucide="${S.ic}"></i></span><div style="flex:1"><b>${S.name}</b><small style="display:block;color:var(--text3);font-size:12px">${P.name} • ${c.no}</small></div><span class="chip ${c.status === 'done' ? 'green' : 'accent'}">${ST[c.status]}</span></div><div style="display:flex;gap:4px">${Array.from({ length: c.days }, (_, k) => `<i style="flex:1;height:6px;border-radius:4px;background:${k < c.done ? 'var(--green)' : k === c.done && c.status !== 'done' ? '#8ec0f0' : 'var(--soft2)'}"></i>`).join('')}</div><small class="muted">${c.done} من ${c.days} زيارات • ${UI.money(c.price)}</small></div>`; }).join('')}
+    ${Bk.map(b => { const D = HD.doc(b.doctor); return `<div class="m-card" style="padding:14px;display:flex;gap:10px;align-items:center" data-bqr="${b.id}">${UI.av(D.name)}<div style="flex:1"><b>${D.full}</b><small style="display:block;color:var(--text3);font-size:12px">${AB.dateLabel(b.at)} ${b.slot} • غرفة ${D.room}</small></div><span class="btn sm"><i data-lucide="qr-code"></i>QR</span></div>`; }).join('')}
+    ${!C.length && !Bk.length ? '<div class="empty"><i data-lucide="calendar"></i>ما عندكش حجوزات</div>' : ''}`;
+}
+function docs(d) {
+  const L = docsNow(), others = HD.DOCTORS.filter(D => D.dept !== 'er' && !L.some(x => x.D.id === D.id));
+  return `<div class="back">الأطباء المتوفرين</div>
+    <div class="m-card" style="padding:12px 14px;font-size:12.5px;color:var(--text2);display:flex;gap:10px;align-items:center"><i data-lucide="info" style="color:var(--accent)"></i>احجز واطلعلك كود QR — امسحه في الكشك عند المدخل وتاخذ رقمك على طول</div>
+    <div class="m-sec">اليوم ${AB.dayName(Date.now())}</div>
+    <div class="m-card">${L.map(({ D, now }) => { const S = fmtSlotsFor(D); return `<div class="pro" style="cursor:default">${UI.av(D.name, 50)}<div style="flex:1;min-width:0"><b>${D.full}</b><small style="display:block;color:var(--text3);font-size:12px">${D.title}</small><div class="meta">${stars(D.rating)}<span>${D.fee} د.ل</span><span>غرفة ${D.room}</span></div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${S.slice(0, 4).map(s => `<button class="chip accent" data-qb="${D.id}:${s}">${s}</button>`).join('') || '<span class="chip">مكتمل اليوم</span>'}</div></div><span class="avl ${now ? 'now' : 'later'}">${now ? 'في العيادة' : 'من ' + D.hours[0] + ':00'}</span></div>`; }).join('')}</div>
+    <div class="m-sec">أيام ثانية</div><div class="m-card">${others.map(D => `<div class="pro" style="cursor:default">${UI.av(D.name, 44)}<div style="flex:1"><b>${D.full}</b><small style="display:block;color:var(--text3);font-size:12px">${HD.dept(D.dept).name} • ${D.days.map(x => AB.dayName(Date.now() + ((x - new Date().getDay() + 7) % 7) * 864e5)).join('، ')}</small></div></div>`).join('')}</div>`;
+}
+function account(d) {
+  const p = me();
+  return `<div class="back">حسابي</div><div class="m-card" style="padding:16px;display:flex;gap:12px;align-items:center">${UI.av(p.name, 56)}<div><b style="font-size:16px">${p.name}</b><small style="display:block;color:var(--text3)">${p.phone} • ${HD.ins(p.insurer).name}</small></div></div>
+    <div class="tkt"><div class="top"><b style="font-size:13px;color:var(--text3)">بطاقتك الطبية — امسحها في أي قسم</b>${UI.qr('HSP-PATIENT:' + p.mrn, 150)}<b>${p.mrn}</b></div><div class="bot"><div><em>الفصيلة</em><b>${p.blood || '—'}</b></div><div><em>الحساسية</em><b>${(p.allergies || []).join('، ') || 'لا يوجد'}</b></div></div></div>
+    <div class="m-card">${[['users', 'العائلة: المولود (بنت) — ملف جديد'], ['map-pin', 'العنوان: ' + MY_AREA], ['credit-card', 'طرق الدفع: سداد، بطاقة'], ['message-circle', 'التأكيدات والتقارير على الواتساب: مفعّل']].map(([ic, t]) => `<div class="row"><i data-lucide="${ic}" class="sm" style="color:var(--accent)"></i><span style="font-size:13.5px">${t}</span></div>`).join('')}</div>`;
+}
+function render() {
+  const d = AB.read(), v = V.v;
+  const html = v === 'list' ? list(d) : v === 'pro' ? profile(d) : v === 'book' ? book(d) : v === 'done' ? done(d) : v === 'track' ? track(d) : v === 'search' ? search(d)
+    : tab === 'mine' ? mine(d) : tab === 'docs' ? docs(d) : tab === 'me' ? account(d) : home(d);
+  $('scr').innerHTML = html;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const n = d.care.filter(c => c.mrn === ME && ['enroute', 'atdoor'].includes(c.status)).length; $('bMine').style.display = n ? '' : 'none'; $('bMine').textContent = n;
+  UI.icons();
+}
+function search(d) { const q = V.q || ''; const L = HD.CARE_PROS.filter(P => !q || (P.name + P.title + P.svcs.map(s => HD.careSvc(s).name).join()).includes(q)); return `${back()}بحث</div><input class="input" id="q" placeholder="ممرضة، قابلة، علاج طبيعي…" value="${UI.esc(q)}" autofocus><div class="m-card">${L.map(P => `<div class="pro" data-pro="${P.id}">${UI.av(P.name.split(' ').slice(1).join(' '), 46)}<div style="flex:1"><b>${P.name}</b><small style="display:block;color:var(--text3);font-size:12px">${P.title}</small></div><span class="avl ${availNow(d, P) ? 'now' : 'later'}">${availNow(d, P) ? 'متاحة' : nextSlot(P)}</span></div>`).join('')}</div>`; }
+document.addEventListener('input', e => { if (e.target.id === 'q') { V.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $('q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-go],[data-svc],[data-pro],[data-book],[data-pkg],[data-day],[data-slot],[data-pay],[data-confirm],[data-track],[data-showqr],[data-doc],[data-qb],[data-bqr]'); if (!t) return; const ds = t.dataset;
+  const keep = () => { const a = $('ar'), n = $('nt'); if (a) B.area = a.value; if (n) B.notes = n.value; };
+  if (ds.tab) { tab = ds.tab; return go('tab'); }
+  if (ds.go) { if (ds.go === 'home') tab = 'home'; if (ds.go === 'pro') return go('pro', { pro: B.pro }); if (ds.go === 'mine') { tab = 'mine'; return go('tab'); } return go(ds.go === 'home' ? 'tab' : ds.go); }
+  if (ds.svc) return go('list', { svc: ds.svc });
+  if (ds.pro) return go('pro', { pro: ds.pro, from: V.v === 'list' ? 'home' : 'home' });
+  if (ds.book) { const [p, s] = ds.book.split(':'); B = { pro: p, svc: s }; return go('book'); }
+  if (ds.pkg) { keep(); B.pkg = +ds.pkg; return render(); }
+  if (ds.day) { keep(); B.day = +ds.day; B.slot = null; return render(); }
+  if (ds.slot) { keep(); B.slot = ds.slot; return render(); }
+  if (ds.pay) { keep(); B.pay = ds.pay; return render(); }
+  if ('confirm' in ds) { keep(); const when = B.day === 0 ? 'اليوم' : B.day === 1 ? 'بكرة' : AB.dayName(Date.now() + B.day * 864e5);
+    const c = AB.update(d => { const c = AB.careBook(d, { mrn: ME, svc: B.svc, pro: B.pro, area: B.area || MY_AREA, when, slot: B.slot === 'توا' ? AB.fmt(Date.now()) : B.slot, days: B.pkg, notes: B.notes }); if (B.slot === 'توا') AB.careAdvance(d, c.id, 'enroute'); if ((B.pay || 'online') === 'online') { const inv = d.invoices.filter(i => i.mrn === ME && i.status === 'open').pop(); if (inv) { inv.status = 'paid'; inv.paidVia = 'سداد'; inv.paidAt = Date.now(); } } return c; });
+    UI.waToast('التأكيد وكود الـ QR انبعتوا على الواتساب'); return go('done', { id: c.id }); }
+  if (ds.track) return go('track', { id: ds.track });
+  if (ds.showqr) { const c = AB.read().care.find(x => x.id === ds.showqr); return UI.modal('qr-code', 't-accent', 'كود الزيارة', 'وريه للممرضة لما توصل — تمسحه من تطبيقها', `<div style="display:flex;justify-content:center">${UI.qr('HSP-CARE:' + c.no + ':' + c.code, 220)}</div><div style="text-align:center;font-size:24px;font-weight:700;letter-spacing:.15em">${c.code.slice(0, 3)} ${c.code.slice(3)}</div>`); }
+  if (ds.doc) { tab = 'docs'; return go('tab'); }
+  if (ds.qb) { const [doc, slot] = ds.qb.split(':'), D = HD.doc(doc); const [hh, mm] = slot.split(':').map(Number), at = new Date(); at.setHours(hh, mm, 0, 0);
+    const b = AB.update(d => { const b = AB.book(d, { mrn: ME, doctor: doc, at: at.getTime(), slot, source: 'app', paid: true }); AB.wa(d, { to: me().phone, name: me().name, kind: 'booking', text: `تم حجز موعدك ✅\n${D.full} — ${HD.dept(D.dept).name}\nاليوم الساعة ${slot} • غرفة ${D.room}\nامسح الـ QR في الكشك عند المدخل وتاخذ رقمك.`, qr: 'HSP-BOOK:' + b.code }); AB.wa(d, { to: doc, name: D.full, kind: 'doctor', text: `مريض جديد في جدولك اليوم ${slot}: ${me().name} (حجز من التطبيق).` }); return b; });
+    UI.waToast('الحجز وكود الدخول انبعتوا على الواتساب'); return UI.modal('calendar-check', 't-green', 'تم الحجز!', `${D.full} • اليوم ${slot}`, `<div style="display:flex;justify-content:center">${UI.qr('HSP-BOOK:' + b.code, 200)}</div><div style="text-align:center;font-size:13px;color:var(--text2)">امسح الكود في الكشك عند المدخل، أو اكتب الكود <b style="font-size:18px;letter-spacing:.1em;color:var(--text)">${b.code}</b></div>`); }
+  if (ds.bqr) { const b = AB.read().bookings.find(x => x.id === ds.bqr); return UI.modal('qr-code', 't-accent', 'كود الدخول', 'امسحه في الكشك', `<div style="display:flex;justify-content:center">${UI.qr('HSP-BOOK:' + b.code, 200)}</div><div style="text-align:center;font-size:20px;font-weight:700;letter-spacing:.12em">${b.code}</div>`); }
+});
+AB.on(() => { if (!['book', 'search'].includes(V.v)) render(); });
+AB.live(1000);
+setInterval(() => { if (V.v === 'track' || (V.v === 'home' || V.v === 'tab') && tab === 'home') render(); }, 2000);
+V = { v: 'tab' }; render();
+</script>
+</body>
+</html>

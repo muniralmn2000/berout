@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الهيكل التنظيمي — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/org.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.ban{border-radius:24px;padding:22px 26px;color:#fff;background:radial-gradient(600px 260px at 10% 0%,rgba(91,155,213,.45),transparent 60%),linear-gradient(120deg,#071631,#0a1f44 45%,#173d7d);display:flex;gap:20px;align-items:center;margin-bottom:20px;box-shadow:0 20px 50px rgba(10,31,68,.3)}
+.ban .lm svg{width:70px;height:70px}
+.ban h1{font-size:26px;font-weight:700}
+.ban p{opacity:.85;font-size:13.5px}
+.ban .st{display:flex;gap:10px;margin-inline-start:auto}
+.ban .st div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:10px 16px;text-align:center;font-size:12px}
+.ban .st b{display:block;font-size:24px}
+.top{display:flex;flex-direction:column;align-items:center;gap:0;margin-bottom:6px}
+.gm{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:center;width:min(980px,100%)}
+.node{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px 16px;display:flex;gap:12px;align-items:center;transition:.15s;position:relative}
+a.node:hover{box-shadow:var(--shadow-lg),0 0 0 2px var(--sky-l);transform:translateY(-2px)}
+.node b{font-size:14px;font-weight:700;display:block;line-height:1.4}
+.node small{font-size:12px;color:var(--text3);display:block}
+.node .k{font-size:12px;color:var(--accent);font-weight:600}
+.node.boss{background:var(--grad);color:#fff;padding:18px 26px;flex-direction:column;text-align:center;gap:6px;min-width:260px}
+.node.boss small{color:#c4d6ef}.node.boss .k{color:#8ec0f0}
+.node.boss .ico{background:rgba(255,255,255,.15);color:#fff;width:52px;height:52px;border-radius:16px}
+.hl{height:2px;background:var(--line3)}
+.vl{width:2px;height:26px;background:var(--line3);margin:0 auto}
+.bar3{width:calc(100% - 340px);margin:0 auto;height:2px;background:var(--line3)}
+.cols{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:10px}
+.dh{border-radius:18px;color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow-lg)}
+.dh .ico{background:rgba(255,255,255,.16);color:#fff;width:44px;height:44px;border-radius:14px}
+.dh b{font-size:15px}.dh small{display:block;opacity:.8;font-size:12px}
+.units{display:grid;gap:8px}
+.col.med .units{grid-template-columns:1fr 1fr}
+.u{padding:11px 12px;gap:10px}
+.u .ico{width:36px;height:36px;border-radius:11px}
+.u b{font-size:13px}
+.node .role{position:absolute;top:8px;left:8px;font-size:10px;font-weight:700;padding:1px 7px;border-radius:99px;height:auto;display:none!important}
+body.showroles .node .role{display:inline-flex!important}
+.legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 10px;font-size:12.5px;color:var(--text2)}
+@media (max-width:1150px){.col.med .units{grid-template-columns:1fr}}
+@media (max-width:900px){.cols{grid-template-columns:1fr}.gm{grid-template-columns:1fr}.bar3{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <div class="ban"><span class="lm" id="lm"></span><div><h1>الهيكل التنظيمي والإداري</h1><p>المنظومة مبنية على الهيكل المعتمد في خطاب المستشفى رقم م.ب 1240-2026 بتاريخ 18/11/2026 — كل وحدة مربوطة بشاشتها، ومؤشرها لحظي، وصلاحياتها حسب الاختصاص الوظيفي</p></div><div class="st" id="st"></div></div>
+    <div class="legend"><button class="btn sm" id="roles"><i data-lucide="key-round"></i>إظهار الصلاحيات لكل وحدة</button><button class="btn sm" id="pdf"><i data-lucide="file-down"></i>الهيكل PDF</button><span class="live" style="margin-inline-start:auto">المؤشرات مباشرة من كل الأقسام</span></div>
+    <section class="top" id="top"></section>
+    <div class="vl"></div><div class="bar3"></div>
+    <section class="cols" id="cols"></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+document.querySelector('.ban h1').textContent = 'الهيكل التنظيمي والإداري — ' + HOSP.name;
+$('lm').innerHTML = UI.MARK;
+const ROLE = Object.fromEntries(HD.ROLES.map(r => [r.id, r]));
+const node = (u, d, cls) => `<a class="node ${cls || ''}" href="${u.href}"><span class="ico ${cls === 'boss' ? '' : 't-accent'}"><i data-lucide="${u.ic}"></i></span><div style="min-width:0"><b>${u.name}</b>${cls === 'boss' ? `<small>${u.desc}</small>` : ''}<span class="k">${u.kpi(d)}</span></div><span class="role chip ${(ROLE[u.role] || {}).c ? ROLE[u.role].c.replace('t-', '') : ''}">${(ROLE[u.role] || {}).name || ''}</span></a>`;
+function render() {
+  const d = AB.read(), U = ORG.units(), G = ORG.ORG;
+  $('st').innerHTML = `<div>الإدارات<b>${G.length}</b></div><div>الأقسام والوحدات<b>${U.length}</b></div><div>شاشات شغالة<b>${new Set(U.map(u => u.href.split('?')[0])).size}</b></div>`;
+  const gm = U.filter(u => u.g.id === 'gm');
+  $('top').innerHTML = `<div class="gm">${node(gm[1], d)}${node(gm[0], d, 'boss')}${node(gm[2], d)}</div>`;
+  const colors = { adm: 'linear-gradient(135deg,#102c5e,#173d7d)', fin: 'linear-gradient(135deg,#173d7d,#1d5fb4)', med: 'linear-gradient(135deg,#0b5547,#0e7c66)' };
+  $('cols').innerHTML = G.filter(g => g.id !== 'gm').map((g, i) => `<div class="col ${g.id === 'med' ? 'med' : ''}"><div class="dh" style="background:${colors[g.id]}"><span class="ico"><i data-lucide="${g.ic}"></i></span><div><small>${i + 1}. الإدارة</small><b>${g.name}</b><small>${g.units.length} أقسام ووحدات</small></div></div><div class="units">${U.filter(u => u.g.id === g.id).map(u => node(u, d, 'u')).join('')}</div></div>`).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('#roles,#pdf'); if (!t) return;
+  if (t.id === 'roles') { document.body.classList.toggle('showroles'); t.classList.toggle('primary'); return; }
+  if (t.id === 'pdf') { const d = AB.read(); return PDF.doc({ file: 'الهيكل-التنظيمي-' + HOSP.short + '.pdf', title: 'الهيكل التنظيمي والإداري — ' + HOSP.name, no: 'م.ب 1240-2026', table: { head: ['الإدارة', 'القسم / الوحدة', 'الشاشة في المنظومة', 'الصلاحية'], rows: ORG.units().map(u => [u.g.name, u.name, u.desc, (ROLE[u.role] || {}).name || '']) }, sigs: [{ label: 'المدير العام', name: 'بالقاسم سالم اعميش' }, { label: 'المنفّذ', name: 'CHESS TECH & MARKETING' }] }); }
+});
+AB.on(render); setInterval(render, 15000); render();
+</script>
+</body>
+</html>

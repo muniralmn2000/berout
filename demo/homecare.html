@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الرعاية المنزلية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.map{height:460px}
+.rq{display:flex;gap:12px;padding:13px 18px;align-items:center}
+.rq+.rq{border-top:1px solid #f4f5f7}
+.rq.on{background:var(--accent-bg)}
+.tm{display:flex;gap:10px;align-items:center;padding:12px 18px}
+.tm+.tm{border-top:1px solid #f4f5f7}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الرعاية المنزلية</h1><p>طلبات زيارة الطبيب والتمريض وسحب الدم بالبيت — من التطبيق والواتساب والاستشارات، والفرق على الخريطة لحظياً</p></div>
+      <div class="end"><button class="btn primary" id="add"><i data-lucide="plus"></i>طلب جديد</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-21">
+      <div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="map"></i>الفرق على خريطة بنغازي</h3><span class="end live">مباشر</span></div><div class="map" id="map"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="car"></i>الفرق</h3></div><div id="teams"></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="inbox"></i>الطلبات</h3><span class="end meta" id="rm"></span></div><div id="rq"></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const ST = { new: ['جديد — يتوزع آلي خلال ثواني', 'amber'], sched: ['مجدول', ''], enroute: ['الفريق في الطريق', 'blue'], onsite: ['الفريق عند المريض', 'violet'], done: ['خلصت', 'green'] };
+function teamPos(d, T) { const h = d.homecare.find(x => x.team === T.id && ['enroute', 'onsite'].includes(x.status)); if (!h) return { x: T.x, y: T.y, h: null }; if (h.status === 'onsite') return { x: h.x, y: h.y, h }; const p = AB.legPos(h.leg); return { x: p.x, y: p.y, h }; }
+function map(d) {
+  const act = d.homecare.filter(h => !['done', 'sched'].includes(h.status));
+  const pins = act.map(h => `<g transform="translate(${h.x} ${h.y})"><circle r="16" fill="${h.status === 'new' ? '#ea580c' : '#db2777'}" opacity=".15"/><path d="M0 -14c-6 0-10 4-10 9 0 7 10 15 10 15s10-8 10-15c0-5-4-9-10-9z" fill="${h.status === 'new' ? '#ea580c' : '#db2777'}"/><circle cy="-5" r="3.5" fill="#fff"/></g>`).join('');
+  const cars = HD.HOME_TEAMS.map(T => { const p = teamPos(d, T); if (!p.h) return ''; const lg = p.h.status === 'enroute' && p.h.leg ? `<line x1="${p.x}" y1="${p.y}" x2="${p.h.x}" y2="${p.h.y}" stroke="#db2777" stroke-width="2.5" stroke-dasharray="6 6"/>` : ''; return `${lg}<g transform="translate(${p.x} ${p.y})"><circle r="15" fill="#fff" stroke="#db2777" stroke-width="3"/><text y="5" text-anchor="middle" font-size="12" font-weight="700" fill="#db2777" font-family="IBM Plex Sans Arabic">${T.id}</text></g>`; }).join('');
+  $('map').innerHTML = HD.mapSvg(pins + cars);
+}
+function render() {
+  const d = AB.read(), L = d.homecare.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.at - a.at);
+  UI.kpis($('kpis'), [['house-plus', 't-pink', 'زيارات اليوم', d.homecare.length + AB.pad(17), 'طبيب • تمريض • سحب دم'], ['navigation', 't-blue', 'فرق في الطريق', d.homecare.filter(h => h.status === 'enroute').length, 'من 3 فرق'], ['test-tube', 't-violet', 'عينات للمختبر', d.homecare.filter(h => h.kind === 'lab' && h.status === 'done').length + AB.pad(6), 'توصل المختبر بالكود'], ['banknote', 't-green', 'دخل اليوم', UI.money(d.homecare.filter(h => h.status === 'done').reduce((s, h) => s + h.price, 0) + AB.pad(1840)), 'في فواتير المرضى']]);
+  map(d);
+  $('teams').innerHTML = HD.HOME_TEAMS.map(T => { const p = teamPos(d, T); return `<div class="tm"><span class="ico t-pink"><i data-lucide="car" class="sm"></i></span><div><b style="font-weight:600">${T.name} — ${T.kind}</b><small style="display:block;color:var(--text3);font-size:12.5px">${T.crew.join(' • ')} • ${T.car}</small></div><span class="chip ${p.h ? (p.h.status === 'onsite' ? 'violet' : 'blue') : 'green'}" style="margin-inline-start:auto">${p.h ? (p.h.status === 'onsite' ? 'عند ' + AB.patName(d, p.h.mrn).split(' ')[0] : 'يوصل ' + AB.etaMin(p.h) + ' د') : 'متاح في المستشفى'}</span></div>`; }).join('');
+  $('rm').textContent = `${L.filter(h => h.status !== 'done').length} مفتوح`;
+  $('rq').innerHTML = L.map(h => { const S = HD.HOME_SVC[h.kind], p = AB.person(d, h.mrn), T = HD.HOME_TEAMS.find(t => t.id === h.team);
+    return `<div class="rq"><span class="ico t-pink"><i data-lucide="${S[2]}"></i></span><div style="min-width:0;flex:1"><b style="font-weight:600">${UI.esc(p.name)} <small class="muted" style="font-weight:400">• ${h.no}</small></b><small style="display:block;color:var(--text3);font-size:12.5px">${S[0]} • ${h.area} • ${h.when}${h.tests.length ? ' • ' + h.tests.map(t => HD.test(t).name.split(' ')[0]).join('، ') : ''}${h.notes ? ' • ' + UI.esc(h.notes) : ''}</small>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="chip ${ST[h.status][1]}">${ST[h.status][0]}</span>${T ? `<span class="chip">${T.name}</span>` : ''}${h.status === 'enroute' ? `<span class="chip blue">${AB.etaMin(h)} د</span>` : ''}</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px">${h.status === 'new' || h.status === 'sched' ? HD.HOME_TEAMS.map(t => `<button class="btn sm" data-go="${h.id}:${t.id}">${t.id}</button>`).join('') : h.status === 'onsite' ? `<button class="btn sm primary" data-done="${h.id}"><i data-lucide="check"></i>خلصت</button>` : ''}</div></div>`; }).join('') || '<div class="empty">ما فيش طلبات</div>';
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-done],#add,[data-addgo]'); if (!t) return; const ds = t.dataset;
+  if (ds.go) { const [id, tm] = ds.go.split(':'); AB.update(d => AB.homeAdvance(d, id, 'enroute', tm)); return UI.toast('الفريق طالع — المريض وصله رسالة فيها اسم الفريق ووقت الوصول'); }
+  if (ds.done) { AB.update(d => AB.homeAdvance(d, ds.done, 'done')); return UI.toast('الزيارة خلصت — الملاحظات في الملف والمبلغ في الفاتورة'); }
+  if (t.id === 'add') return UI.modal('house-plus', 't-pink', 'طلب رعاية منزلية', 'من الهاتف أو الاستقبال', `<div class="field"><label>المريض</label><select class="input" id="np">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="grid2" style="gap:10px"><div class="field"><label>الخدمة</label><select class="input" id="nk">${Object.entries(HD.HOME_SVC).map(([k, v]) => `<option value="${k}">${v[0]} — ${v[1]} د.ل</option>`).join('')}</select></div><div class="field"><label>المنطقة</label><select class="input" id="na">${HD.AREAS.map(a => `<option>${a[0]}</option>`).join('')}</select></div></div><div class="field"><label>ملاحظة</label><input class="input" id="nn" placeholder="مثلاً: كبير في السن، الدور الثاني"></div>`, '<button class="btn primary" data-addgo><i data-lucide="check"></i>سجّل</button>');
+  if ('addgo' in ds) { AB.update(d => AB.homeReq(d, { mrn: $('np').value, kind: $('nk').value, area: $('na').value, notes: $('nn').value })); UI.close(); return UI.toast('الطلب تسجل — يتوزع على أقرب فريق متاح'); }
+});
+AB.on(render); AB.live(1500); setInterval(() => map(AB.read()), 1000); render();
+</script>
+</body>
+</html>

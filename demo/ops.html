@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مركز القيادة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.top3{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:16px;margin-bottom:16px}
+.mapb{height:300px;position:relative}
+.mapb .map{position:absolute;inset:0;border-radius:0}
+.wb{display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:13px;padding:5px 0}
+.ev{display:flex;gap:10px;align-items:flex-start;padding:10px 18px;font-size:13px;line-height:1.6}
+.ev+.ev{border-top:1px solid #f4f5f7}
+.ev .ico{width:30px;height:30px;border-radius:9px}
+.ev small{color:var(--text3);font-size:11.5px;white-space:nowrap;margin-inline-start:auto}
+.codes{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 18px}
+.codes button{height:52px;border-radius:13px;color:#fff;font-weight:700;font-size:13.5px;display:flex;align-items:center;justify-content:center;gap:8px}
+.trib{display:flex;height:40px;border-radius:12px;overflow:hidden;margin:4px 0 10px}
+.trib i{display:grid;place-items:center;color:#fff;font-style:normal;font-weight:700;font-size:13px;min-width:24px}
+.al{display:flex;gap:10px;align-items:center;padding:10px 18px;font-size:13px}
+.al+.al{border-top:1px solid #f4f5f7}
+@media (max-width:1200px){.top3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>مركز القيادة</h1><p>المستشفى كله في شاشة وحدة: الطوارئ، والإسعاف، والأسرّة، والعيادات، والعمليات، والتنبيهات — لحظة بلحظة</p></div>
+      <div class="end"><span class="live">مباشر</span><b id="clk" style="font-size:22px"></b></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="card" id="dutyCard" style="margin-bottom:16px"></section>
+    <section class="top3">
+      <div class="card"><div class="card-h"><h3><i data-lucide="ambulance"></i>الإسعاف على الخريطة</h3><a class="meta" href="dispatch.html" style="color:var(--accent);font-weight:600">مركز الإسعاف ←</a></div><div class="mapb"><div class="map" id="map"></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="siren"></i>الطوارئ توا</h3><a class="meta" href="er.html" style="color:var(--accent);font-weight:600">القسم ←</a></div><div class="card-b" id="er"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="megaphone"></i>الأكواد والإنذارات</h3></div><div class="codes">
+        <button style="background:#1d4ed8" data-code="blue"><i data-lucide="heart-pulse"></i>كود أزرق</button><button style="background:#b91c1c" data-code="red"><i data-lucide="flame"></i>كود أحمر — حريق</button>
+        <button style="background:#c2410c" data-code="orange"><i data-lucide="users"></i>إصابات جماعية</button><button style="background:#be185d" data-code="pink"><i data-lucide="baby"></i>طفل مفقود</button>
+        <button style="background:#7f1d1d;grid-column:1/-1" data-code="evac"><i data-lucide="door-open"></i>إخلاء المبنى</button></div><div id="alst" style="padding:0 18px 14px"></div></div>
+    </section>
+    <section class="grid3">
+      <div class="card"><div class="card-h"><h3><i data-lucide="bed-double"></i>الإشغال حسب القسم</h3><a class="meta" href="wards.html" style="color:var(--accent);font-weight:600">الأسرّة ←</a></div><div class="card-b" id="wards"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="bell"></i>تنبيهات تحتاج تدخل</h3></div><div id="alerts"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="activity"></i>اللي صاير توا</h3></div><div id="feed" style="max-height:400px;overflow:auto"></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side')); UI.clock($('clk'));
+const TXT = { blue: 'فريق الإنعاش للموقع فوراً', red: 'دخان في المطبخ — الدور الأرضي، فريق الإطفاء الداخلي', orange: 'حادث جماعي — كل الأطباء الاحتياط للطوارئ', pink: 'طفل 5 سنين قميص أزرق — كل البوابات تتقفل', evac: 'إخلاء الدور الثالث — اتبعوا خطة الإخلاء' };
+const WHERE = { blue: 'الباطنة سرير 3', red: 'المطبخ', orange: 'الطوارئ', pink: 'العيادات الخارجية', evac: 'الدور الثالث' };
+function render() {
+  const d = AB.read(), all = HD.bedIds(), occ = all.filter(b => d.beds[b] && d.beds[b].status === 'occ').length;
+  UI.dutyPanel($('dutyCard'), d.onDuty, { title: 'كل الطاقم — الحضور الآن (من البصمة)', height: 230, max: 80 });
+  const er = d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status)), sos = d.sos.filter(s => !['arrived', 'cancel'].includes(s.status));
+  const today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey()), rev = d.invoices.filter(i => i.status === 'paid' && AB.todayKey(i.paidAt || i.at) === AB.todayKey()).reduce((s, i) => s + AB.invTotal(i), 0);
+  UI.kpis($('kpis'), [['users', 't-accent', 'مرضى داخل المستشفى', occ + er.length + today.filter(b => ['waiting', 'in'].includes(b.status)).length, `${occ} منوّمين • ${er.length} طوارئ`], ['bed-double', 't-blue', 'إشغال الأسرّة', Math.round(occ / all.length * 100) + '%', `${all.length - occ} سرير متاح`], ['ambulance', 't-red', 'إسعاف نشط', sos.length, `${HD.UNITS.filter(u => (d.units[u.id] || {}).status !== 'busy').length} سيارات متاحة`], ['stethoscope', 't-green', 'زيارات العيادات', today.length, `${today.filter(b => b.status === 'done').length} خلصوا`], ['banknote', 't-gold', 'دخل اليوم', UI.money(rev + AB.pad(41300)), 'لحظي']]);
+  let g = ''; sos.forEach(s => { if (s.status !== 'transport') g += `<circle cx="${s.x}" cy="${s.y}" r="9" fill="${s.status === 'new' ? '#dc2626' : '#2563eb'}" stroke="#fff" stroke-width="3"/>`; });
+  HD.UNITS.forEach(u => { const st = d.units[u.id] || {}, p = AB.unitPos(d, u.id); if (st.status === 'busy') g += `<g transform="translate(${p.x} ${p.y})"><rect x="-15" y="-11" width="30" height="22" rx="7" fill="#ea580c" stroke="#fff" stroke-width="2"/><text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${u.id}</text></g>`; });
+  $('map').innerHTML = HD.mapSvg(g);
+  const tc = [1, 2, 3, 4, 5].map(n => er.filter(e => e.triage === n).length), tot = Math.max(1, er.length), wait = er.filter(e => e.status === 'waiting');
+  $('er').innerHTML = `<div class="trib">${tc.map((c, i) => c ? `<i class="tri${i + 1}" style="width:${c / tot * 100}%">${c}</i>` : '').join('')}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px"><div style="background:var(--soft);border-radius:12px;padding:10px"><span class="muted">ينتظروا</span><b style="display:block;font-size:22px">${wait.length}</b></div><div style="background:var(--soft);border-radius:12px;padding:10px"><span class="muted">أسرّة مشغولة</span><b style="display:block;font-size:22px">${er.filter(e => e.bed).length}/12</b></div><div style="background:var(--soft);border-radius:12px;padding:10px"><span class="muted">إسعاف جاي</span><b style="display:block;font-size:22px;color:var(--red)">${er.filter(e => e.status === 'incoming').length}</b></div><div style="background:var(--soft);border-radius:12px;padding:10px"><span class="muted">أطول انتظار</span><b style="display:block;font-size:22px">${wait.length ? Math.max(...wait.map(e => Math.round((Date.now() - (e.arrivedAt || e.at)) / 60000))) : 0} د</b></div></div>`;
+  $('alst').innerHTML = d.alert && !d.alert.ended ? `<div style="background:var(--red-bg);border-radius:12px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:10px"><i data-lucide="siren" style="color:var(--red)"></i><div style="flex:1"><b>${d.alert.title}</b><br><small class="muted">${Object.keys(d.alert.acks || {}).length} شاشات استلمت • ${AB.ago(d.alert.at)}</small></div><button class="btn sm" data-end><i data-lucide="check"></i>انتهى</button></div>` : '<small class="muted">ما فيش إنذار نشط — الكود يطلع في كل شاشات الموظفين فوراً</small>';
+  $('wards').innerHTML = HD.WARDS.map(w => { const ids = all.filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length, p = Math.round(o / ids.length * 100); return `<div class="wb"><span>${w.name}</span><div class="bar" style="height:8px"><i style="width:${p}%;background:${p > 90 ? 'var(--red)' : p > 75 ? 'var(--amber)' : w.c}"></i></div><b style="font-size:12.5px">${o}/${ids.length}</b></div>`; }).join('');
+  const A = [];
+  wait.filter(e => (Date.now() - (e.arrivedAt || e.at)) / 60000 > ({ 1: 0, 2: 10, 3: 30, 4: 60, 5: 120 })[e.triage]).forEach(e => A.push(['red', 'clock-alert', `الطوارئ: ${e.name} (فرز ${e.triage}) تجاوز وقت الانتظار`]));
+  d.nurse.filter(c => c.status === 'new' && Date.now() - c.at > 3 * 60000).forEach(c => A.push(['amber', 'bell-ring', `نداء تمريض بدون رد من ${Math.round((Date.now() - c.at) / 60000)} د — ${HD.bedLabel(c.bed)}`]));
+  d.orders.filter(o => o.result && o.result.flag === 'high' && AB.todayKey(o.at) === AB.todayKey()).slice(0, 2).forEach(o => A.push(['violet', 'flask-conical', `قيمة مرتفعة: ${HD.test(o.test).name} — ${AB.patName(d, o.mrn)}`]));
+  A.push(['amber', 'package-x', 'الصيدلية: إنسولين جلارجين تحت الحد الأدنى']); A.push(['blue', 'zap', 'المولد 2: صيانة دورية بعد 40 ساعة تشغيل']);
+  $('alerts').innerHTML = A.slice(0, 8).map(([c, ic, t]) => `<div class="al"><span class="ico t-${c}" style="width:30px;height:30px"><i data-lucide="${ic}" class="sm"></i></span>${UI.esc(t)}</div>`).join('');
+  $('feed').innerHTML = d.events.slice(-25).reverse().map(e => `<div class="ev"><span class="ico t-gray"><i data-lucide="${e.icon || 'dot'}" class="sm"></i></span><span>${UI.esc(e.text)}</span><small>${AB.fmt(e.at)}</small></div>`).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-code],[data-end]'); if (!t) return;
+  if (t.dataset.code) { const c = t.dataset.code; AB.update(d => AB.raise(d, c, TXT[c], WHERE[c])); return UI.toast('الكود طلع في كل شاشات الموظفين — وفي تابلت المرضى لو إخلاء'); }
+  if ('end' in t.dataset) { AB.update(d => { d.alert.ended = Date.now(); AB.log(d, 'circle-check', `انتهى ${d.alert.title}`, 'alert'); }); }
+});
+AB.on(render); AB.live(1500); setInterval(() => { const d = AB.read(); render(); }, 3000); render();
+</script>
+</body>
+</html>

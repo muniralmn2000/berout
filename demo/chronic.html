@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأمراض المزمنة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.progs{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+.pg{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:.15s}
+.pg.on{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
+.pg b{font-size:22px;font-weight:700}
+.pg small{font-size:12px;color:var(--text3)}
+.ct td{padding:10px 12px!important;font-size:13px}
+.ct tr{cursor:pointer}
+.dl{font-weight:700;font-size:12px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.dl.r{background:var(--red);color:#fff}.dl.a{background:var(--amber-bg);color:var(--amber-t)}.dl.g{background:var(--green-bg);color:#047857}
+.rq{padding:13px 16px;display:flex;flex-direction:column;gap:8px}
+.rq+.rq{border-top:1px solid #f4f5f7}
+.rq.new{background:linear-gradient(90deg,transparent,#fff7ed)}
+.rq.short{background:linear-gradient(90deg,transparent,#fef2f2)}
+.stp{display:flex;gap:4px}
+.stp i{flex:1;height:5px;border-radius:4px;background:var(--soft2)}
+.stp i.ok{background:var(--green)}
+@media (max-width:1300px){.progs{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>متابعة الأمراض المزمنة</h1><p>مرضى السكري والضغط والقلب والربو والكلى — القراءات، الالتزام بالدواء، والدواء قبل ما يخلص يتجدد ويوصل لحد البيت</p></div>
+      <div class="end"><button class="btn" id="sim"><i data-lucide="message-circle"></i>محاكاة: مريض يطلب دواءه بالواتساب</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="progs" id="progs"></section>
+    <section class="g-21" style="grid-template-columns:1.7fr 1fr">
+      <div class="card"><div class="card-h"><h3><i data-lucide="users"></i>المرضى في البرنامج</h3><span class="meta">اضغط على مريض تشوف القراءات والأدوية</span></div><div style="overflow-x:auto"><table class="table ct"><thead><tr><th>المريض</th><th>البرنامج</th><th>آخر قراءة</th><th>الالتزام</th><th>أقرب دواء يخلص</th><th>المراجعة</th></tr></thead><tbody id="tb"></tbody></table></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="repeat"></i>طلبات تجديد الدواء</h3><span class="end live">من الواتساب والتطبيق</span></div><div id="rq"></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let prog = 'all';
+/* البرامج: [الرمز، الاسم، الأيقونة، كلمات في الأمراض المزمنة، القراءة، الوحدة، الهدف، الأدوية] */
+const P = [
+  ['dm', 'السكري', 'droplet', /سكري/, 'السكر الصايم', 'mg/dL', [70, 130], ['ميتفورمين 500']], ['htn', 'الضغط', 'heart-pulse', /ضغط/, 'الضغط الانقباضي', 'mmHg', [100, 140], ['أملوديبين 5']],
+  ['heart', 'القلب', 'heart', /قلب/, 'الكوليسترول الضار LDL', 'mg/dL', [40, 100], ['أتورفاستاتين 20']], ['asth', 'الربو', 'wind', /ربو/, 'نوبات في الشهر', 'نوبة', [0, 2], ['سالبوتامول بخاخ']],
+  ['ckd', 'الكلى', 'filter', /كلوي|كلى/, 'الكرياتينين', 'mg/dL', [.6, 1.5], ['أملوديبين 5']], ['thy', 'الغدة والدهون', 'activity', /غدة|دهون/, 'TSH / LDL', '', [0, 100], ['أتورفاستاتين 20']],
+];
+const rnd = k => ((k * 9301 + 49297) % 233280) / 233280;
+const pts = () => HD.PATIENTS.filter(p => p.chronic.some(c => P.some(x => x[3].test(c)))).map(p => {
+  const progs = P.filter(x => p.chronic.some(c => x[3].test(c))), k = +p.mrn.slice(-3), main = progs[0];
+  const meds = [...new Set(progs.flatMap(x => x[7]).concat(p.mrn === '100480' || p.mrn === '100593' ? ['إنسولين جلارجين'] : []))].map((m, i) => ({ m, left: p.mrn === '100480' && m.includes('إنسولين') ? 3 : 2 + Math.floor(rnd(k + i * 7) * 27) }));
+  const base = { dm: 128, htn: 134, heart: 98, asth: 2, ckd: 1.5, thy: 90 }[main[0]] * (k % 4 === 0 ? 1.25 : 1), hist = Array.from({ length: 6 }, (_, i) => +(base * (1.12 - i * .03 + (rnd(k + i) - .5) * .12)).toFixed(main[0] === 'ckd' ? 1 : 0));
+  const last = hist[5], ok = last >= main[6][0] && last <= main[6][1];
+  return { p, progs, main, meds, hist, last, ok, adh: 62 + Math.floor(rnd(k * 3) * 37), next: Date.now() + (3 + k % 40) * 864e5 };
+});
+function stock() { try { const s = UI.load('hosp.pharm.stock', null); if (s) return s; } catch (e) {} return HD.DRUGS.map(x => Object.assign({}, x)); }
+function render() {
+  const d = AB.read(), L = pts(), F = L.filter(x => prog === 'all' || x.progs.some(y => y[0] === prog)), R = d.refills.slice().sort((a, b) => (a.status === 'delivered') - (b.status === 'delivered') || b.at - a.at);
+  UI.kpis($('kpis'), [['users', 't-accent', 'مرضى البرامج', L.length + AB.pad(1240), '6 برامج متابعة'], ['target', 't-green', 'تحت السيطرة', Math.round(L.filter(x => x.ok).length / L.length * 100) + '%', 'القراءة ضمن الهدف'], ['pill', 't-red', 'دواء يخلص خلال 5 أيام', L.filter(x => x.meds.some(m => m.left <= 5)).length, 'المنظومة تذكرهم وحدها'], ['repeat', 't-amber', 'طلبات تجديد مفتوحة', R.filter(r => r.status !== 'delivered').length, `${R.filter(r => r.status === 'delivered').length + AB.pad(86)} توصلت هذا الشهر`]]);
+  $('progs').innerHTML = P.map(([k, n, ic]) => { const c = L.filter(x => x.progs.some(y => y[0] === k)); return `<div class="pg ${prog === k ? 'on' : ''}" data-pg="${k}"><span class="ico t-accent"><i data-lucide="${ic}"></i></span><small>${n}</small><b>${c.length + { dm: 412, htn: 538, heart: 164, asth: 97, ckd: 31, thy: 120 }[k]}</b><small>${c.length ? Math.round(c.filter(x => x.ok).length / c.length * 100) + '% تحت السيطرة' : '—'}</small></div>`; }).join('');
+  $('tb').innerHTML = F.map(x => { const m = x.meds.slice().sort((a, b) => a.left - b.left)[0]; return `<tr data-p="${x.p.mrn}"><td><div style="display:flex;gap:9px;align-items:center">${UI.av(x.p.name, 32)}<div><b style="font-weight:600">${x.p.name}</b><small style="display:block;color:var(--text3);font-size:11.5px">${x.p.age} سنة • ${x.p.phone}</small></div></div></td><td>${x.progs.map(y => `<span class="chip">${y[1]}</span>`).join(' ')}</td><td><b style="color:${x.ok ? 'var(--green)' : 'var(--red)'}">${x.last}</b> <small class="muted">${x.main[5]}</small></td><td><div class="bar" style="width:70px;display:inline-block;vertical-align:middle"><i style="width:${x.adh}%;background:${x.adh < 75 ? 'var(--amber)' : 'var(--green)'}"></i></div> <small>${x.adh}%</small></td><td><span class="dl ${m.left <= 5 ? 'r' : m.left <= 10 ? 'a' : 'g'}">${m.m} — ${m.left} يوم</span></td><td class="muted">${AB.dateLabel(x.next)}</td></tr>`; }).join('');
+  const S = stock(), st = n => (S.find(x => x.name === n) || { stock: 99, min: 0 });
+  $('rq').innerHTML = R.map(r => { const p = AB.person(d, r.mrn), s = st(r.drug), order = ['new', 'approved', 'ready', 'delivered'], i = Math.max(0, order.indexOf(r.status === 'short' ? 'approved' : r.status)), low = s.stock < r.qty || s.stock < s.min;
+    return `<div class="rq ${r.status === 'new' ? 'new' : r.status === 'short' ? 'short' : ''}"><div style="display:flex;gap:10px;align-items:center"><span class="ico ${r.drug.includes('إنسولين') ? 't-red' : 't-green'}"><i data-lucide="${r.drug.includes('إنسولين') ? 'syringe' : 'pill'}"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${r.drug} × ${r.qty}</b><small style="display:block;color:var(--text3);font-size:12px">${UI.esc(p.name)} • ${r.no} • ${({ whatsapp: 'واتساب', app: 'التطبيق', call: 'هاتف' })[r.via]} • ${AB.ago(r.at)}${r.note ? ' • "' + UI.esc(r.note) + '"' : ''}</small></div></div>
+      <div class="stp">${order.map((_, k) => `<i class="${k <= i ? 'ok' : ''}"></i>`).join('')}</div>
+      ${r.status === 'new' ? `<div style="display:flex;gap:6px;align-items:center;font-size:12px"><span class="chip ${low ? 'red' : 'green'}">المخزون: ${s.stock}${low ? ' — ناقص' : ''}</span><button class="btn sm primary" style="margin-inline-start:auto" data-ap="${r.id}"><i data-lucide="check"></i>جدّد الوصفة</button></div>`
+      : r.status === 'short' ? `<div style="font-size:12.5px;color:var(--red);font-weight:600">ناقص في صيدلية المستشفى — اختار كيف نوفروه:</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-src="${r.id}:F2">من صيدلية الرحمة 24 ساعة (شريك) — 40 د</button><button class="btn sm" data-src="${r.id}:SUP">طلب عاجل من المورد — 3 س</button></div>`
+      : r.status === 'approved' ? `<button class="btn sm primary" data-rd="${r.id}"><i data-lucide="package-check"></i>جاهز — ${r.deliver ? 'سلّمه للمندوب' : 'للاستلام'}</button>`
+      : r.status === 'ready' ? `<button class="btn sm" data-dv="${r.id}"><i data-lucide="${r.deliver ? 'bike' : 'hand'}"></i>${r.deliver ? 'المندوب وصّله' : 'المريض استلمه'}</button>` : `<span class="chip green">وصل ${AB.fmt(r.deliveredAt || r.at)}${r.source ? ' • من ' + r.source : ''}</span>`}</div>`; }).join('') || '<div class="empty">ما فيش طلبات</div>';
+  UI.icons();
+}
+function detail(mrn) {
+  const x = pts().find(y => y.p.mrn === mrn), M = ['يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر'];
+  UI.modal(x.main[2], 't-accent', x.p.name, `${x.progs.map(y => y[1]).join(' + ')} • ${x.p.phone}`, `
+    <div><b style="font-size:13px">${x.main[4]} — آخر 6 شهور</b>${UI.line(x.hist, { labels: M, band: x.main[6], color: x.ok ? '#059669' : '#dc2626', h: 150 })}</div>
+    <div><div class="mini-t" style="margin-bottom:6px">الأدوية — كم يوم باقي عنده</div>${x.meds.map(m => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><i data-lucide="pill" class="sm" style="color:var(--accent)"></i><span style="flex:1">${m.m}</span><span class="dl ${m.left <= 5 ? 'r' : m.left <= 10 ? 'a' : 'g'}">${m.left} يوم</span>${m.left <= 10 ? `<button class="btn sm" data-req="${mrn}|${m.m}">اطلب تجديد</button>` : ''}</div>`).join('')}</div>
+    <div style="background:var(--green-bg);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.9">📲 على الواتساب: تذكير الدواء 3 مرات يومياً • طلب القراءة كل أسبوع • تذكير قبل ما يخلص الدواء بـ 5 أيام • المراجعة ${AB.dateLabel(x.next)}</div>`,
+    `<a class="btn" href="records.html?mrn=${mrn}"><i data-lucide="folder-heart"></i>الملف</a><button class="btn" data-ask="${mrn}"><i data-lucide="message-circle"></i>اطلب قراءة بالواتساب</button>`);
+}
+function stockAdd(name, n) { const S = stock(), s = S.find(x => x.name === name); if (s) s.stock += n; UI.save('hosp.pharm.stock', S); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-pg],[data-p],[data-ap],[data-src],[data-rd],[data-dv],#sim,[data-req],[data-ask]'); if (!t) return; const ds = t.dataset;
+  if (ds.pg) { prog = prog === ds.pg ? 'all' : ds.pg; return render(); }
+  if (ds.p) return detail(ds.p);
+  if (ds.ap) { const r = AB.read().refills.find(x => x.id === ds.ap), s = stock().find(x => x.name === r.drug) || { stock: 99, min: 0 }; const short = s.stock < r.qty || s.stock < s.min;
+    AB.update(d => { AB.refillAdvance(d, ds.ap, 'approved'); if (short) AB.refillAdvance(d, ds.ap, 'short'); }); return short ? UI.toast(`${r.drug} ناقص في المخزون — اختار مصدر التوفير`) : UI.waToast('الوصفة اتجددت — المريض وصلته رسالة'); }
+  if (ds.src) { const [id, src] = ds.src.split(':'), r = AB.read().refills.find(x => x.id === id);
+    AB.update(d => { const x = d.refills.find(y => y.id === id); x.source = src === 'F2' ? 'صيدلية الرحمة 24 ساعة' : 'المورد — مستودع الأدوية الوطني'; x.eta = src === 'F2' ? '40 دقيقة' : '3 ساعات'; AB.wa(d, { to: AB.person(d, x.mrn).phone, name: AB.patName(d, x.mrn), kind: 'med', text: `${x.drug} ناقص توا في صيدلية المستشفى — وفّرناه من ${x.source} ويوصلك خلال ${x.eta}. ما تقلقش 🤍` }); if (src === 'F2') AB.refer(d, { mrn: x.mrn, to: 'F2', items: [x.drug], doctor: 'D01', note: 'نقص في صيدلية المستشفى — توصيل للمريض', urgent: true, quiet: true }); else AB.log(d, 'truck', `أمر شراء عاجل: ${x.drug} × 50 من المورد`, 'pharmacy'); x.status = 'approved'; });
+    stockAdd(r.drug, src === 'F2' ? r.qty : 50); return UI.waToast(src === 'F2' ? 'الصيدلية الشريكة وصلها الطلب في بوابتها، والمريض تبلّغ بالوقت' : 'أمر الشراء انبعت، والمريض تبلّغ'); }
+  if (ds.rd) { AB.update(d => AB.refillAdvance(d, ds.rd, 'ready')); return UI.waToast('المريض وصله إن دواه جاهز'); }
+  if (ds.dv) { AB.update(d => { const r = d.refills.find(x => x.id === ds.dv); AB.refillAdvance(d, ds.dv, 'delivered'); AB.charge(d, r.mrn, 'دواء مزمن: ' + r.drug + (r.deliver ? ' + توصيل' : ''), (HD.DRUGS.find(x => x.name === r.drug) || { price: 20 }).price * r.qty + (r.deliver ? 10 : 0), 'pharmacy'); }); return UI.waToast('الدواء وصل — والمريض وصلته رسالة'); }
+  if (t.id === 'sim') { const x = pts().find(y => y.meds.some(m => m.left <= 5) && !AB.read().refills.some(r => r.mrn === y.p.mrn && r.status !== 'delivered')) || pts()[0], m = x.meds.sort((a, b) => a.left - b.left)[0];
+    AB.update(d => { AB.wa(d, { to: x.p.phone, name: x.p.name, kind: 'med-in', inbound: true, text: `السلام عليكم، ${m.m} قرب يخلص باقيلي ${m.left} أيام` }); AB.refill(d, { mrn: x.p.mrn, drug: m.m, via: 'whatsapp', note: 'باقيلي ' + m.left + ' أيام' }); AB.wa(d, { to: x.p.phone, name: x.p.name, kind: 'med', text: `وصلنا طلبك ✅ نجددوا ${m.m} ونبلغوك أول ما يجهز. تبيه توصيل للبيت؟` }); }); return UI.waToast(`${x.p.name} طلب ${m.m} بالواتساب — الطلب طلع هنا`); }
+  if (ds.req) { const [mrn, drug] = ds.req.split('|'); AB.update(d => AB.refill(d, { mrn, drug, via: 'app' })); UI.close(); return UI.toast('الطلب وصل الصيدلية'); }
+  if (ds.ask) { const p = AB.person(AB.read(), ds.ask); AB.update(d => AB.wa(d, { to: p.phone, name: p.name, kind: 'followup', text: `مرحبا ${p.name.split(' ')[0]} 👋 ابعتلنا آخر قراءة (السكر/الضغط) — ونشوفها مع الطبيب.` })); UI.close(); return UI.waToast('الرسالة انبعتت'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

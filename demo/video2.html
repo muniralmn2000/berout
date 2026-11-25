@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المنظومة في التشغيل الفعلي — مستشفى بيروت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Roboto+Slab:wght@800&display=swap" rel="stylesheet">
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/org.js"></script>
+<script src="js/help.js"></script>
+<script src="js/video2-scenes.js"></script>
+<style>
+:root{--bg:#050d1f}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:#fff;font-family:'IBM Plex Sans Arabic',sans-serif;overflow:hidden}
+.stage{position:fixed;inset:0;display:grid;place-items:center}
+canvas{width:min(100vw,177.78vh);height:min(56.25vw,100vh);display:block;background:#071631}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px 18px;display:flex;gap:10px;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.7));opacity:1;transition:opacity .3s}
+body.playing .bar{opacity:0}body.playing:hover .bar{opacity:1}
+.bar button{height:40px;padding:0 16px;border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 14px 'IBM Plex Sans Arabic';cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.bar button:hover{background:rgba(255,255,255,.22)}
+.bar button.pri{background:#2a6fc4}
+.bar button.rec{background:#c0392b}
+.seek{flex:1;height:8px;border-radius:9px;background:rgba(255,255,255,.18);position:relative;cursor:pointer;min-width:60px}
+.seek i{position:absolute;inset:0 auto 0 0;background:#5b9bd5;border-radius:9px;width:0}
+.tm{font-size:13px;color:#b9cde8;font-variant-numeric:tabular-nums;white-space:nowrap}
+.msg{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:rgba(10,31,68,.92);border:1px solid rgba(255,255,255,.15);padding:10px 18px;border-radius:12px;font-size:14px;display:none}
+body.narrating .bar{display:none}
+.panel{position:fixed;inset:0;background:rgba(3,9,22,.7);backdrop-filter:blur(6px);display:none;place-items:center;padding:16px;z-index:20}.panel.open{display:grid}
+.pn{background:#0d2350;border:1px solid rgba(255,255,255,.14);border-radius:24px;padding:28px 30px;max-width:640px;width:100%;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.pn h3{font-size:24px;margin-bottom:10px}.pn p{color:#c4d6ef;line-height:1.8;font-size:15px}.pn ul{margin:12px 0;padding-inline-start:20px;color:#9fb8da;font-size:14px;line-height:1.9}
+.pn .row{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.pn .big{flex:1;min-width:180px;min-height:54px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:700 15px 'IBM Plex Sans Arabic';cursor:pointer;display:grid;place-items:center;padding:8px 14px;text-align:center}
+.pn .big.pri{background:#c0392b;border-color:#c0392b}.pn .big:hover{filter:brightness(1.15)}.pn .note{font-size:13px;color:#8fa9cc}.pn .lnk{background:none;border:0;color:#8ec0f0;font:600 14px 'IBM Plex Sans Arabic';cursor:pointer;padding:6px 4px}
+.tp{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(980px,calc(100vw - 32px));background:rgba(5,13,31,.92);border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:18px 24px;display:none;z-index:15;box-shadow:0 20px 60px rgba(0,0,0,.5)}.tp.open{display:block}
+.tp-h{display:flex;gap:12px;align-items:center;font-size:14px;color:#9fb8da}.tp-h b{color:#ff6b6b}.tp-h #tpN{margin-inline-start:auto}.tp .dot{width:12px;height:12px;border-radius:50%;background:#ff4d4d;animation:bl 1s infinite}@keyframes bl{50%{opacity:.3}}
+#tpS{font-size:clamp(20px,2.4vw,30px);line-height:1.75;font-weight:600;margin:10px 0 6px;color:#fff}#tpX{display:block;color:#7f95b8;font-size:13px}
+.tp-b{display:flex;gap:10px;margin-top:12px}.tp-b button{height:52px;padding:0 22px;border-radius:14px;border:0;background:rgba(255,255,255,.1);color:#fff;font:700 16px 'IBM Plex Sans Arabic';cursor:pointer}.tp-b .go{flex:1;background:#2a6fc4;font-size:18px}
+@media (max-width:640px){.bar{flex-wrap:wrap}.seek{order:-1;flex-basis:100%}}
+</style>
+</head>
+<body>
+<div class="stage"><canvas id="cv" width="1920" height="1080"></canvas></div>
+<div class="bar">
+  <button class="pri" id="play">▶ تشغيل</button>
+  <button id="fs">⛶ ملء الشاشة</button>
+  <div class="seek" id="seek"><i id="prog"></i></div>
+  <span class="tm" id="tm">0:00</span>
+  <button class="pri" id="tts">🔊 صوت عمر</button>
+  <button id="mus">🎵 موسيقى: مطفية</button>
+  <button class="rec" id="voice">🎙️ تعليق صوتي</button>
+  <button id="rec">⬇ تحميل MP4</button>
+</div>
+<div class="msg" id="msg"></div>
+<div class="panel" id="panel"></div>
+<div class="tp" id="tp"><div class="tp-h"><span class="dot"></span><b>تسجيل</b><span id="tpT">0:00</span><span id="tpN"></span></div><p id="tpS"></p><small id="tpX"></small><div class="tp-b"><button class="go" id="tpNext">التالي ←</button><button id="tpCancel">إلغاء</button></div></div>
+<script>
+(async function () {
+const W = 1920, H = 1080, cv = document.getElementById('cv'), x = cv.getContext('2d');
+const FONT = "'IBM Plex Sans Arabic'";
+const NAVY = '#0a1f44', BLUE = '#1d5fb4', SKY = '#5b9bd5';
+
+/* ===== المشاهد ===== */
+const shotKey = h => { const [f, q] = h.split('?'); const t = q && new URLSearchParams(q).get('t'); if (t) return t; return f === 'support.html' ? 'it' : f.replace('.html', ''); };
+const S = V2.map(x => Object.assign({}, x));
+S.forEach(s => { s.dur0 = s.dur; });
+let TOTAL = 0;
+function retime(d) { let a = 0; S.forEach((s, i) => { s.dur = d ? Math.max(1, d[i]) : s.dur0; s.t0 = a; a += s.dur; }); TOTAL = a; }
+retime();
+
+/* ===== الصور ===== */
+const img = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+const IM = {};
+await Promise.all([...new Set(S.filter(s => s.shot).map(s => s.shot))].map(async k => { IM[k] = await img('video/shots2/' + k + '.png'); }));
+IM.logo = await img('img/logo-full.jpg');
+await Promise.all(['400', '500', '600', '700'].map(w => document.fonts.load(`${w} 40px ${FONT}`))).catch(() => {});
+await document.fonts.load("800 40px 'Roboto Slab'").catch(() => {});
+
+/* ===== أدوات الرسم ===== */
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3);
+const clamp = t => Math.max(0, Math.min(1, t));
+function rr(X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+function font(sz, w) { x.font = `${w || 600} ${sz}px ${FONT}`; }
+function txt(s, X, Y, sz, w, col, al, a) { font(sz, w); x.fillStyle = col; x.textAlign = al || 'right'; x.direction = 'rtl'; x.globalAlpha = a == null ? 1 : a; x.fillText(s, X, Y); x.globalAlpha = 1; }
+function wrap(s, maxW, sz, w) { font(sz, w); const out = []; let line = ''; s.split(' ').forEach(word => { const t = line ? line + ' ' + word : word; if (x.measureText(t).width > maxW && line) { out.push(line); line = word; } else line = t; }); if (line) out.push(line); return out; }
+function para(s, X, Y, maxW, sz, w, col, lh, a) { const L = wrap(s, maxW, sz, w); L.forEach((l, i) => txt(l, X, Y + i * lh, sz, w, col, 'right', a)); return L.length * lh; }
+function grad(X0, Y0, X1, Y1, stops) { const g = x.createLinearGradient(X0, Y0, X1, Y1); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; }
+function gcol(g) { if (g.grad && Array.isArray(g.grad)) return g.grad; const m = (g.grad || '').match(/#[0-9a-f]{6}/gi); return m && m.length >= 2 ? m : ['#0a1f44', '#2a6fc4']; }
+function bg(t, alt) {
+  x.fillStyle = grad(0, 0, W, H, alt ? ['#04102a', '#0a1f44', '#123a78'] : ['#050f26', '#0a1f44', '#173d7d']); x.fillRect(0, 0, W, H);
+  // توهّج يتحرك
+  const gx = W * (0.25 + 0.15 * Math.sin(t * 0.25)), gy = H * (0.2 + 0.1 * Math.cos(t * 0.2));
+  const rg = x.createRadialGradient(gx, gy, 0, gx, gy, 900); rg.addColorStop(0, 'rgba(91,155,213,.30)'); rg.addColorStop(1, 'rgba(91,155,213,0)'); x.fillStyle = rg; x.fillRect(0, 0, W, H);
+  // شبكة
+  x.strokeStyle = 'rgba(255,255,255,.035)'; x.lineWidth = 1; const o = (t * 12) % 60;
+  for (let i = -60; i < W + 60; i += 60) { x.beginPath(); x.moveTo(i + o, 0); x.lineTo(i + o, H); x.stroke(); }
+  for (let j = -60; j < H + 60; j += 60) { x.beginPath(); x.moveTo(0, j + o); x.lineTo(W, j + o); x.stroke(); }
+}
+function logo(X, Y, s, a) { x.save(); x.globalAlpha = a; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 50; x.shadowOffsetY = 20; rr(X, Y, s, s, s * 0.14); x.fillStyle = '#fff'; x.fill(); x.shadowColor = 'transparent'; x.clip(); if (IM.logo) { const r = Math.max(s / IM.logo.width, s / IM.logo.height); x.drawImage(IM.logo, X + (s - IM.logo.width * r) / 2, Y + (s - IM.logo.height * r) / 2, IM.logo.width * r, IM.logo.height * r); } x.restore(); }
+function pill(s, Xr, Y, sz, bgc, col, a) { font(sz, 600); const w = x.measureText(s).width + sz * 1.4, h = sz * 1.9; x.globalAlpha = a; rr(Xr - w, Y, w, h, h / 2); x.fillStyle = bgc; x.fill(); x.globalAlpha = 1; txt(s, Xr - sz * 0.7, Y + h * 0.66, sz, 600, col, 'right', a); return w; }
+function footer(s, t) {
+  // شريط تقدّم سفلي + اسم الفصل
+  const p = t / TOTAL; x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, H - 6, W, 6); x.fillStyle = SKY; x.fillRect(W - W * p, H - 6, W * p, 6);
+  txt('منظومة مستشفى بيروت', W - 70, H - 32, 22, 600, 'rgba(255,255,255,.55)');
+  font(20, 800); x.font = "800 20px 'Roboto Slab'"; x.fillStyle = 'rgba(255,255,255,.45)'; x.textAlign = 'left'; x.direction = 'ltr'; x.fillText('CHESS TECH & MARKETING', 70, H - 32);
+}
+
+/* ===== رسم كل نوع مشهد ===== */
+const D = {
+  intro(s, l, t) {
+    bg(t);
+    const a1 = ease(l / 1.2), a2 = ease((l - 0.8) / 1), a3 = ease((l - 1.6) / 1);
+    logo(W - 160 - 220, 170 - 30 * (1 - a1), 220, a1);
+    pill('بعد اعتماد المشروع — التشغيل الفعلي', W - 160 - 260, 205, 24, 'rgba(255,255,255,.1)', '#cfe0f7', a1);
+    txt('منظومة مستشفى بيروت', W - 160, 520 + 30 * (1 - a2), 118, 700, '#ffffff', 'right', a2);
+    txt('في التشغيل الفعلي', W - 160, 660 + 30 * (1 - a2), 118, 700, '#8ec0f0', 'right', a2);
+    txt('حسابات للأقسام • ربط حقيقي • حضور بالموقع • مراقبة ذكية بالكاميرات', W - 160, 760, 38, 500, '#c4d6ef', 'right', a3);
+    const ST = [[31, 'حساب للأقسام'], [4, 'فحوصات للحضور'], [24, 'ساعة مراقبة'], [5, 'أقسام في التقرير']];
+    ST.forEach(([v, n], i) => {
+      const a = ease((l - 2.4 - i * 0.25) / 0.8), X = W - 160 - i * 410, Y = 850;
+      x.globalAlpha = a; rr(X - 380, Y, 380, 140, 28); x.fillStyle = 'rgba(255,255,255,.08)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.16)'; x.stroke(); x.globalAlpha = 1;
+      const val = Math.round(v * ease((l - 2.4 - i * 0.25) / 1.5));
+      txt(String(val), X - 34, Y + 92, 76, 700, '#fff', 'right', a); txt(n, X - 34 - 130, Y + 84, 30, 500, '#b9cde8', 'right', a);
+    });
+  },
+  letter(s, l, t) {
+    bg(t, 1);
+    const a = ease(l / 1), b = ease((l - 0.7) / 1);
+    txt('بعد اعتماد المشروع', W - 160, 210, 34, 700, '#8ec0f0', 'right', a);
+    txt('شن الجديد في المنظومة', W - 160, 310, 80, 700, '#fff', 'right', a);
+    const R = [['حساب لكل قسم وصلاحيات', 'كل قسم يشوف شاشاته وبياناته بس — والسيرفر يمنع الباقي'], ['ربط حقيقي', 'واتساب الرسمي من ميتا، وأجهزة البصمة ZKTeco'], ['الحضور والانصراف بالموقع', 'من موبايل الموظف: الموقع + الشبكة + جهازه + سيلفي'], ['مراقبة ذكية بالكاميرات', 'عدّ وانتظار ومكاتب ومناطق ممنوعة — بدون حفظ أي فيديو']];
+    R.forEach(([h, d], i) => {
+      const k = ease((l - 1 - i * 0.45) / 0.8), Y = 400 + i * 145;
+      x.globalAlpha = k; rr(160, Y, W - 320, 120, 26); x.fillStyle = 'rgba(255,255,255,.07)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.14)'; x.stroke(); x.globalAlpha = 1;
+      x.globalAlpha = k; x.beginPath(); x.arc(W - 230, Y + 60, 34, 0, 7); x.fillStyle = '#22c55e'; x.fill(); x.globalAlpha = 1; txt('✓', W - 230, Y + 74, 40, 700, '#fff', 'center', k);
+      txt(h, W - 300, Y + 56, 38, 700, '#fff', 'right', k); txt(d, W - 300, Y + 98, 28, 500, '#b9cde8', 'right', k);
+    });
+    footer(s, t);
+  },
+  section(s, l, t) {
+    const c = gcol(s.g); bg(t, 1);
+    const a = ease(l / 0.9);
+    // رقم الإدارة
+    x.save(); x.globalAlpha = a; x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 50; rr(W - 160 - 200, 200 - 40 * (1 - a), 200, 200, 52); x.fillStyle = grad(W - 360, 200, W - 160, 400, c); x.fill(); x.restore();
+    txt(s.g.no || '★', W - 260, 342 - 40 * (1 - a), 120, 700, '#fff', 'center', a);
+    txt(s.g.name, W - 410, 290, 92, 700, '#fff', 'right', a);
+    txt(s.g.sub || `${s.depts.length} ${s.g.id ? 'أقسام ووحدات' : 'خدمات'} — نمشوا عليها وحدة وحدة`, W - 410, 360, 34, 500, '#b9cde8', 'right', a);
+    // قائمة الأقسام
+    const cols = s.depts.length > 8 ? 3 : 2, cw = (W - 320 - (cols - 1) * 30) / cols;
+    s.depts.forEach((d, i) => {
+      const k = ease((l - 0.8 - i * 0.12) / 0.6), col = i % cols, row = Math.floor(i / cols), X = W - 160 - col * (cw + 30), Y = 470 + row * (s.depts.length > 8 ? 90 : 100);
+      if (Y > H - 140) return;
+      x.globalAlpha = k * 0.95; rr(X - cw, Y, cw, 72, 20); x.fillStyle = 'rgba(255,255,255,.08)'; x.fill(); x.globalAlpha = 1;
+      x.globalAlpha = k; rr(X - 10, Y + 14, 6, 44, 3); x.fillStyle = c[1]; x.fill(); x.globalAlpha = 1;
+      const nm = d.n.length > 34 ? d.n.slice(0, 33) + '…' : d.n; txt(nm, X - 34, Y + 47, 30, 600, '#fff', 'right', k);
+    });
+    footer(s, t);
+  },
+  screen(s, l, t) {
+    const c = gcol(s.g); bg(t);
+    const a = ease(l / 0.8), out = ease((l - (s.dur - 0.5)) / 0.5);
+    // ===== الشاشة (يسار) داخل إطار متصفح مع زوم بطيء =====
+    const fx = 80, fy = 205, fw = 1080, fh = 1080 * 9 / 16 + 44;
+    x.save(); x.globalAlpha = a * (1 - out * 0.3);
+    x.translate(0, 40 * (1 - a));
+    x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 70; x.shadowOffsetY = 30; rr(fx, fy, fw, fh, 22); x.fillStyle = '#e8eef6'; x.fill(); x.shadowColor = 'transparent';
+    // شريط المتصفح
+    x.fillStyle = '#dfe7f1'; rr(fx, fy, fw, 44, 22); x.fill(); x.fillRect(fx, fy + 22, fw, 22);
+    ['#ff5f57', '#febc2e', '#28c840'].forEach((cc, i) => { x.beginPath(); x.arc(fx + 28 + i * 24, fy + 22, 7, 0, 7); x.fillStyle = cc; x.fill(); });
+    rr(fx + 120, fy + 10, fw - 240, 24, 12); x.fillStyle = '#fff'; x.fill();
+    x.font = `500 15px ${FONT}`; x.fillStyle = '#6b7d99'; x.textAlign = 'center'; x.direction = 'ltr'; x.fillText('beirut-hospital.ly / ' + (s.shot || ''), fx + fw / 2, fy + 27);
+    // الصورة
+    const im = IM[s.shot]; const vx = fx, vy = fy + 44, vw = fw, vh = fh - 44;
+    x.save(); x.beginPath(); x.rect(vx, vy, vw, vh); x.clip();
+    if (im) {
+      const z = 1 + 0.12 * ease(l / s.dur), iw = vw * z, ih = vw * im.height / im.width * z;
+      // تحريك ناعم نحو منطقة المحتوى (يمين الشاشة حيث العناوين)
+      const px = vx - (iw - vw) * 0.65, py = vy - (ih - vh) * 0.25 * ease(l / s.dur);
+      x.drawImage(im, px, py, iw, ih);
+    } else { x.fillStyle = '#fff'; x.fillRect(vx, vy, vw, vh); }
+    x.restore(); x.restore();
+    // ===== النص (يمين) =====
+    const R = W - 90, tw = W - 90 - (fx + fw + 70);
+    let Y = 175;
+    pill((s.g.no ? s.g.no + '. ' : '') + s.g.name, R, Y - 30, 24, c[1], '#fff', a); Y += 60;
+    const nm = wrap(s.d.n, tw, 58, 700); nm.forEach((ln, i) => txt(ln, R, Y + 50 + i * 70, 58, 700, '#fff', 'right', ease((l - 0.2) / 0.7))); Y += nm.length * 70 + 20;
+    if (s.d.sub) { const sh = para(s.d.sub, R, Y + 20, tw, 24, 500, '#8ec0f0', 34, ease((l - 0.3) / 0.7)); Y += sh + 6; }
+    if (s.short) { Y += 8; const sh = para(s.short, R, Y + 30, tw, 30, 600, '#8ec0f0', 44, ease((l - 0.4) / 0.7)); Y += sh + 14; }
+    // بوكس الشرح
+    const bt = ease((l - 0.7) / 0.7); const lines = wrap(s.text, tw - 60, 27, 500), bh = 70 + lines.length * 42;
+    x.globalAlpha = bt; rr(R - tw, Y, tw, bh, 24); x.fillStyle = 'rgba(255,255,255,.08)'; x.fill(); x.strokeStyle = 'rgba(142,192,240,.35)'; x.lineWidth = 1.5; x.stroke(); rr(R - 6, Y + 18, 6, bh - 36, 3); x.fillStyle = SKY; x.fill(); x.globalAlpha = 1;
+    txt('شنو يدير؟', R - 30, Y + 44, 22, 700, '#8ec0f0', 'right', bt);
+    lines.forEach((ln, i) => txt(ln, R - 30, Y + 86 + i * 42, 27, 500, '#e6eef9', 'right', bt)); Y += bh + 28;
+    // الخطوات
+    s.steps.slice(0, 3).forEach((st, i) => {
+      const k = ease((l - 1.6 - i * 0.55) / 0.5); if (Y > H - 150) return;
+      x.globalAlpha = k; rr(R - tw, Y, tw, 64, 18); x.fillStyle = 'rgba(255,255,255,.95)'; x.fill(); x.beginPath(); x.arc(R - 36, Y + 32, 20, 0, 7); x.fillStyle = grad(R - 56, Y, R - 16, Y + 64, c); x.fill(); x.globalAlpha = 1;
+      txt(String(i + 1), R - 36, Y + 41, 24, 700, '#fff', 'center', k);
+      const sl = wrap(st, tw - 90, 25, 600)[0]; txt(sl, R - 70, Y + 41, 25, 600, NAVY, 'right', k); Y += 76;
+    });
+    footer(s, t);
+  },
+  flow(s, l, t) {
+    bg(t, 1);
+    const a = ease(l / 0.9);
+    txt('كل شي مربوط ببعض', W / 2, 190, 84, 700, '#fff', 'center', a);
+    txt('مثال: يوم موظف واحد — من تسجيل حضوره بالموبايل لين يطلع في التقرير اليومي', W / 2, 260, 34, 500, '#b9cde8', 'center', a);
+    const N = [['الموظف', 'يضغط تسجيل حضور'], ['الموقع والشبكة', 'داخل المستشفى'], ['الجهاز والسيلفي', 'جهازه المعتمد'], ['الحضور', 'التأخير يتحسب'], ['الرواتب', 'الخصم والإضافي'], ['الكاميرات', 'تواجده في مكتبه'], ['التقرير اليومي', 'للمدير العام']];
+    const n = N.length, gap = (W - 260) / (n - 1), Y = 560;
+    // خط
+    const prog = clamp((l - 1) / 5.5);
+    x.strokeStyle = 'rgba(255,255,255,.15)'; x.lineWidth = 6; x.beginPath(); x.moveTo(W - 130, Y); x.lineTo(130, Y); x.stroke();
+    x.strokeStyle = SKY; x.beginPath(); x.moveTo(W - 130, Y); x.lineTo(W - 130 - (W - 260) * prog, Y); x.stroke();
+    // نقطة تتحرك
+    const dx = W - 130 - (W - 260) * prog; x.beginPath(); x.arc(dx, Y, 16, 0, 7); x.fillStyle = '#fff'; x.shadowColor = SKY; x.shadowBlur = 30; x.fill(); x.shadowBlur = 0;
+    N.forEach(([h, d], i) => {
+      const X = W - 130 - i * gap, on = prog * (n - 1) >= i - 0.05, k = ease((l - 0.6 - i * 0.12) / 0.6);
+      x.globalAlpha = k; x.beginPath(); x.arc(X, Y, 62, 0, 7); x.fillStyle = on ? grad(X - 62, Y - 62, X + 62, Y + 62, ['#2a6fc4', '#5b9bd5']) : 'rgba(255,255,255,.08)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 2; x.stroke(); x.globalAlpha = 1;
+      txt(String(i + 1), X, Y + 16, 44, 700, '#fff', 'center', k);
+      txt(h, X, Y + 130, 32, 700, '#fff', 'center', k); txt(d, X, Y + 172, 24, 500, on ? '#8ec0f0' : '#7f95b8', 'center', k);
+    });
+    const b = ease((l - 6.6) / 0.8);
+    pill('وكل حركة تتسجّل في سجل العمليات — مين، شنو، ومتى', W / 2 + 560, 860, 30, 'rgba(34,197,94,.18)', '#b7f0cc', b);
+    footer(s, t);
+  },
+  outro(s, l, t) {
+    bg(t);
+    const a = ease(l / 1), b = ease((l - 1) / 1), c2 = ease((l - 2) / 1);
+    logo(W / 2 - 120, 150, 240, a);
+    txt('منظومة مستشفى بيروت', W / 2, 520, 96, 700, '#fff', 'center', a);
+    txt('المنظومة جاهزة للتشغيل الفعلي في المستشفى', W / 2, 600, 38, 500, '#b9cde8', 'center', b);
+    const P = ['حسابات الأقسام ✓', 'الربط الحقيقي ✓', 'الحضور بالموقع ✓', 'المراقبة الذكية ✓'];
+    P.forEach((p, i) => { const k = ease((l - 2 - i * 0.25) / 0.6), X = W / 2 + 690 - i * 460; x.globalAlpha = k; rr(X - 400, 680, 400, 96, 24); x.fillStyle = 'rgba(255,255,255,.08)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.16)'; x.stroke(); x.globalAlpha = 1; txt((i + 1) + '. ' + p, X - 200, 740, 32, 600, '#fff', 'center', k); });
+    txt('شكراً على ثقتكم', W / 2, 900, 46, 700, '#8ec0f0', 'center', c2);
+    x.globalAlpha = c2; x.font = "800 40px 'Roboto Slab'"; x.fillStyle = '#fff'; x.textAlign = 'center'; x.direction = 'ltr'; x.fillText('CHESS TECH & MARKETING', W / 2, 970); x.globalAlpha = 1;
+    // تلاشي النهاية
+    const f = ease((l - (s.dur - 1)) / 1); if (f > 0) { x.fillStyle = `rgba(5,13,31,${f})`; x.fillRect(0, 0, W, H); }
+  },
+};
+
+/* ===== المحرك ===== */
+function draw(t) {
+  t = Math.max(0, Math.min(TOTAL - 0.001, t));
+  let i = S.findIndex(s => t >= s.t0 && t < s.t0 + s.dur); if (i < 0) i = S.length - 1;
+  const s = S[i], l = t - s.t0;
+  drawScene(i, l, t);
+  document.getElementById('prog').style.width = (t / TOTAL * 100) + '%';
+  document.getElementById('tm').textContent = fmt(t) + ' / ' + fmt(TOTAL);
+}
+function drawScene(i, l, t) {
+  const s = S[i]; D[s.type](s, l, t);
+  // انتقال ناعم بين المشاهد (تلاشي داخلي)
+  const fin = 1 - ease(l / 0.45); if (fin > 0 && i > 0) { x.fillStyle = `rgba(5,13,31,${fin * 0.9})`; x.fillRect(0, 0, W, H); }
+}
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const $ = id => document.getElementById(id);
+let playing = false, t0 = 0, pos = 0, voice = null, vAudio = null; // voice = {blob, durs}
+function loop() {
+  if (!playing) return;
+  pos = vAudio ? vAudio.currentTime : (performance.now() - t0) / 1000;
+  if (pos >= TOTAL) { pos = TOTAL; stop(); }
+  draw(pos); requestAnimationFrame(loop);
+}
+function play() {
+  if (pos >= TOTAL - 0.05) pos = 0; playing = true; t0 = performance.now() - pos * 1000;
+  if (voice) { if (!vAudio) { vAudio = new Audio(URL.createObjectURL(voice.blob)); } vAudio.currentTime = pos; vAudio.play(); }
+  document.body.classList.add('playing'); $play.textContent = '❚❚ إيقاف'; loop();
+}
+function stop() { playing = false; if (vAudio) vAudio.pause(); document.body.classList.remove('playing'); $play.textContent = '▶ تشغيل'; }
+const $play = $('play'), $msg = $('msg');
+const say = (m, keep) => { $msg.style.display = 'block'; $msg.innerHTML = m; clearTimeout(say.t); if (!keep) say.t = setTimeout(() => $msg.style.display = 'none', 5000); };
+$play.onclick = () => playing ? stop() : play();
+$('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+$('seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); pos = Math.max(0, Math.min(TOTAL, (e.clientX - r.left) / r.width * TOTAL)); if (playing) { t0 = performance.now() - pos * 1000; if (vAudio) vAudio.currentTime = pos; } else draw(pos); };
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' && e.code !== 'ArrowLeft') return;
+  if (nar) { e.preventDefault(); return narNext(); }
+  if (e.code === 'Space') { e.preventDefault(); $play.click(); }
+});
+
+/* ===== تصدير MP4 إطار بإطار (مع الصوت لو موجود) ===== */
+async function exportMp4(small, audioBlob, progress) {
+  const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm');
+  const FPS = 30, N = Math.round(TOTAL * FPS), OW = small ? 1280 : W, OH = small ? 720 : H, SR = 48000;
+  const c2 = document.createElement('canvas'); c2.width = OW; c2.height = OH; const g2 = c2.getContext('2d');
+  let mono = null, acodec = null;
+  if (audioBlob) {
+    const ac = new AudioContext({ sampleRate: SR }), buf = await ac.decodeAudioData(await audioBlob.arrayBuffer()); ac.close();
+    const n = Math.min(buf.length, Math.round(TOTAL * SR)); mono = new Float32Array(n);
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let k = 0; k < n; k++) mono[k] += d[k] / buf.numberOfChannels; }
+    const aac = { codec: 'mp4a.40.2', sampleRate: SR, numberOfChannels: 1, bitrate: +new URLSearchParams(location.search).get('abr') || 160000 };
+    acodec = (await AudioEncoder.isConfigSupported(aac).catch(() => ({}))).supported ? 'aac' : 'opus';
+  }
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: OW, height: OH, frameRate: FPS }, audio: mono ? { codec: acodec, numberOfChannels: 1, sampleRate: SR } : undefined, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+  let fail = null;
+  if (mono) {
+    const ae = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => fail = e });
+    ae.configure({ codec: acodec === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: SR, numberOfChannels: 1, bitrate: +new URLSearchParams(location.search).get('abr') || 160000 });
+    for (let off = 0; off < mono.length; off += 4800) {
+      const part = mono.slice(off, Math.min(mono.length, off + 4800));
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round(off / SR * 1e6), data: part });
+      ae.encode(ad); ad.close();
+    }
+    await ae.flush();
+  }
+  const ve = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => fail = e });
+  ve.configure({ codec: 'avc1.640028', width: OW, height: OH, bitrate: small ? (+new URLSearchParams(location.search).get('vbr') || 9e5) : 8e6, framerate: FPS });
+  for (let i = 0; i < N; i++) {
+    if (fail) throw fail;
+    draw(i / FPS);
+    if (small) g2.drawImage(cv, 0, 0, OW, OH);
+    const f = new VideoFrame(small ? c2 : cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    ve.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close();
+    while (ve.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 2));
+    if (i % 30 === 0) { progress && progress(i / N); await new Promise(r => setTimeout(r, 0)); }
+  }
+  await ve.flush(); if (fail) throw fail; muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+let busy = false;
+async function doExport(small) {
+  if (busy) return; busy = true; stop();
+  try {
+    const blob = await exportMp4(small, voice && voice.blob, p => say(`⏳ جاري تجهيز الفيديو${voice ? ' مع صوتك' : ''}… ${Math.round(p * 100)}% <small style="opacity:.7">— خلّي الصفحة مفتوحة</small>`, 1));
+    download(blob, `فيديو-منظومة-مستشفى-بيروت${voice ? '-بالصوت' : ''}${small ? '-للموبايل' : ''}.mp4`);
+    say('تم ✓ الفيديو نزل في مجلد التنزيلات (Downloads)');
+  } catch (e) { say('ما نجحش التصدير: ' + e.message + ' — جرّب من Chrome أو Edge محدّث'); }
+  busy = false; draw(pos);
+}
+$('rec').onclick = () => doExport(false);
+
+/* ===== التعليق الصوتي بصوت حقيقي: تلقين + تسجيل ===== */
+let nar = null; // {mode, i, marks, sceneStart, rec, chunks, stream, audio, recStart}
+const now = () => nar.mode === 'file' ? nar.audio.currentTime : (performance.now() - nar.recStart) / 1000;
+function openPanel(html) { $('panel').innerHTML = `<div class="pn">${html}</div>`; $('panel').classList.add('open'); }
+function closePanel() { $('panel').classList.remove('open'); }
+$('panel').onclick = e => { if (e.target.id === 'panel') closePanel(); };
+$('voice').onclick = () => {
+  stop();
+  openPanel(`<h3>🎙️ تعليق صوتي بصوت حقيقي</h3>
+    <p>النص جاهز لكل مشهد ويطلع قدامك تحت. اقرأه بهدوء، ولما تخلّص المشهد اضغط <b>"التالي"</b> أو <b>زر المسافة</b>. الفيديو يمشي على سرعة كلامك، وفي الآخر ينزل MP4 بصوتك.</p>
+    <ul><li>غرفة هادية، وسماعة فيها مايك أحسن من مايك اللابتوب</li><li>خلّي بينك وبين المايك شبر تقريباً</li><li>لو غلطت، كمّل عادي وبعدها "سجّل من جديد"</li></ul>
+    <div class="row"><button class="big pri" id="nMic">🎙️ سجّل بصوتي توا</button><label class="big" for="nFile">📁 عندي ملف صوت جاهز (معلّق صوتي)</label><input type="file" id="nFile" accept="audio/*" hidden></div>
+    <p class="note">ملف المعلّق الصوتي: شغّله هنا واضغط "التالي" مع بداية كل مشهد باش الصورة تمشي مع الصوت. نص التعليق كامل موجود في ملف <b>نص-التعليق-الصوتي</b>.</p>
+    <button class="lnk" id="nClose">إلغاء</button>`);
+  $('nClose').onclick = closePanel;
+  $('nMic').onclick = startMic;
+  $('nFile').onchange = e => e.target.files[0] && startFile(e.target.files[0]);
+};
+async function startMic() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+  catch (e) { return say('ما قدرناش نفتحوا المايك — اسمح للمتصفح باستخدام المايكروفون وجرّب مرة ثانية'); }
+  closePanel(); retime(); vAudio = null; voice = null;
+  for (const n of [3, 2, 1]) { say(`<b style="font-size:28px">${n}</b> — استعد…`, 1); await new Promise(r => setTimeout(r, 900)); }
+  $msg.style.display = 'none';
+  const mt = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m));
+  nar = { mode: 'mic', i: 0, marks: [], sceneStart: 0, stream, chunks: [], mt };
+  nar.rec = new MediaRecorder(stream, { mimeType: mt, audioBitsPerSecond: 192000 });
+  nar.rec.ondataavailable = e => e.data.size && nar && nar.chunks.push(e.data);
+  nar.rec.start(500); nar.recStart = performance.now();
+  narBegin();
+}
+function startFile(file) {
+  closePanel(); retime(); vAudio = null; voice = null;
+  const audio = new Audio(URL.createObjectURL(file));
+  nar = { mode: 'file', i: 0, marks: [], sceneStart: 0, audio, file };
+  audio.onended = () => { if (nar) narFinish(); };
+  audio.play().then(narBegin).catch(() => { nar = null; say('ما قدرناش نشغّلوا الملف الصوتي'); });
+}
+function narBegin() { document.body.classList.add('narrating'); tpShow(); narLoop(); }
+function narLoop() {
+  if (!nar) return;
+  const s = S[nar.i], l = now() - nar.sceneStart;
+  drawScene(nar.i, Math.min(l, s.dur - 0.05), s.t0 + Math.min(l, s.dur - 0.05));
+  $('tpT').textContent = fmt(now());
+  requestAnimationFrame(narLoop);
+}
+function tpShow() {
+  const s = S[nar.i], nx = S[nar.i + 1];
+  $('tpN').textContent = `المشهد ${nar.i + 1} من ${S.length}`;
+  $('tpS').textContent = s.say || '';
+  $('tpX').textContent = nx ? 'بعده: ' + (nx.say || '').slice(0, 70) + '…' : 'هذا آخر مشهد — اضغط "إنهاء"';
+  $('tpNext').textContent = nx ? 'التالي ← (مسافة)' : '✓ إنهاء';
+  $('tp').classList.add('open');
+}
+function narNext() {
+  if (!nar) return;
+  const t = now(); if (t - nar.sceneStart < 1) return; // منع الضغط المزدوج
+  nar.marks.push(t); nar.sceneStart = t;
+  if (nar.i >= S.length - 1) return narFinish();
+  nar.i++; tpShow();
+}
+async function narFinish() {
+  const n = nar; nar = null; $('tp').classList.remove('open'); document.body.classList.remove('narrating');
+  if (n.marks.length < S.length) n.marks.push(n.mode === 'file' ? n.audio.currentTime : (performance.now() - n.recStart) / 1000);
+  let blob;
+  if (n.mode === 'mic') { await new Promise(r => { n.rec.onstop = r; n.rec.stop(); }); n.stream.getTracks().forEach(t => t.stop()); blob = new Blob(n.chunks, { type: n.mt }); }
+  else { n.audio.pause(); blob = n.file; }
+  const durs = n.marks.map((m, i) => m - (i ? n.marks[i - 1] : 0)).slice(0, S.length);
+  while (durs.length < S.length) durs.push(S[durs.length].dur);
+  retime(durs); voice = { blob, durs }; vAudio = null; pos = 0; draw(0.01);
+  donePanel();
+}
+function narCancel() {
+  if (!nar) return; const n = nar; nar = null; $('tp').classList.remove('open'); document.body.classList.remove('narrating');
+  if (n.mode === 'mic') { try { n.rec.stop(); } catch (e) {} n.stream.getTracks().forEach(t => t.stop()); } else n.audio.pause();
+  retime(); draw(0.01); say('اتلغى التسجيل');
+}
+function donePanel() {
+  openPanel(`<h3>✓ تم التسجيل — ${fmt(TOTAL)}</h3>
+    <p>شوف المعاينة الأول، ولو عاجبك نزّل الفيديو بصوتك.</p>
+    <div class="row"><button class="big" id="dPrev">▶ معاينة مع الصوت</button><button class="big pri" id="dHi">⬇ تحميل MP4 جودة عالية</button><button class="big" id="dLo">⬇ MP4 للموبايل والواتساب</button></div>
+    <div class="row"><button class="lnk" id="dAud">تحميل الصوت لوحده</button><button class="lnk" id="dRe">🎙️ سجّل من جديد</button><button class="lnk" id="dOff">رجّع الفيديو بدون صوت</button></div>
+    <p class="note">التحميل ياخذ دقيقة أو دقيقتين — خلّي الصفحة مفتوحة.</p>`);
+  $('dPrev').onclick = () => { closePanel(); pos = 0; play(); };
+  $('dHi').onclick = () => { closePanel(); doExport(false); };
+  $('dLo').onclick = () => { closePanel(); doExport(true); };
+  $('dAud').onclick = () => download(voice.blob, 'تعليق-صوتي.' + (voice.blob.type.includes('mp4') ? 'm4a' : voice.blob.type.includes('webm') ? 'webm' : 'mp3'));
+  $('dRe').onclick = () => { closePanel(); $('voice').click(); };
+  $('dOff').onclick = () => { voice = null; vAudio = null; retime(); closePanel(); draw(0.01); say('رجع الفيديو للنسخة بدون صوت'); };
+}
+$('tpNext').onclick = narNext;
+$('tpCancel').onclick = narCancel;
+
+
+/* ===== موسيقى خلفية هادئة (مولّدة بالكود — بدون حقوق) ===== */
+let musicOn = new URLSearchParams(location.search).has('music');
+const MUSIC_VOL = 1.0;
+if (musicOn) document.getElementById('mus').textContent = '🎵 موسيقى: تشتغل';
+async function makeMusic(secs, SR) {
+  const oc = new OfflineAudioContext(2, Math.ceil(secs * SR), SR);
+  const master = oc.createGain(); master.gain.value = 1; master.connect(oc.destination);
+  const dry = oc.createGain(); dry.gain.value = 0.7; dry.connect(master);
+  const conv = oc.createConvolver(), L = SR * 3.2, ir = oc.createBuffer(2, L, SR);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 3); }
+  conv.buffer = ir; const wet = oc.createGain(); wet.gain.value = 0.5; conv.connect(wet); wet.connect(master);
+  const lp = oc.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.connect(dry); lp.connect(conv);
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  // Am – F – C – G (هادئة ومتفائلة)
+  const CH = [[45, 57, 60, 64, 69], [41, 57, 60, 65, 69], [48, 55, 60, 64, 67], [43, 55, 59, 62, 67]], BAR = 4.8;
+  const note = (type, f, t0, att, dur, rel, vol, det) => {
+    const o = oc.createOscillator(), g = oc.createGain(); o.type = type; o.frequency.value = f; if (det) o.detune.value = det;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + att); g.gain.setValueAtTime(vol, t0 + dur); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + rel);
+    o.connect(g); g.connect(lp); o.start(t0); o.stop(t0 + dur + rel + 0.05);
+  };
+  const pluck = (f, t0, vol) => {
+    const o = oc.createOscillator(), g = oc.createGain(); o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.6);
+    o.connect(g); g.connect(lp); o.start(t0); o.stop(t0 + 1.7);
+  };
+  for (let b = 0, t = 0; t < secs; b++, t += BAR) {
+    const c = CH[b % 4];
+    note('sine', hz(c[0] - 12), t, 0.6, BAR - 0.4, 1.2, 0.10);                    // باص
+    c.slice(1, 4).forEach(m => { note('triangle', hz(m), t, 1.4, BAR - 1, 1.6, 0.022, -6); note('sine', hz(m), t, 1.4, BAR - 1, 1.6, 0.03, 7); }); // باد
+    const arp = [c[1], c[2], c[3], c[4], c[3], c[2]].map(m => m + 12);
+    for (let k = 0; k < 6; k++) pluck(hz(arp[k]), t + k * (BAR / 6), k === 0 ? 0.05 : 0.032); // أربيجيو خفيف
+  }
+  const buf = await oc.startRendering(), a = buf.getChannelData(0), bb = buf.getChannelData(1), m = new Float32Array(a.length);
+  let pk = 0; for (let i = 0; i < a.length; i++) { m[i] = (a[i] + bb[i]) / 2; pk = Math.max(pk, Math.abs(m[i])); }
+  const nrm = 0.12 / (pk || 1); for (let i = 0; i < m.length; i++) m[i] *= nrm;
+  return m;
+}
+
+/* ===== صوت جاهز (عمر — ليبي) مضبوط على المشاهد ===== */
+async function loadTTS() {
+  const SR = 48000, ac = new AudioContext({ sampleRate: SR });
+  const clips = await Promise.all(S.map((s, i) => fetch('video/voice2/' + String(i + 1).padStart(2, '0') + '.mp3').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b))));
+  ac.close();
+  const LEAD = 0.45, TAIL = 0.75, MIN = { intro: 7, letter: 7, section: 4.5, screen: 5.5, flow: 9, outro: 8 };
+  const durs = clips.map((c, i) => Math.max(MIN[S[i].type] || 5, LEAD + c.duration + TAIL));
+  const total = durs.reduce((a, b) => a + b, 0), out = new Float32Array(Math.ceil(total * SR));
+  let t = 0; clips.forEach((c, i) => { const d = c.getChannelData(0), o = Math.round((t + LEAD) * SR); out.set(d.subarray(0, Math.min(d.length, out.length - o)), o); t += durs[i]; });
+  if (musicOn) {
+    const m = await makeMusic(total, SR);
+    // ducking: الموسيقى تنزل وقت الكلام وتطلع في الفواصل
+    const WIN = 2400, env = new Float32Array(Math.ceil(out.length / WIN));
+    for (let k = 0; k < env.length; k++) { let s = 0; const a = k * WIN, b = Math.min(out.length, a + WIN); for (let j = a; j < b; j++) s += out[j] * out[j]; env[k] = Math.sqrt(s / Math.max(1, b - a)) > 0.01 ? 1 : 0; }
+    let g = 1; const LOW = 0.32, fadeOut = 4 * SR;
+    for (let k = 0; k < out.length; k++) {
+      const e = env[Math.floor(k / WIN)], tgt = e ? LOW : 1; g += (tgt - g) * (tgt < g ? 0.0006 : 0.00006);
+      const f = Math.min(1, k / (2 * SR), (out.length - k) / fadeOut);
+      out[k] += m[k] * g * f * MUSIC_VOL;
+    }
+  }
+  // WAV
+  const n = out.length, buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf), w = (o, s) => [...s].forEach((ch, k) => dv.setUint8(o + k, ch.charCodeAt(0)));
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, SR, true); dv.setUint32(28, SR * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+  for (let k = 0; k < n; k++) dv.setInt16(44 + k * 2, Math.max(-1, Math.min(1, out[k] * 1.1)) * 32767, true);
+  retime(durs); voice = { blob: new Blob([buf], { type: 'audio/wav' }), durs, tts: true }; vAudio = null; pos = 0; draw(0.01);
+}
+$('tts').onclick = async () => {
+  if (voice) { voice = null; vAudio = null; stop(); retime(); draw(0.01); $('tts').textContent = '🔊 صوت عمر'; return say('رجع الفيديو بدون صوت'); }
+  say(musicOn ? '⏳ نجهّزوا الصوت والموسيقى… (حوالي دقيقة)' : '⏳ نجهّزوا الصوت…', 1); await loadTTS(); $('tts').textContent = '🔇 بدون صوت'; say('✓ الصوت جاهز — اضغط تشغيل، أو "تحميل MP4" ينزل الفيديو بالصوت');
+};
+$('mus').onclick = async () => {
+  musicOn = !musicOn; $('mus').textContent = musicOn ? '🎵 موسيقى: تشتغل' : '🎵 موسيقى: مطفية';
+  if (voice && voice.tts) { stop(); say('⏳ نجهّزوا الصوت…', 1); await loadTTS(); say(musicOn ? '✓ انضافت الموسيقى تحت الصوت' : '✓ الصوت بدون موسيقى'); }
+};
+
+// تصدير آلي من سطر الأوامر: ?encode=URL[&small]
+const enc = new URLSearchParams(location.search).get('encode');
+if (enc) (new URLSearchParams(location.search).has('tts') ? loadTTS() : Promise.resolve()).then(() => exportMp4(new URLSearchParams(location.search).has('small'), voice && voice.blob, p => document.title = 'ENC ' + Math.round(p * 100))
+  ).then(async b => { await fetch(enc + '?ext=mp4', { method: 'POST', body: b }); document.title = 'DONE'; })
+  .catch(e => fetch(enc.replace('save', 'err') + '?m=' + encodeURIComponent(e.message)));
+window.VID = { get TOTAL() { return TOTAL; }, S, draw };
+const qt = new URLSearchParams(location.search).get('t');
+draw(qt ? +qt : 0.01);
+})();
+</script>
+</body>
+</html>

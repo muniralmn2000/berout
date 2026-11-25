@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الاستشارات عن بعد — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:290px 1fr 340px;gap:16px;align-items:start}
+.q .row{cursor:pointer}.q .row.on{background:var(--accent-bg)}
+.vid{position:relative;aspect-ratio:16/10;border-radius:20px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#1e3a5f,#0b1220 70%);display:grid;place-items:center;color:#fff}
+.vid .who{display:flex;flex-direction:column;align-items:center;gap:12px}
+.vid .big{width:120px;height:120px;border-radius:50%;background:linear-gradient(135deg,#1d5fb4,#0a1f44);display:grid;place-items:center;font-size:40px;font-weight:700;box-shadow:0 0 0 8px rgba(91,155,213,.12),0 0 0 18px rgba(91,155,213,.06)}
+.vid .big.talk{animation:talk 1.2s infinite}
+@keyframes talk{50%{box-shadow:0 0 0 14px rgba(91,155,213,.2),0 0 0 28px rgba(91,155,213,.06)}}
+.vid .self{position:absolute;bottom:16px;left:16px;width:150px;aspect-ratio:4/3;border-radius:14px;background:linear-gradient(135deg,#334155,#1e293b);display:grid;place-items:center;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
+.vid .tag{position:absolute;top:16px;right:16px;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:99px;font-size:13px;display:flex;gap:8px;align-items:center}
+.vid .rec{position:absolute;top:16px;left:16px;background:#dc2626;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.ctl{display:flex;justify-content:center;gap:12px;margin-top:14px}
+.ctl button{width:52px;height:52px;border-radius:50%;background:#fff;box-shadow:var(--shadow);display:grid;place-items:center}
+.ctl button.off{background:#334155;color:#fff}
+.ctl button.end{background:#dc2626;color:#fff;width:auto;padding:0 22px;border-radius:99px;gap:8px;display:flex;font-weight:600}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pills button{height:30px;padding:0 12px;border-radius:99px;background:var(--soft2);font-size:12.5px;font-weight:500}
+.pills button.on{background:var(--accent);color:#fff}
+@media (max-width:1300px){.lay{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الاستشارات عن بعد</h1><p>كشف بالفيديو من تطبيق المريض — الوصفة توصل الصيدلية وتتوصل للبيت، والتحاليل تتحجز سحب بالبيت</p></div>
+      <div class="end"><select class="select sm" id="dsel" style="max-width:220px"></select></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay">
+      <div class="card q"><div class="card-h"><h3><i data-lucide="list-video"></i>قائمة الانتظار</h3><span class="end meta" id="qm"></span></div><div id="q"></div></div>
+      <div id="call"></div>
+      <div class="stack" id="side2"></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let doctor = UI.load('hosp.tele.doc', 'all'), sel = null, V = { dx: '', rx: [], labs: [], notes: '' }, mic = true, cam = true;
+const DX = ['التهاب حلق فيروسي', 'حساسية جلدية', 'حب شباب', 'ارتفاع ضغط', 'متابعة سكري', 'صداع نصفي', 'نزلة معوية', 'متابعة نتائج تحاليل'];
+const RX = ['باراسيتامول 500', 'أموكسيسيلين 500', 'أملوديبين 5', 'ميتفورمين 500', 'إيبوبروفين 400', 'أوميبرازول 20'];
+$('dsel').innerHTML = '<option value="all">كل الأطباء</option>' + HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.full}</option>`).join('');
+const mine = d => d.tele.filter(t => doctor === 'all' || t.doctor === doctor).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.at - b.at);
+const dur = t => { const s = Math.floor((Date.now() - t) / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+function render() {
+  const d = AB.read(), L = mine(d), done = d.tele.filter(t => t.status === 'done');
+  if (!sel || !d.tele.find(t => t.id === sel)) sel = (L.find(t => t.status === 'live') || L.find(t => t.status === 'waiting') || {}).id;
+  UI.kpis($('kpis'), [['video', 't-blue', 'استشارات اليوم', d.tele.length + AB.pad(14), 'من التطبيق والواتساب'], ['hourglass', 't-amber', 'ينتظروا', d.tele.filter(t => t.status === 'waiting').length, 'متوسط الانتظار 6 د'], ['bike', 't-green', 'أدوية توصّلت', done.length + AB.pad(9), 'الصيدلية توصل خلال ساعة'], ['banknote', 't-gold', 'دخل الاستشارات', UI.money(d.tele.reduce((s, t) => s + t.fee, 0) + AB.pad(1120)), 'محسوب في الفواتير']]);
+  $('qm').textContent = L.filter(t => t.status === 'waiting').length + ' ينتظروا';
+  $('q').innerHTML = L.map(t => { const p = AB.person(d, t.mrn); return `<div class="row ${t.id === sel ? 'on' : ''}" data-t="${t.id}">${UI.av(p.name)}<div style="min-width:0"><b>${UI.esc(p.name)}</b><small>${UI.esc(t.complaint)}</small><small>${HD.doc(t.doctor).name} • ${AB.fmt(t.at)}</small></div><div class="end">${t.status === 'live' ? '<span class="live">مكالمة</span>' : t.status === 'waiting' ? `<span class="chip amber">${AB.ago(t.at).replace('من ', '')}</span>` : '<span class="chip green">خلصت</span>'}</div></div>`; }).join('') || '<div class="empty"><i data-lucide="coffee"></i>ما فيش حد ينتظر</div>';
+  const t = d.tele.find(x => x.id === sel);
+  if (!t) { $('call').innerHTML = '<div class="card"><div class="empty" style="padding:80px 20px"><i data-lucide="video"></i>ما فيش استشارات — المرضى يحجزوا من التطبيق</div></div>'; $('side2').innerHTML = ''; return UI.icons(); }
+  const p = AB.person(d, t.mrn), D = HD.doc(t.doctor);
+  $('call').innerHTML = `<div class="vid"><div class="tag"><i data-lucide="lock" class="sm"></i>مكالمة مشفّرة • ${t.no}</div>${t.status === 'live' ? `<div class="rec">● ${dur(t.live)}</div>` : ''}
+      <div class="who"><div class="big ${t.status === 'live' && mic ? 'talk' : ''}">${UI.esc(p.name.split(' ').map(x => x[0]).slice(0, 2).join(' '))}</div><b style="font-size:18px">${UI.esc(p.name)}</b><small style="opacity:.7">${t.status === 'waiting' ? 'في غرفة الانتظار — جاهز' : t.status === 'live' ? 'متصل • جودة الاتصال ممتازة' : 'الاستشارة انتهت'}</small></div>
+      <div class="self">${cam ? `<div style="text-align:center"><div class="av t-accent" style="width:46px;height:46px;margin:0 auto">${UI.esc(D.name.replace('د. ', '')[0])}</div><small style="font-size:11px;opacity:.8">${D.name}</small></div>` : '<i data-lucide="video-off"></i>'}</div></div>
+    <div class="ctl">${t.status === 'waiting' ? `<button class="end" style="background:var(--green)" data-start><i data-lucide="phone"></i>ابدأ المكالمة</button>` : t.status === 'live' ? `<button class="${mic ? '' : 'off'}" data-mic><i data-lucide="${mic ? 'mic' : 'mic-off'}"></i></button><button class="${cam ? '' : 'off'}" data-cam><i data-lucide="${cam ? 'video' : 'video-off'}"></i></button><button onclick="UI.toast('مشاركة الشاشة — المريض يشوف نتائجه معاك')"><i data-lucide="screen-share"></i></button><button class="end" data-end><i data-lucide="phone-off"></i>إنهاء وإرسال الوصفة</button>` : `<span class="chip green" style="height:36px;padding:0 16px">الوصفة وصلت الصيدلية — ${UI.esc(t.dx || '')}</span>`}</div>`;
+  const last = d.orders.filter(o => o.mrn === t.mrn && o.result).slice(-3);
+  $('side2').innerHTML = `<div class="card"><div class="card-h">${UI.av(p.name)}<div><b>${UI.esc(p.name)}</b><small class="muted" style="display:block;font-size:12px">${p.age} سنة • ${HD.ins(p.insurer).name}</small></div><a class="chip accent end" href="records.html?mrn=${p.mrn}">الملف</a></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+      ${(p.allergies || []).length ? `<div class="chip red" style="height:auto;padding:6px 10px"><i data-lucide="triangle-alert" class="sm"></i>حساسية: ${p.allergies.join('، ')}</div>` : ''}${(p.chronic || []).length ? `<div>${p.chronic.map(c => `<span class="chip amber">${c}</span>`).join(' ')}</div>` : ''}
+      <div class="mini-t">الشكوى</div><b style="font-weight:500">${UI.esc(t.complaint)}</b>${last.length ? `<div class="mini-t">آخر النتائج</div>${last.map(o => `<div style="display:flex;justify-content:space-between">${HD.test(o.test).name}${UI.flagChip(o.result.flag)}</div>`).join('')}` : ''}</div></div>
+    ${t.status === 'live' ? `<div class="card"><div class="card-h"><h3><i data-lucide="clipboard-pen"></i>التشخيص والعلاج</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+      <div class="pills">${DX.map(x => `<button data-dx="${x}" class="${V.dx === x ? 'on' : ''}">${x}</button>`).join('')}</div>
+      <div class="mini-t">الوصفة (تتوصّل للبيت)</div><div class="pills">${RX.map(x => `<button data-rx="${x}" class="${V.rx.includes(x) ? 'on' : ''}">${x}</button>`).join('')}</div>
+      ${V.rx.some(r => (p.allergies || []).some(a => r.includes('أموكسي') && a === 'بنسلين')) ? '<div class="chip red" style="height:auto;padding:6px 10px"><i data-lucide="octagon-alert" class="sm"></i>تحذير: المريض عنده حساسية بنسلين!</div>' : ''}
+      <div class="mini-t">تحاليل (سحب بالبيت)</div><div class="pills">${['cbc', 'fbs', 'hba1c', 'kft', 'tsh', 'vitd'].map(x => `<button data-lab="${x}" class="${V.labs.includes(x) ? 'on' : ''}">${HD.test(x).name.split(' ').slice(0, 2).join(' ')}</button>`).join('')}</div>
+    </div></div>` : ''}`;
+  UI.icons();
+}
+document.addEventListener('change', e => { if (e.target.id === 'dsel') { doctor = e.target.value; UI.save('hosp.tele.doc', doctor); sel = null; render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-start],[data-end],[data-mic],[data-cam],[data-dx],[data-rx],[data-lab]'); if (!t) return; const ds = t.dataset;
+  if (ds.t) { sel = ds.t; V = { dx: '', rx: [], labs: [] }; return render(); }
+  if ('start' in ds) { AB.update(d => { const x = d.tele.find(y => y.id === sel); x.status = 'live'; x.live = Date.now(); AB.log(d, 'phone', `مكالمة فيديو بدت: ${HD.doc(x.doctor).name} مع ${AB.patName(d, x.mrn)}`, 'tele'); }); UI.beep(660); return; }
+  if ('mic' in ds) { mic = !mic; return render(); } if ('cam' in ds) { cam = !cam; return render(); }
+  if (ds.dx) { V.dx = ds.dx; return render(); }
+  if (ds.rx) { V.rx = V.rx.includes(ds.rx) ? V.rx.filter(x => x !== ds.rx) : V.rx.concat(ds.rx); return render(); }
+  if (ds.lab) { V.labs = V.labs.includes(ds.lab) ? V.labs.filter(x => x !== ds.lab) : V.labs.concat(ds.lab); return render(); }
+  if ('end' in ds) { if (!V.dx) return UI.toast('اختار التشخيص قبل ما تقفل');
+    AB.update(d => { const x = d.tele.find(y => y.id === sel); x.status = 'done'; x.done = Date.now(); x.dx = V.dx;
+      if (V.rx.length) { const r = AB.prescribe(d, x.mrn, x.doctor, V.rx.map(n => ({ drug: n, dose: 'حسب تعليمات الطبيب', days: 7, qty: 1 }))); r.delivery = true; }
+      if (V.labs.length) AB.homeReq(d, { mrn: x.mrn, kind: 'lab', area: HD.AREAS[Math.floor(Math.random() * HD.AREAS.length)][0], tests: V.labs, notes: 'من استشارة الفيديو' });
+      AB.log(d, 'video', `انتهت استشارة الفيديو: ${AB.patName(d, x.mrn)} — ${V.dx}${V.rx.length ? ' • الوصفة للصيدلية (توصيل)' : ''}${V.labs.length ? ' • سحب دم بالبيت' : ''}`, 'tele'); });
+    V = { dx: '', rx: [], labs: [] }; return UI.toast('الاستشارة تسجلت في الملف — الوصفة للصيدلية والتحاليل للرعاية المنزلية'); }
+});
+setInterval(() => { const r = document.querySelector('.rec'); const d = AB.read(), t = d.tele.find(x => x.id === sel); if (r && t && t.live) r.textContent = '● ' + dur(t.live); }, 1000);
+AB.on(render); render();
+</script>
+</body>
+</html>

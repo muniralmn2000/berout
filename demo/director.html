@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الإدارة العامة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/org.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+/* أزرار الإجراءات السريعة */
+.qa{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:22px}
+.qa button,.qa a{display:flex;align-items:center;gap:12px;padding:16px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px #e3eaf3,0 8px 22px rgba(10,31,68,.05);text-align:right;transition:.18s}
+.qa button:hover,.qa a:hover{transform:translateY(-3px);box-shadow:0 0 0 1.5px #a9cbef,0 16px 34px rgba(10,31,68,.12)}
+.qa .gi{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;color:#fff;flex-shrink:0;box-shadow:0 8px 18px rgba(10,31,68,.18)}
+.qa b{display:block;font-size:14.5px;color:#0a1f44}
+.qa small{font-size:12px;color:#7d90ab}
+.lay{display:grid;grid-template-columns:1.55fr 1fr;gap:20px;align-items:start}
+/* كرت طلب الاعتماد */
+.apv{display:flex;flex-direction:column;gap:14px;padding:20px;border-bottom:1px solid #eef2f7}
+.apv:last-child{border-bottom:0}
+.apv.new{background:linear-gradient(90deg,#fff,#fffaf0)}
+.apv .t{display:flex;gap:14px;align-items:flex-start}
+.apv .ai{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;flex-shrink:0}
+.apv h4{font-size:16px;font-weight:700;color:#0a1f44;line-height:1.5}
+.apv .mt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+/* مسار الطلب خطوة بخطوة */
+.stp{display:flex;align-items:center;gap:0;padding:0 64px 0 0}
+.stp .s{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:#9aaac2;white-space:nowrap}
+.stp .s i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;background:#eef2f7;color:#9aaac2;flex-shrink:0}
+.stp .s.ok{color:#047857}.stp .s.ok i{background:#10b981;color:#fff}
+.stp .s.cur{color:#0a1f44}.stp .s.cur i{background:#0a1f44;color:#fff;box-shadow:0 0 0 5px #d6e6f8}
+.stp .s.no{color:#b91c1c}.stp .s.no i{background:#ef4444;color:#fff}
+.stp .ln{flex:1;min-width:24px;height:2px;background:#e3eaf3;margin:0 10px}
+.stp .ln.ok{background:#10b981}
+.acts{display:flex;gap:8px;padding-inline-start:64px}
+.acts .btn{height:40px;padding:0 18px}
+/* لوحات الإدارات */
+.dp{border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #e3eaf3,0 10px 26px rgba(10,31,68,.05)}
+.dp .h{padding:14px 18px;color:#fff;display:flex;align-items:center;gap:10px}
+.dp .h .ico{background:rgba(255,255,255,.16);color:#fff;width:38px;height:38px;border-radius:12px}
+.dp .h b{font-size:15.5px}
+.dp .r{display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid #f1f4f9;font-size:13.5px;color:#3d5170}
+.dp .r .v{margin-inline-start:auto;font-weight:700;color:#0a1f44;background:#f2f6fc;border-radius:99px;padding:3px 12px;font-size:13px;white-space:nowrap}
+.dp .f{padding:12px 18px}
+.dp .f .btn{width:100%}
+/* الاجتماعات */
+.mt2{display:flex;gap:14px;align-items:center;padding:14px 18px;border-bottom:1px solid #f1f4f9}
+.mt2 .dt{width:58px;height:58px;border-radius:16px;background:linear-gradient(135deg,#0a1f44,#1d5fb4);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;line-height:1.15}
+.mt2 .dt b{font-size:20px}.mt2 .dt small{font-size:11px;opacity:.8}
+.empty2{padding:46px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.empty2 .ico{width:64px;height:64px;border-radius:20px}
+.empty2 .ico svg{width:30px;height:30px}
+.cr td{padding:13px 14px!important;font-size:13.5px}
+.post{display:flex;gap:12px;padding:14px 18px;align-items:center;border-bottom:1px solid #f1f4f9}
+.ch{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;flex-shrink:0}
+@media (max-width:1300px){.qa{grid-template-columns:repeat(3,1fr)}.lay{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1 id="ttl"></h1><p id="sub"></p></div><div class="end"><div class="seg" id="tab"><button data-t="dash">مكتب المدير العام</button><button data-t="sec">السكرتارية</button><button data-t="media">قسم الإعلام</button></div></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div id="body"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let tab = { sec: 'sec', media: 'media' }[new URLSearchParams(location.search).get('t')] || 'dash', af = 'new';
+const today = t => AB.todayKey(t) === AB.todayKey(), m = n => Math.round(n).toLocaleString('en-US');
+const CH = { facebook: ['f', '#1877f2', 'فيسبوك'], instagram: ['IG', '#e1306c', 'إنستغرام'], whatsapp: ['W', '#25d366', 'قناة الواتساب'], screens: ['TV', '#0a1f44', 'شاشات المستشفى'] };
+const AIC = { big: ['shopping-cart', 't-blue'], pay: ['wallet', 't-green'], contract: ['file-signature', 't-violet'], maint: ['wrench', 't-amber'], leave: ['calendar-off', 't-pink'], po: ['shopping-cart', 't-blue'] };
+const SAMPLE = [['شراء 3 أجهزة مونيتور للعناية الفائقة', 'قسم العناية الفائقة', 42000, 'big'], ['تعاقد مع د. نادر الحاسي — جراحة مسالك', 'قسم المتعاقدين', 0, 'contract'], ['صيانة المولد الاحتياطي — عاجل', 'قسم الصيانة', 7800, 'maint'], ['زيادة بدل الورديات الليلية للتمريض', 'شؤون العاملين', 4200, 'pay']];
+function steps(a) {
+  const st = a.status, s = (cls, n, t) => `<div class="s ${cls}"><i>${cls === 'ok' ? '✓' : cls === 'no' ? '✕' : n}</i>${t}</div>`;
+  return `<div class="stp">${s('ok', 1, 'الطلب من ' + a.from)}<span class="ln ok"></span>${s(st === 'new' ? 'cur' : st === 'approved' ? 'ok' : 'no', 2, st === 'rejected' ? 'رفض المدير العام' : 'اعتماد المدير العام')}<span class="ln ${st !== 'new' ? 'ok' : ''}"></span>${s(st === 'new' ? '' : 'ok', 3, 'يرجع للإدارة وينفّذ')}</div>`;
+}
+function render() {
+  const d = AB.read();
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  const T = { dash: ['مكتب المدير العام', 'الاعتمادات بالتوقيع الإلكتروني ومؤشرات الإدارات الثلاث لحظياً — كل طلب يمشي خطوة بخطوة ويرجع للإدارة الطالبة'], sec: ['مكتب السكرتارية', 'الصادر والوارد بالرقم الإشاري، وتوجيه المعاملات للإدارات، والاجتماعات'], media: ['قسم الإعلام', 'منشورات صفحات المستشفى، وإعلانات الشاشات، ورضا المرضى'] }[tab];
+  $('ttl').textContent = T[0]; $('sub').textContent = T[1];
+  if (tab === 'dash') {
+    const inv = d.invoices.filter(i => today(i.at)), rev = inv.reduce((s, i) => s + AB.invTotal(i), 0), beds = HD.bedIds(), occ = beds.filter(b => d.beds[b] && d.beds[b].status === 'occ').length, pend = d.approvals.filter(a => a.status === 'new');
+    UI.kpis($('kpis'), [['banknote', 't-green', 'دخل اليوم', m(rev) + '<small>د.ل</small>', `${inv.length} فاتورة`], ['bed-double', 't-blue', 'إشغال الأسرّة', Math.round(occ / beds.length * 100) + '%', `${occ} من ${beds.length} سرير`], ['users', 't-accent', 'حضور الموظفين', HD.STAFF.filter(S => d.att[S.id] && ['in', 'late', 'out'].includes(d.att[S.id].status)).length + '<small>/ ' + HD.STAFF.length + '</small>', 'من البصمة اليوم'], ['stamp', 't-amber', 'طلبات تنتظر اعتمادك', pend.length, pend.length ? 'اضغط اعتماد أو رفض' : 'كل الطلبات منتهية']]);
+    const A = d.approvals.filter(a => af === 'all' || (af === 'new' ? a.status === 'new' : a.status !== 'new')).sort((a, b) => b.at - a.at), U = ORG.units(), dir = g => U.filter(u => u.g.id === g);
+    $('body').innerHTML = `<div class="qa">
+        <button data-q="appr"><span class="gi" style="background:linear-gradient(135deg,#b45309,#f59e0b)"><i data-lucide="stamp"></i></span><div><b>1. اعتماد الطلبات</b><small>${pend.length} طلب ينتظر توقيعك</small></div></button>
+        <button data-q="letter"><span class="gi" style="background:linear-gradient(135deg,#0a1f44,#1d5fb4)"><i data-lucide="send"></i></span><div><b>2. خطاب صادر</b><small>رقم إشاري تلقائي</small></div></button>
+        <button data-q="ann"><span class="gi" style="background:linear-gradient(135deg,#be185d,#ec4899)"><i data-lucide="megaphone"></i></span><div><b>3. تعميم للموظفين</b><small>يوصل كل الشاشات</small></div></button>
+        <button data-q="pdf"><span class="gi" style="background:linear-gradient(135deg,#047857,#10b981)"><i data-lucide="file-down"></i></span><div><b>4. تقرير اليوم PDF</b><small>ملخص الإدارات الثلاث</small></div></button>
+        <a href="org.html"><span class="gi" style="background:linear-gradient(135deg,#5b21b6,#8b5cf6)"><i data-lucide="network"></i></span><div><b>5. الهيكل التنظيمي</b><small>كل الأقسام مباشرة</small></div></a></div>
+      <div class="lay"><div class="card" id="appr"><div class="card-h"><h3><i data-lucide="stamp"></i>طلبات الاعتماد</h3><div class="seg end" id="af">${[['new', 'تنتظر', pend.length], ['done', 'منتهية', d.approvals.length - pend.length], ['all', 'الكل', d.approvals.length]].map(([k, n, c]) => `<button data-af="${k}" class="${af === k ? 'on' : ''}">${n} <em>${c}</em></button>`).join('')}</div></div>
+        ${A.map(a => { const [ic, c] = AIC[a.k] || AIC.big; return `<div class="apv ${a.status === 'new' ? 'new' : ''}"><div class="t"><span class="ai ${c}"><i data-lucide="${ic}"></i></span><div style="flex:1;min-width:0"><h4>${a.title}</h4><div class="mt"><span class="chip">${a.no}</span><span class="chip blue"><i data-lucide="building-2" class="sm"></i>${a.from}</span>${a.amt ? `<span class="chip amber">${m(a.amt)} د.ل</span>` : ''}<span class="chip">${AB.ago(a.at)}</span>${a.status !== 'new' ? `<span class="chip ${a.status === 'approved' ? 'green' : 'red'}">${a.status === 'approved' ? '✓ معتمد' : '✕ مرفوض'}${a.by ? ' — ' + a.by : ''}</span>` : ''}</div></div></div>
+          ${steps(a)}${a.status === 'new' ? `<div class="acts"><button class="btn ok" data-ap="${a.id}:approved"><i data-lucide="check"></i>اعتماد وتوقيع</button><button class="btn danger" data-ap="${a.id}:rejected"><i data-lucide="x"></i>رفض</button><button class="btn" data-det="${a.id}"><i data-lucide="file-text"></i>التفاصيل</button></div>` : ''}</div>`; }).join('') || `<div class="empty2"><span class="ico t-green"><i data-lucide="party-popper"></i></span><b style="font-size:16px">ما فيش طلبات تنتظر — كل شي معتمد</b><span class="muted">الإدارات تبعت طلباتها من شاشاتها وتطلع هنا لحظياً</span><button class="btn primary" data-sample><i data-lucide="plus"></i>أضف طلبات تجريبية للعرض</button></div>`}</div>
+        <div class="stack">${[['adm', 'linear-gradient(135deg,#102c5e,#2a6fc4)', 'الشؤون الإدارية', 'users'], ['fin', 'linear-gradient(135deg,#173d7d,#1d9bd5)', 'الإدارة المالية', 'landmark'], ['med', 'linear-gradient(135deg,#0b5547,#14a37f)', 'الإدارة الطبية', 'stethoscope']].map(([g, bg, n, ic]) => `<div class="dp"><div class="h" style="background:${bg}"><span class="ico"><i data-lucide="${ic}"></i></span><b>${n}</b></div>${dir(g).slice(0, 4).map(u => `<div class="r"><i data-lucide="${u.ic}" class="sm" style="color:#7d90ab"></i><span>${u.name.split('(')[0].split('—')[0].trim()}</span><span class="v">${u.kpi(d)}</span></div>`).join('')}<div class="f"><a class="btn sm" href="index.html#${g}"><i data-lucide="arrow-left"></i>افتح ${n}</a></div></div>`).join('')}
+          <div class="card"><div class="card-h"><h3><i data-lucide="calendar-days"></i>اجتماعات المدير</h3><button class="btn sm end" data-meet><i data-lucide="plus"></i>اجتماع</button></div>${[['بكرة', '10:00', 'عرض المنظومة الإلكترونية — CHESS TECH & MARKETING'], ['الأحد', '12:00', 'اجتماع رؤساء الأقسام الشهري'], ['الثلاثاء', '9:00', 'لجنة الجودة ومكافحة العدوى']].map(([dd, h, t]) => `<div class="mt2"><span class="dt"><b>${h}</b><small>${dd}</small></span><b style="font-weight:600;font-size:14px">${t}</b></div>`).join('')}</div></div></div>`;
+  }
+  if (tab === 'sec') {
+    const C = d.corr.slice().sort((a, b) => b.at - a.at);
+    UI.kpis($('kpis'), [['inbox', 't-blue', 'الوارد', C.filter(c => c.dir === 'in').length + AB.pad(41), 'هذا الشهر'], ['send', 't-green', 'الصادر', C.filter(c => c.dir === 'out').length + AB.pad(37), 'آخر رقم: ' + (C.find(c => c.dir === 'out') || {}).ref], ['clock-alert', 't-amber', 'تحتاج إجراء', C.filter(c => ['action', 'new'].includes(c.status)).length, 'موجّهة للإدارات'], ['calendar-days', 't-violet', 'اجتماعات الأسبوع', 3, 'في جدول المدير']]);
+    $('body').innerHTML = `<div class="qa" style="grid-template-columns:repeat(3,1fr)"><button data-new="out"><span class="gi" style="background:linear-gradient(135deg,#047857,#10b981)"><i data-lucide="send"></i></span><div><b>1. خطاب صادر جديد</b><small>الرقم الإشاري يطلع وحده</small></div></button><button data-new="in"><span class="gi" style="background:linear-gradient(135deg,#0a1f44,#1d5fb4)"><i data-lucide="inbox"></i></span><div><b>2. تسجيل معاملة واردة</b><small>وتوجيهها للإدارة المختصة</small></div></button><button data-q="meet"><span class="gi" style="background:linear-gradient(135deg,#5b21b6,#8b5cf6)"><i data-lucide="calendar-plus"></i></span><div><b>3. جدولة اجتماع</b><small>في جدول المدير العام</small></div></button></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="mail"></i>سجل الصادر والوارد</h3></div>
+      <div style="overflow-x:auto"><table class="table cr"><thead><tr><th>النوع</th><th>الرقم الإشاري</th><th>الجهة</th><th>الموضوع</th><th>التاريخ</th><th>موجّه إلى</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>${C.map(c => `<tr><td><span class="chip ${c.dir === 'in' ? 'blue' : 'green'}">${c.dir === 'in' ? '⬇ وارد' : '⬆ صادر'}</span></td><td><b>${c.ref}</b></td><td>${c.party}</td><td style="max-width:340px">${c.sub}</td><td class="muted">${AB.dateLabel(c.at)}</td><td>${c.owner}</td><td>${({ sent: '<span class="chip green">أُرسل</span>', action: '<span class="chip amber">قيد الإجراء</span>', new: '<span class="chip red">جديد</span>', done: '<span class="chip green">مُنجز</span>' })[c.status]}</td><td style="white-space:nowrap"><button class="btn sm" data-pdf="${c.id}"><i data-lucide="file-down" class="sm"></i>PDF</button>${['action', 'new'].includes(c.status) ? ` <button class="btn sm ok" data-done="${c.id}"><i data-lucide="check" class="sm"></i>أُنجز</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  if (tab === 'media') {
+    const F = d.feedback.filter(f => f.stars), avg = F.length ? F.reduce((s, f) => s + f.stars, 0) / F.length : 4.6;
+    UI.kpis($('kpis'), [['megaphone', 't-pink', 'منشورات الشهر', d.posts.length + AB.pad(18), 'فيسبوك وإنستغرام والواتساب'], ['eye', 't-blue', 'الوصول', m(d.posts.reduce((s, p) => s + p.reach, 0) + AB.pad(61000)), 'شخص هذا الشهر'], ['star', 't-amber', 'تقييم المرضى', avg.toFixed(1) + '<small>/ 5</small>', 'من التطبيق والتابلت'], ['calendar-clock', 't-violet', 'مجدولة', d.posts.filter(p => p.status === 'sched').length, 'تنزل وحدها في وقتها']]);
+    $('body').innerHTML = `<div class="qa" style="grid-template-columns:repeat(3,1fr)"><button data-post><span class="gi" style="background:linear-gradient(135deg,#be185d,#ec4899)"><i data-lucide="plus"></i></span><div><b>1. منشور جديد</b><small>على كل القنوات مرة وحدة</small></div></button><button data-q="ann"><span class="gi" style="background:linear-gradient(135deg,#0a1f44,#1d5fb4)"><i data-lucide="tv"></i></span><div><b>2. إعلان على الشاشات</b><small>شاشات الانتظار في المستشفى</small></div></button><a href="complaints.html"><span class="gi" style="background:linear-gradient(135deg,#b45309,#f59e0b)"><i data-lucide="message-square-heart"></i></span><div><b>3. آراء المرضى</b><small>الشكاوي والتقييمات</small></div></a></div>
+      <div class="lay"><div class="card"><div class="card-h"><h3><i data-lucide="calendar-range"></i>المنشورات والحملات</h3></div>${d.posts.slice().sort((a, b) => b.at - a.at).map(p => { const c = CH[p.ch]; return `<div class="post"><span class="ch" style="background:${c[1]}">${c[0]}</span><div style="flex:1;min-width:0"><b style="font-weight:600;font-size:14.5px">${UI.esc(p.text)}</b><small style="display:block;color:var(--text3);font-size:12.5px">${c[2]} • ${AB.dateLabel(p.at)}${p.reach ? ` • وصل ${m(p.reach)} شخص • ❤ ${p.likes}` : ''}</small></div><span class="chip ${p.status === 'posted' ? 'green' : 'blue'}">${p.status === 'posted' ? '✓ نُشر' : 'مجدول'}</span></div>`; }).join('')}</div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="message-square-heart"></i>آخر آراء المرضى</h3><a class="btn sm end" href="complaints.html">الكل</a></div>${d.feedback.slice(-5).reverse().map(f => `<div class="post"><span style="color:#f59e0b;font-size:14px;white-space:nowrap">${'★'.repeat(f.stars || 3)}</span><div style="font-size:13.5px">${UI.esc(f.text)}<small style="display:block;color:var(--text3)">${UI.esc(f.name)}</small></div></div>`).join('')}</div></div>`;
+  }
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-af],[data-ap],[data-det],[data-sample],[data-q],[data-new],[data-newgo],[data-pdf],[data-done],[data-post],[data-postgo],[data-anngo],[data-meet],[data-meetgo]'); if (!t) return; const ds = t.dataset;
+  if (ds.t) { tab = ds.t; history.replaceState(null, '', tab === 'dash' ? 'director.html' : '?t=' + tab); UI.sidebar($('side')); return render(); }
+  if (ds.af) { af = ds.af; return render(); }
+  if (ds.ap) { const [id, st] = ds.ap.split(':'); AB.update(d => { const a = d.approvals.find(x => x.id === id); a.status = st; a.by = 'بالقاسم سالم اعميش'; a.done = Date.now(); AB.log(d, st === 'approved' ? 'file-check' : 'file-x', `المدير العام ${st === 'approved' ? 'اعتمد' : 'رفض'}: ${a.title}`, 'admin'); }); return UI.toast(st === 'approved' ? 'اعتُمد بالتوقيع الإلكتروني ✓ — رجع لـ ' + AB.read().approvals.find(x => x.id === id).from : 'مرفوض — الإدارة الطالبة تبلّغت'); }
+  if (ds.det) { const a = AB.read().approvals.find(x => x.id === ds.det); return UI.modal('file-text', 't-blue', a.title, a.no + ' • ' + a.from, `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:0"><div class="kpi"><div class="t">المبلغ</div><b>${a.amt ? m(a.amt) : '—'}<small>د.ل</small></div></div><div class="kpi"><div class="t">مقدّم من</div><b style="font-size:18px">${a.from}</b></div></div>${steps(a)}<p style="font-size:13.5px;color:var(--text2);line-height:1.9">المرفقات: عرض السعر، مذكرة القسم، وموافقة رئيس الإدارة. بعد اعتمادك يرجع الطلب للإدارة الطالبة، ولو فيه مبلغ يتحول إذن صرف للخزينة الرئيسية.</p>`, `<button class="btn ok" data-ap="${a.id}:approved" onclick="UI.close()"><i data-lucide="check"></i>اعتماد وتوقيع</button><button class="btn danger" data-ap="${a.id}:rejected" onclick="UI.close()">رفض</button>`); }
+  if ('sample' in ds) { AB.update(d => SAMPLE.forEach(([title, from, amt, k], i) => d.approvals.push({ id: AB.uid('AP'), no: 'AP-' + (300 + d.approvals.length), title, from, amt, k, at: Date.now() - (i + 1) * 25 * 6e4, status: 'new' }))); af = 'new'; return UI.toast('وصلت 4 طلبات جديدة من الإدارات'); }
+  if (ds.q === 'appr') { af = 'new'; render(); return document.getElementById('appr').scrollIntoView({ behavior: 'smooth' }); }
+  if (ds.q === 'letter') { tab = 'sec'; history.replaceState(null, '', '?t=sec'); UI.sidebar($('side')); render(); return document.querySelector('[data-new="out"]').click(); }
+  if (ds.q === 'ann') return UI.modal('megaphone', 't-pink', 'تعميم / إعلان', 'يطلع على شاشات الموظفين والانتظار', `<textarea class="input" id="ann">تعميم: اجتماع رؤساء الأقسام يوم الأحد الساعة 12 في قاعة الاجتماعات.</textarea>`, '<button class="btn primary" data-anngo><i data-lucide="send"></i>انشر التعميم</button>');
+  if ('anngo' in ds) { AB.update(d => AB.log(d, 'megaphone', 'تعميم من المدير العام: ' + $('ann').value, 'admin')); UI.close(); return UI.toast('التعميم وصل كل شاشات الموظفين'); }
+  if (ds.q === 'pdf') { const d = AB.read(), U = ORG.units(); return PDF.doc({ file: 'تقرير-المدير-العام.pdf', title: 'تقرير المدير العام اليومي', no: 'GM-' + new Date().getDate(), table: { head: ['الإدارة', 'القسم', 'المؤشر'], rows: U.map(u => [u.g.name.split('(')[0], u.name.split('(')[0], u.kpi(d)]) }, sigs: [{ label: 'المدير العام', name: 'بالقاسم سالم اعميش' }, { label: 'ختم المستشفى', name: HOSP.name }] }); }
+  if ('meet' in ds || ds.q === 'meet') return UI.modal('calendar-plus', 't-violet', 'اجتماع جديد', 'يطلع في جدول المدير ويوصل المدعوين واتساب', `<div class="field"><label>الموضوع</label><input class="input" id="mt" data-must placeholder="مثلاً: مراجعة ميزانية الربع الأول"></div><div class="grid2" style="gap:10px"><div class="field"><label>اليوم</label><select class="input"><option>بكرة</option><option>الأحد</option></select></div><div class="field"><label>الساعة</label><input class="input" value="11:00"></div></div>`, '<button class="btn primary" data-meetgo><i data-lucide="check"></i>جدول</button>');
+  if ('meetgo' in ds) { AB.update(d => AB.log(d, 'calendar-plus', 'اجتماع جديد: ' + $('mt').value, 'admin')); UI.close(); return UI.waToast('الاجتماع تجدول والمدعوين وصلتهم دعوة واتساب'); }
+  // آخر رقم إشاري صادر (لو ما فيش خطابات لسه يبدا من 1)
+  function corrLast(d) { return Math.max(0, ...d.corr.filter(c => c.dir === 'out').map(c => +((String(c.ref).match(/(\d+)-/) || [])[1] || 0))); }
+  if (ds.new) { const out = ds.new === 'out', d = AB.read(), last = corrLast(d); return UI.modal(out ? 'send' : 'inbox', out ? 't-green' : 't-blue', out ? 'خطاب صادر جديد' : 'تسجيل معاملة واردة', out ? 'الرقم الإشاري: م.ب ' + (last + 1) + '-' + new Date().getFullYear() : 'تتوجه للإدارة المختصة وتتابعها', `<div class="field"><label>${out ? 'إلى' : 'من'}</label><input class="input" id="np" placeholder="${out ? 'مثلاً: وزارة الصحة — إدارة المستشفيات الخاصة' : 'مثلاً: شركة المتحدة للتأمين'}"></div><div class="field"><label>الموضوع</label><input class="input" id="ns" placeholder="موضوع الخطاب"></div>${out ? '' : `<div class="field"><label>توجيه إلى</label><select class="input" id="no">${ORG.ORG.map(g => `<option>${g.name.split('(')[0]}</option>`).join('')}</select></div>`}`, `<button class="btn primary" data-newgo="${ds.new}"><i data-lucide="check"></i>${out ? 'أصدر الخطاب' : 'سجّل ووجّه'}</button>`); }
+  if (ds.newgo) { const out = ds.newgo === 'out'; if (!$('np').value.trim() || !$('ns').value.trim()) return UI.toast('اكتب الجهة والموضوع'); AB.update(d => { const last = corrLast(d); const c = { id: AB.uid('CR'), dir: ds.newgo, party: $('np').value.trim(), sub: $('ns').value.trim(), ref: out ? 'م.ب ' + (last + 1) + '-' + new Date().getFullYear() : 'و-' + (9000 + d.corr.length), at: Date.now(), status: out ? 'sent' : 'new', owner: out ? 'السكرتارية' : $('no').value }; d.corr.push(c); AB.log(d, out ? 'send' : 'inbox', `${out ? 'صادر' : 'وارد'} ${c.ref}: ${c.sub} — ${c.party}`, 'admin'); }); UI.close(); return UI.toast(out ? 'الخطاب صدر برقمه — اطبعه PDF بالترويسة' : 'المعاملة تسجلت ووصلت الإدارة المختصة'); }
+  if (ds.pdf) { const c = AB.read().corr.find(x => x.id === ds.pdf); return PDF.doc({ file: c.ref.replace(/\s/g, '-') + '.pdf', title: c.dir === 'out' ? 'خطاب صادر' : 'معاملة واردة', no: c.ref, party: [[c.dir === 'out' ? 'إلى' : 'من', c.party], ['التاريخ', PDF.date(c.at)], ['الموضوع', c.sub], ['الحالة', c.dir === 'out' ? 'صادر' : 'وارد — ' + c.owner]], html: `<p style="font-size:15px;line-height:2.2">${c.dir === 'out' ? 'السادة / ' + c.party + '<br>تحية طيبة،،<br>' : ''}بالإشارة إلى الموضوع أعلاه: ${c.sub}.<br>نأمل منكم التكرم بالاطلاع واتخاذ ما يلزم.<br>وتفضلوا بقبول فائق الاحترام والتقدير.</p>`, sigs: [{ label: 'المدير العام للمستشفى', name: 'بالقاسم سالم اعميش' }, { label: 'ختم المستشفى', name: HOSP.name }] }); }
+  if (ds.done) { AB.update(d => { d.corr.find(x => x.id === ds.done).status = 'done'; }); return UI.toast('اتسجلت مُنجزة'); }
+  if ('post' in ds) return UI.modal('megaphone', 't-pink', 'منشور جديد', 'ينزل على القنوات المختارة في وقته', `<textarea class="input" id="pt">🩺 عيادة القلب الجديدة مفتوحة يومياً من 10 الصبح — احجز من تطبيق ${HOSP.name}</textarea><div style="display:flex;gap:8px;flex-wrap:wrap">${Object.entries(CH).map(([k, c]) => `<label class="chip"><input type="checkbox" class="pc" value="${k}" ${k !== 'screens' ? 'checked' : ''}> ${c[2]}</label>`).join('')}</div><select class="input" id="pw"><option value="0">انشر توا</option><option value="1">بكرة 10 الصبح</option></select>`, '<button class="btn primary" data-postgo><i data-lucide="send"></i>اعتمد</button>');
+  if ('postgo' in ds) { const chs = [...document.querySelectorAll('.pc:checked')].map(x => x.value), now = $('pw').value === '0'; AB.update(d => chs.forEach(ch => d.posts.push({ id: AB.uid('PO'), ch, text: $('pt').value, status: now ? 'posted' : 'sched', at: Date.now() + (now ? 0 : 864e5), reach: now ? 120 : 0, likes: now ? 9 : 0 }))); UI.close(); return UI.toast(now ? 'نُشر على ' + chs.length + ' قنوات' : 'مجدول لبكرة'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>غرف العمليات — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.tl{position:relative;padding:10px 18px 18px}
+.tl .hrs{display:grid;grid-template-columns:110px repeat(12,1fr);font-size:11.5px;color:var(--text3);margin-bottom:6px}
+.tl .ln{display:grid;grid-template-columns:110px 1fr;align-items:center;height:62px;border-top:1px solid #f4f5f7}
+.tl .ln b{font-size:13.5px;font-weight:600}
+.tl .tr{position:relative;height:48px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/12 - 1px),#f1f5f9 calc(100%/12 - 1px) calc(100%/12))}
+.op{position:absolute;top:4px;bottom:4px;border-radius:10px;padding:5px 10px;font-size:12px;color:#fff;overflow:hidden;cursor:pointer;line-height:1.4;white-space:nowrap}
+.op b{display:block;font-size:12.5px;font-weight:600;text-overflow:ellipsis;overflow:hidden}
+.now{position:absolute;top:0;bottom:0;width:2px;background:#dc2626;z-index:2}
+.now::before{content:'';position:absolute;top:-4px;left:-4px;width:10px;height:10px;border-radius:50%;background:#dc2626}
+.fam{background:#0f172a;border-radius:var(--r-lg);color:#fff;padding:18px;display:flex;flex-direction:column;gap:10px}
+.fam .r{display:grid;grid-template-columns:90px 1fr auto;gap:12px;align-items:center;background:rgba(255,255,255,.06);border-radius:12px;padding:12px 14px}
+.fam .code{font-size:20px;font-weight:800;color:#8ec0f0;letter-spacing:.06em}
+.st{display:flex;gap:4px}
+.st i{width:26px;height:6px;border-radius:4px;background:rgba(255,255,255,.15)}
+.st i.on{background:#5b9bd5}
+.chk{display:flex;align-items:center;gap:10px;padding:9px 0;font-size:13.5px;border-bottom:1px solid var(--line);cursor:pointer}
+.chk i.b{width:22px;height:22px;border-radius:7px;border:2px solid var(--line3);display:grid;place-items:center;flex-shrink:0}
+.chk.on i.b{background:var(--green);border-color:var(--green);color:#fff}
+.chk i.b svg{width:14px;height:14px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>غرف العمليات</h1><p>جدول الغرف اليوم، وقائمة السلامة الجراحية، وشاشة لأهل المريض يتابعوا فيها بكود بدون أسماء</p></div>
+      <div class="end"><button class="btn primary" id="add"><i data-lucide="calendar-plus"></i>جدولة عملية</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="calendar-range"></i>جدول اليوم</h3><span class="meta">8:00 الصبح — 8:00 الليل</span></div><div class="tl" id="tl"></div></section>
+    <section class="grid2">
+      <div class="fam"><div style="display:flex;align-items:center;gap:10px"><i data-lucide="tv"></i><b style="font-size:16px">شاشة صالة انتظار الأهل</b><small style="opacity:.6;margin-inline-start:auto">الأهل يتابعوا بالكود اللي وصلهم على الواتساب</small></div><div id="fam"></div></div>
+      <div class="card" id="chk"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const H0 = 8, H1 = 20, base = new Date(); base.setHours(0, 0, 0, 0);
+const at = h => base.getTime() + h * 36e5;
+let OPS = UI.load('hosp.or.' + AB.todayKey(), () => [
+  ['OR-1', 8, 9.5, 'استئصال مرارة بالمنظار', 'صالح مسعود', 'D11', 'A-114'], ['OR-1', 10, 11.5, 'إصلاح فتق إربي', 'وليد منصور', 'D11', 'A-118'], ['OR-1', 13, 15, 'استئصال زائدة', 'أسامة عمران', 'D11', 'A-121'],
+  ['OR-2', 8.5, 10.5, 'تبديل مفصل ركبة', 'عادل بشير', 'D06', 'B-207'], ['OR-2', 12, 13, 'تثبيت كسر الكاحل', 'جمال فرحات', 'D06', 'B-209'], ['OR-2', 15, 17.5, 'منظار ركبة', 'حسن جمعة', 'D06', 'B-212'],
+  ['OR-3', 9, 10, 'ولادة قيصرية', 'مروة طه', 'D05', 'C-301'], ['OR-3', 11, 12, 'ولادة قيصرية', 'نجلاء عادل', 'D05', 'C-305'], ['OR-3', 14, 15, 'منظار رحم', 'هناء مصطفى', 'D05', 'C-308'],
+  ['OR-4', 10, 12.5, 'قسطرة قلبية + دعامة', 'محمود الطاهر', 'D03', 'D-402'], ['OR-4', 14, 15.5, 'قسطرة تشخيصية', 'عائشة رجب', 'D03', 'D-405'],
+].map(([room, s, e, name, pat, doc, code], i) => ({ id: 'OP' + i, room, s, e, name, pat, doc, code, chk: [] })));
+const STAGES = ['التحضير', 'التخدير', 'العملية جارية', 'الإفاقة', 'رجع للقسم'];
+const stage = o => { const h = (Date.now() - base.getTime()) / 36e5; if (h < o.s - .5) return -1; if (h < o.s) return 0; if (h < o.s + .2) return 1; if (h < o.e) return 2; if (h < o.e + .75) return 3; return 4; };
+const COL = { D11: '#475569', D06: '#d97706', D05: '#7c3aed', D03: '#dc2626' };
+const CHK = ['تأكيد هوية المريض والعملية والجهة', 'موافقة المريض موقعة', 'تحديد مكان العملية بالعلامة', 'فحص جهاز التخدير والأدوية', 'الحساسية معروفة ومراجعة', 'خطر النزيف ومتوفر دم', 'عدّ الشاش والأدوات قبل وبعد', 'المضاد الحيوي قبل الشق بساعة'];
+let sel = OPS.find(o => stage(o) >= 0 && stage(o) < 3) || OPS[0];
+function render() {
+  const nowH = (Date.now() - base.getTime()) / 36e5, done = OPS.filter(o => stage(o) >= 3).length, live = OPS.filter(o => [1, 2].includes(stage(o)));
+  UI.kpis($('kpis'), [['scissors', 't-accent', 'عمليات اليوم', OPS.length, `${done} خلصت`], ['activity', 't-red', 'جارية توا', live.length, live.map(o => o.room).join('، ') || 'ما فيش'], ['gauge', 't-green', 'استغلال الغرف', '78%', 'الهدف 75%'], ['timer', 't-amber', 'متوسط وقت التجهيز', '22<small>دقيقة</small>', 'بين العمليتين']]);
+  const pct = h => (h - H0) / (H1 - H0) * 100;
+  $('tl').innerHTML = `<div class="hrs"><span></span>${Array.from({ length: 12 }, (_, i) => `<span>${H0 + i}:00</span>`).join('')}</div>` + ['OR-1', 'OR-2', 'OR-3', 'OR-4'].map(r => `<div class="ln"><b>غرفة ${r.split('-')[1]}<small style="display:block;font-size:11.5px;color:var(--text3);font-weight:400">${{ 'OR-1': 'جراحة عامة', 'OR-2': 'عظام', 'OR-3': 'نساء وولادة', 'OR-4': 'قسطرة القلب' }[r]}</small></b><div class="tr">${OPS.filter(o => o.room === r).map(o => { const st = stage(o); return `<div class="op" data-op="${o.id}" style="right:${pct(o.s)}%;width:${pct(o.e) - pct(o.s)}%;background:${COL[o.doc]};opacity:${st >= 3 ? .45 : 1};${sel.id === o.id ? 'box-shadow:0 0 0 3px #0f172a' : ''}"><b>${o.name}</b>${o.pat} • ${HD.doc(o.doc).name}</div>`; }).join('')}${nowH > H0 && nowH < H1 ? `<div class="now" style="right:${pct(nowH)}%"></div>` : ''}</div></div>`).join('');
+  $('fam').innerHTML = OPS.filter(o => stage(o) >= 0 && stage(o) < 4).concat(OPS.filter(o => stage(o) === -1).slice(0, 2)).slice(0, 6).map(o => { const st = stage(o); return `<div class="r"><span class="code">${o.code}</span><div><b style="font-size:14px">${st < 0 ? 'في الانتظار' : STAGES[st]}</b><div class="st" style="margin-top:6px">${STAGES.map((_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('')}</div></div><small style="opacity:.6">${st === 2 ? 'متوقع تخلص ' + String(Math.floor(o.e)).padStart(2, '0') + ':' + (o.e % 1 ? '30' : '00') : ''}</small></div>`; }).join('') || '<div style="opacity:.6">ما فيش عمليات توا</div>';
+  const n = sel.chk.length;
+  $('chk').innerHTML = `<div class="card-h"><h3><i data-lucide="clipboard-check"></i>قائمة السلامة الجراحية</h3><span class="meta">${sel.name} • ${sel.pat}</span></div><div class="card-b"><div class="bar" style="margin-bottom:8px"><i style="width:${n / CHK.length * 100}%;background:${n === CHK.length ? 'var(--green)' : 'var(--amber)'}"></i></div>${CHK.map((c, i) => `<div class="chk ${sel.chk.includes(i) ? 'on' : ''}" data-c="${i}"><i class="b">${sel.chk.includes(i) ? '<i data-lucide="check"></i>' : ''}</i>${c}</div>`).join('')}<div style="margin-top:12px;font-size:12.5px;color:${n === CHK.length ? 'var(--green)' : 'var(--amber-t)'};font-weight:600">${n === CHK.length ? '✓ القائمة كاملة — مسموح البدء' : `باقي ${CHK.length - n} بنود قبل ما تبدا العملية`}</div></div>`;
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-op],[data-c],#add'); if (!t) return;
+  if (t.dataset.op) { sel = OPS.find(o => o.id === t.dataset.op); return render(); }
+  if (t.dataset.c) { const i = +t.dataset.c; sel.chk = sel.chk.includes(i) ? sel.chk.filter(x => x !== i) : sel.chk.concat(i); UI.save('hosp.or.' + AB.todayKey(), OPS); return render(); }
+  if (t.id === 'add') return UI.modal('calendar-plus', 't-accent', 'جدولة عملية', 'المنظومة تقترح أول وقت فاضي', `<div class="field"><label>العملية</label><input class="input" value="استئصال الغدة الدرقية"></div><div class="grid2" style="gap:10px"><div class="field"><label>الجراح</label><select class="input">${HD.DOCTORS.filter(x => ['surg', 'orth', 'obg', 'card'].includes(x.dept)).map(x => `<option>${x.full}</option>`).join('')}</select></div><div class="field"><label>المدة</label><select class="input"><option>ساعة</option><option selected>ساعتين</option><option>3 ساعات</option></select></div></div><div style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:13px;color:#102c5e">أول وقت فاضي: <b>بكرة 12:00 — غرفة 1</b> • طبيب التخدير متاح • سرير جراحة محجوز بعدها</div>`, '<button class="btn primary" onclick="UI.close();UI.toast(\'العملية اتجدولت — المريض وصلته تعليمات الصيام والتحاليل قبل العملية\')"><i data-lucide="check"></i>احجز</button>');
+});
+setInterval(render, 30000); render();
+</script>
+</body>
+</html>

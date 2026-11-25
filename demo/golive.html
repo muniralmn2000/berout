@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الجاهزية والتشغيل الفعلي — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.sum{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}.sum div{flex:1;min-width:150px;background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 6px 18px rgba(10,31,68,.05)}.sum b{display:block;font-size:26px;color:#0a1f44}.sum small{color:#6b7d99;font-size:12.5px}
+.ck{display:flex;gap:14px;align-items:flex-start;padding:14px 18px;border-top:1px solid #eef2f7}.ck:first-child{border-top:0}
+.ck .st{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex-shrink:0;color:#fff;font-weight:700}.st.ok{background:#0e7c4a}.st.warn{background:#d97706}.st.bad{background:#d92d20}.st.todo{background:#64748b}
+.ck b{display:block;font-size:14.5px;color:#0a1f44}.ck p{margin:3px 0 0;font-size:13px;color:#4b5f80;line-height:1.7}.ck .fx{font-size:12.5px;color:#1d5fb4;margin-top:4px}
+.ck a.go{margin-inline-start:auto;flex-shrink:0;font-size:12.5px;font-weight:600;color:#1d5fb4;text-decoration:none;border:1px solid #cfe0f7;border-radius:10px;padding:6px 10px;white-space:nowrap}
+.gl{background:linear-gradient(135deg,#0a1f44,#173d7d);color:#fff;border-radius:20px;padding:22px}.gl h3{font-size:18px;margin:0 0 8px}.gl p,.gl li{font-size:13.5px;line-height:1.9;color:#d6e4f7}
+.gl ul{margin:6px 0 12px;padding-inline-start:20px}.gl .keep{color:#a7f3d0}.gl .del{color:#fecaca}
+.gl label{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:8px 0}.gl input[type=text]{width:100%;max-width:320px;height:44px;border-radius:12px;border:0;padding:0 14px;font:600 15px 'IBM Plex Sans Arabic'}
+.gl button{height:46px;padding:0 22px;border-radius:12px;border:0;font:700 15px 'IBM Plex Sans Arabic';cursor:pointer;background:#e5484d;color:#fff;margin-top:10px}.gl button:disabled{opacity:.45;cursor:not-allowed}
+.livebox{background:#e7f7ee;color:#0e7c4a;border-radius:16px;padding:16px 18px;font-size:14.5px;font-weight:600;margin-bottom:18px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:1000px">
+    <header class="ph"><div><h1>الجاهزية والتشغيل الفعلي</h1><p>قائمة فحص قبل التسليم: شن جاهز، وشن ناقص، وشن نحتاجوا من المستشفى — وبعدها زر التحويل من العرض للتشغيل الفعلي.</p></div>
+      <div class="end"><button class="btn" id="bk"><i data-lucide="hard-drive-download"></i>نسخة احتياطية توّا</button></div></header>
+    <div id="view"><div class="card"><div class="card-b">…</div></div></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+const IC = { ok: '✓', warn: '!', bad: '✕', todo: '…' }, NM = { ok: 'جاهز', warn: 'ينفع بس يبي انتباه', bad: 'لازم يتصلّح', todo: 'ينتظر المستشفى' };
+async function load() {
+  const r = await fetch('/api/admin/readiness');
+  if (!r.ok) { $('view').innerHTML = '<div class="card"><div class="card-b">الصفحة هذي لمدير المنظومة بس (حساب admin).</div></div>'; return; }
+  const R = await r.json(), c = k => R.items.filter(x => x.st === k).length;
+  $('view').innerHTML = (R.live ? '<div class="livebox">✓ المنظومة في التشغيل الفعلي — البيانات اللي تشوفها حقيقية</div>' : '') +
+    `<div class="sum"><div><b style="color:#0e7c4a">${c('ok')}</b><small>جاهز</small></div><div><b style="color:#d92d20">${c('bad')}</b><small>لازم يتصلّح قبل التسليم</small></div><div><b style="color:#d97706">${c('warn')}</b><small>يبي انتباه</small></div><div><b style="color:#64748b">${c('todo')}</b><small>ينتظر معلومات من المستشفى</small></div></div>
+    <section class="card" style="margin-bottom:18px"><div class="card-h"><h3><i data-lucide="list-checks"></i>قائمة الفحص</h3></div><div>${R.items.map(x => `<div class="ck"><span class="st ${x.st}" title="${NM[x.st]}">${IC[x.st]}</span><div style="flex:1;min-width:0"><b>${esc(x.t)}</b><p>${esc(x.why)}</p>${x.st !== 'ok' && x.fix ? `<div class="fx">← ${esc(x.fix)}</div>` : ''}</div>${x.href ? `<a class="go" href="${esc(x.href)}">افتح</a>` : ''}</div>`).join('')}</div></section>` +
+    (R.live ? '' : `<section class="gl"><h3>🚀 ابدأ التشغيل الفعلي</h3>
+      <p>الخطوة هذي تحوّل المنظومة من العرض للشغل الحقيقي:</p>
+      <ul><li class="keep">✓ يتحفظ: الحسابات وكلمات المرور، صلاحيات الأقسام، إعدادات الواتساب والبصمة والكاميرات والتقارير، الحضور الحقيقي للموظفين، سجل العمليات.</li>
+      <li class="del">✕ يتمسح: المرضى والحجوزات والفواتير والتحاليل والوصفات وبلاغات الإسعاف التجريبية (${R.counts.items} سجل).</li>
+      <li>⏹ يتوقف: تحريك سيارات الإسعاف الآلي، والأرقام الزايدة في الإحصائيات — كل رقم يصير حقيقي.</li>
+      <li>🔒 لوحة التجارب تتقفل وحدها.</li>
+      <li>💾 قبل أي مسح تنحفظ نسخة احتياطية كاملة — لو صار أي شي نرجعوها.</li></ul>
+      <label><input type="checkbox" id="ct" checked> امسح زادة تجارب البصمة (${R.counts.presence})، طلبات الموظفين (${R.counts.requests})، رسايل واتساب التجربة (${R.counts.wa})، تنبيهات الكاميرا التجريبية (${R.counts.mon})، والأجهزة غير المعتمدة (${R.counts.pendingDevices})</label>
+      <p style="margin-top:10px">للتأكيد اكتب: <b style="color:#fff">تشغيل فعلي</b></p>
+      <input type="text" id="cf" autocomplete="off" placeholder="تشغيل فعلي"><br>
+      <button id="go" disabled>ابدأ التشغيل الفعلي</button></section>`);
+  UI.icons();
+  const cf = $('cf'); if (cf) { cf.oninput = () => { $('go').disabled = cf.value.trim() !== 'تشغيل فعلي'; }; $('go').onclick = goLive; }
+}
+async function goLive() {
+  if (!confirm('متأكد؟ البيانات التجريبية تتمسح (بعد نسخة احتياطية) والمنظومة تبدا الشغل الحقيقي.')) return;
+  $('go').disabled = true; $('go').textContent = 'جاري التحويل…';
+  const r = await fetch('/api/admin/go-live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: $('cf').value.trim(), clearTests: $('ct').checked }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { alert('⚠ ' + (j.error || 'ما نجحش')); return load(); }
+  alert('✓ المنظومة في التشغيل الفعلي.\nالنسخة الاحتياطية: ' + j.backup); location.reload();
+}
+$('bk').onclick = async () => { const r = await fetch('/api/admin/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); const j = await r.json().catch(() => ({})); UI.toast(r.ok ? '✓ اتحفظت النسخة: ' + j.file : '⚠ ' + (j.error || 'ما نجحش')); load(); };
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>محطة التمريض — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.call{display:flex;align-items:center;gap:12px;padding:12px 18px}
+.call+.call{border-top:1px solid #f4f5f7}
+.call.new{background:#fff5f5}
+.call b{font-size:14px;font-weight:600;display:block}
+.call small{font-size:12px;color:var(--text3)}
+.pt{display:grid;grid-template-columns:200px 1fr 120px;gap:14px;align-items:center;padding:12px 18px}
+.pt+.pt{border-top:1px solid #f4f5f7}
+.pt b{font-size:14px;font-weight:600;display:block}
+.pt small{font-size:12px;color:var(--text3);display:block}
+.mar{display:flex;flex-wrap:wrap;gap:6px}
+.dose{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:9px;font-size:12px;background:var(--soft2);color:var(--text2);font-weight:500}
+.dose.due{background:var(--amber-bg);color:var(--amber-t);box-shadow:0 0 0 1.5px #fdba74;font-weight:700}
+.dose.late{background:var(--red-bg);color:var(--red);box-shadow:0 0 0 1.5px #fca5a5;font-weight:700}
+.dose.given{background:var(--green-bg);color:#047857;text-decoration:line-through;opacity:.8}
+.news{display:inline-grid;place-items:center;min-width:44px;height:28px;border-radius:9px;font-size:12.5px;font-weight:700}
+@media (max-width:1100px){.pt{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>محطة التمريض</h1><p>نداءات المرضى من تابلت الغرفة، وجدول إعطاء الأدوية، ومؤشر الإنذار المبكر لكل مريض</p></div>
+      <div class="end"><select class="select sm" id="wsel" style="height:40px;max-width:200px"></select><button class="btn" id="hand"><i data-lucide="clipboard-list"></i>تسليم الوردية</button><button class="btn danger" id="blue"><i data-lucide="heart-pulse"></i>كود أزرق</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="card" id="dutyCard" style="margin-bottom:16px"></section>
+    <section class="g-12">
+      <div class="card" style="align-self:start"><div class="card-h"><h3><i data-lucide="bell-ring"></i>النداءات</h3><span class="live" style="margin-inline-start:auto">مباشر</span></div><div id="calls"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="pill"></i>جدول الأدوية (MAR) والمؤشرات</h3><span class="meta" id="pm"></span></div><div id="pts"></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let ward = UI.load('hosp.nurse.ward', 'vip');
+const MAR = UI.load('hosp.mar', {});
+$('wsel').innerHTML = HD.WARDS.map(w => `<option value="${w.id}" ${w.id === ward ? 'selected' : ''}>${w.name}</option>`).join('');
+const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+const MEDS = [['سيفترياكسون 1 جم وريدي', [8, 20]], ['باراسيتامول 1 جم', [6, 12, 18, 24]], ['إنسولين حسب السكر', [7, 12, 17]], ['أوميبرازول 40 وريدي', [8]], ['محلول ملحي 500 مل', [10, 22]], ['أملوديبين 5', [9]], ['إينوكسابارين 40', [21]]];
+function meds(mrn) { const h = hash(mrn); return [MEDS[h % 7], MEDS[(h >> 2) % 7], MEDS[(h >> 4) % 7]].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2 + h % 2); }
+function vit(mrn) { const h = hash(mrn); return { hr: 70 + h % 45, bp: (110 + h % 50) + '/' + (70 + h % 25), spo2: 99 - h % 9, temp: (36.5 + (h % 22) / 10).toFixed(1), rr: 14 + h % 12 }; }
+function news(v) { let s = 0; if (v.rr > 24) s += 3; else if (v.rr > 20) s += 2; if (v.spo2 < 92) s += 3; else if (v.spo2 < 94) s += 2; else if (v.spo2 < 96) s += 1; if (v.hr > 130) s += 3; else if (v.hr > 110) s += 2; else if (v.hr > 90) s += 1; if (v.temp >= 39.1) s += 2; else if (v.temp >= 38.1) s += 1; if (+String(v.bp).split('/')[0] < 100) s += 2; return s; }
+const T = { call: ['نداء تمريض', 'bell'], pain: ['ألم', 'frown'], help: ['مساعدة للحمام', 'hand-helping'], urgent: ['عاجل!', 'siren'], meal: ['طلب أكل', 'utensils'], water: ['طلب مويه', 'droplet'] };
+function render() {
+  const d = AB.read(), h = new Date().getHours();
+  UI.dutyPanel($('dutyCard'), d.onDuty, { roles: ['nurse'], title: 'طاقم التمريض — مين موجود الآن (من البصمة)', height: 220 });
+  const calls = d.nurse.filter(c => c.status !== 'done' && AB.todayKey(c.at) === AB.todayKey()).sort((a, b) => (b.type === 'urgent') - (a.type === 'urgent') || a.at - b.at);
+  const ids = HD.bedIds().filter(b => b.startsWith(ward + '-') && d.beds[b] && d.beds[b].status === 'occ');
+  let due = 0, late = 0, given = 0;
+  const rows = ids.map(b => { const x = d.beds[b], p = AB.person(d, x.mrn), v = vit(x.mrn), ns = news(v);
+    const ds = meds(x.mrn).flatMap(([n, hrs]) => hrs.map(hr => { const k = AB.todayKey() + '|' + b + '|' + n + '|' + hr, g = MAR[k], auto = !g && hr <= h - 1 && hash(k) % 7 !== 0, st = g || auto ? 'given' : hr <= h - 1 ? 'late' : hr <= h + 1 ? 'due' : ''; if (st === 'due') due++; if (st === 'late') late++; if (g || auto) given++; return `<button class="dose ${st}" data-k="${k}" title="${g ? 'أُعطي ' + AB.fmt(g) : auto ? 'أُعطي في وقته' : ''}">${String(hr % 24).padStart(2, '0')}:00 ${n}</button>`; })).join('');
+    return `<div class="pt"><div><b>${p.name}</b><small>سرير ${b.split('-')[1]} • ${UI.esc(x.dx)}</small>${(p.allergies || []).length ? `<small style="color:var(--red);font-weight:600">حساسية: ${p.allergies.join('، ')}</small>` : ''}</div><div class="mar">${ds}</div><div style="text-align:center"><span class="news" style="background:var(--${ns >= 5 ? 'red' : ns >= 3 ? 'amber' : 'green'}-bg);color:var(--${ns >= 5 ? 'red' : ns >= 3 ? 'amber-t' : 'green'})">NEWS ${ns}</span><small style="display:block;margin-top:4px">نبض ${v.hr} • ${v.spo2}%</small></div></div>`; });
+  UI.kpis($('kpis'), [['bell-ring', 't-red', 'نداءات مفتوحة', calls.length, calls.length ? `أقدم واحد من ${Math.round((Date.now() - calls[0].at) / 60000)} د` : 'ما فيش'], ['pill', 't-amber', 'أدوية مستحقة', due + late, late ? `${late} متأخرة!` : 'كلها في وقتها'], ['circle-check', 't-green', 'أُعطيت اليوم', given + 31, 'مسجلة بالاسم والوقت'], ['timer', 't-blue', 'متوسط الاستجابة', '2.6<small>دقيقة</small>', 'للنداءات اليوم']]);
+  $('calls').innerHTML = calls.map(c => { const x = d.beds[c.bed] || {}, t = T[c.type] || T.call;
+    return `<div class="call ${c.status === 'new' ? 'new' : ''}"><span class="ico ${c.type === 'urgent' || c.type === 'pain' ? 't-red' : 't-amber'} ${c.status === 'new' ? 'pulse-red' : ''}"><i data-lucide="${t[1]}"></i></span><div><b>${t[0]} — ${HD.bedLabel(c.bed)}</b><small>${x.mrn ? AB.patName(d, x.mrn) : ''}${c.note ? ' • ' + UI.esc(c.note) : ''} • ${AB.ago(c.at)}${c.by ? ' • ' + c.by + ' في الطريق' : ''}</small></div><div style="margin-inline-start:auto;display:flex;gap:6px">${c.status === 'new' ? `<button class="btn sm primary" data-ack="${c.id}">ماشية</button>` : `<button class="btn sm ok" data-done="${c.id}"><i data-lucide="check"></i>خلص</button>`}</div></div>`; }).join('') || '<div class="empty"><i data-lucide="bell-off"></i>ما فيش نداءات</div>';
+  $('pm').textContent = `${ids.length} مريض • ${HD.WARDS.find(w => w.id === ward).name}`;
+  $('pts').innerHTML = rows.join('') || '<div class="empty">ما فيش مرضى في القسم</div>';
+  UI.icons();
+}
+let lastN = 0;
+document.addEventListener('change', e => { if (e.target.id === 'wsel') { ward = e.target.value; UI.save('hosp.nurse.ward', ward); render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-k],[data-ack],[data-done],#blue,#hand'); if (!t) return;
+  if (t.dataset.k) { if (MAR[t.dataset.k]) delete MAR[t.dataset.k]; else MAR[t.dataset.k] = Date.now(); UI.save('hosp.mar', MAR); render(); return UI.toast(MAR[t.dataset.k] ? 'تسجل: الجرعة أُعطيت باسمك ووقتها' : 'تم التراجع'); }
+  if (t.dataset.ack) { AB.update(d => { const c = d.nurse.find(x => x.id === t.dataset.ack); c.status = 'ack'; c.by = 'الممرضة سلوى'; c.ackAt = Date.now(); }); return UI.toast('المريض شاف على التابلت إن الممرضة جاية'); }
+  if (t.dataset.done) { AB.update(d => { const c = d.nurse.find(x => x.id === t.dataset.done); c.status = 'done'; c.doneAt = Date.now(); }); return; }
+  if (t.id === 'blue') return UI.modal('heart-pulse', 't-blue', 'كود أزرق', 'فريق الإنعاش يتبلّغ فوراً في كل المستشفى', `<select class="input" id="cb">${HD.bedIds().filter(b => b.startsWith(ward + '-')).map(b => `<option>${HD.bedLabel(b)}</option>`).join('')}</select>`, `<button class="btn danger on" onclick="AB.update(d=>AB.raise(d,'blue','فريق الإنعاش للسرير فوراً',document.getElementById('cb').value));UI.close()"><i data-lucide="siren"></i>أطلق الكود</button>`);
+  if (t.id === 'hand') return UI.modal('clipboard-list', 't-accent', 'تسليم الوردية', 'يتسجل ويوصل لوردية الليل', `<textarea class="input" style="min-height:140px">- سرير 2: السكر الصبح 210، تم إعطاء إنسولين حسب الجدول.\n- سرير 4: حرارة 38.3 الساعة 2، تم إبلاغ الطبيب.\n- مطلوب تحليل CBC لسرير 5 الصبح بدري.</textarea>`, '<button class="btn primary" onclick="UI.close();UI.toast(\'التسليم تسجل — وردية الليل وصلها\')"><i data-lucide="check"></i>سلّم</button>');
+});
+AB.on(d => { const n = d.nurse.filter(c => c.status === 'new').length; if (n > lastN) UI.beep(880); lastN = n; render(); });
+setInterval(render, 30000); render();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شبكة الإحالات — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.kb{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.col{background:var(--soft2);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:260px}
+.col h4{font-size:13px;font-weight:700;color:var(--text2);display:flex;gap:6px;align-items:center;padding:4px 4px 6px}
+.col h4 em{margin-inline-start:auto;font-style:normal;background:#fff;border-radius:99px;padding:0 8px;font-size:12px}
+.rc{background:#fff;border-radius:13px;box-shadow:var(--shadow);padding:11px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.rc.urg{box-shadow:0 0 0 2px #fca5a5}
+.rc b{font-size:13.5px;font-weight:600}
+.map{height:330px}
+.pr{display:flex;gap:10px;padding:11px 16px;align-items:center}
+.pr+.pr{border-top:1px solid #f4f5f7}
+.portal{background:linear-gradient(135deg,#4c1d95,#6d28d9);border-radius:20px;color:#fff;padding:18px;display:flex;flex-direction:column;gap:12px}
+.portal select{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;height:36px;padding:0 10px;font-family:inherit}
+.portal select option{color:#000}
+.pc{background:#fff;color:var(--text);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+@media (max-width:1300px){.kb{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>شبكة الإحالات وإدارة الحالات</h1><p>المريض يتحول لمختبر أو صيدلية أو مستشفى أو طبيب شريك — الشريك يشوف اسمه وطلبه في بوابته، والنتيجة ترجع لملفه عندنا وحدها</p></div>
+      <div class="end"><button class="btn primary" id="new"><i data-lucide="share-2"></i>إحالة جديدة</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="kb" id="kb"></section>
+    <section class="g-21" style="margin-top:16px">
+      <div class="card"><div class="card-h"><h3><i data-lucide="map"></i>الشركاء على الخريطة</h3><div class="seg end" id="pf"></div></div><div class="map" id="map"></div><div id="pl"></div></div>
+      <div class="portal" id="portal"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let pf = 'all', me = UI.load('hosp.portal', 'L1');
+const COLS = [['sent', 'أُرسلت', 'send'], ['received', 'الشريك استلم المريض', 'user-check'], ['working', 'قيد التنفيذ', 'loader'], ['done', 'النتيجة رجعت', 'circle-check']];
+const itemName = t => (HD.test(t) || { name: t }).name;
+const XY = a => { const A = HD.AREAS.find(x => x[0] === a); return [A[1], A[2]]; };
+function render() {
+  const d = AB.read(), R = d.refs.slice().sort((a, b) => b.urgent - a.urgent || b.at - a.at);
+  UI.kpis($('kpis'), [['share-2', 't-accent', 'إحالات هذا الشهر', R.length + AB.pad(186), 'مختبرات، أشعة، صيدليات، مستشفيات'], ['building-2', 't-blue', 'شركاء متصلين', HD.PARTNERS.length, 'كلهم على نفس المنظومة'], ['timer', 't-green', 'متوسط رجوع النتيجة', '3.2<small>ساعة</small>', 'للملف الموحد أوتوماتيك'], ['banknote', 't-gold', 'دخل الإحالات', UI.money(R.length * 35 + 6200), 'عمولات وخصومات متفق عليها']]);
+  $('kb').innerHTML = COLS.map(([st, n, ic]) => `<div class="col"><h4><i data-lucide="${ic}" class="sm"></i>${n}<em>${R.filter(r => r.status === st).length}</em></h4>${R.filter(r => r.status === st).map(r => { const P = HD.partner(r.to), p = AB.person(d, r.mrn), T = HD.PTYPE[P.type];
+    return `<div class="rc ${r.urgent && st !== 'done' ? 'urg' : ''}"><div style="display:flex;gap:6px;align-items:center"><span class="ico ${T[2]}" style="width:28px;height:28px"><i data-lucide="${T[1]}" class="sm"></i></span><b>${UI.esc(p.name)}</b>${r.urgent ? '<span class="chip red" style="height:20px;margin-inline-start:auto">عاجل</span>' : ''}</div><span>← ${P.name}</span><span class="muted">${r.items.map(itemName).join('، ')}</span><span class="muted">${r.no} • ${HD.doc(r.doctor).name} • ${AB.ago(r.at)}</span>${r.result ? `<span class="chip green">${r.result}</span>` : ''}</div>`; }).join('')}</div>`).join('');
+  $('pf').innerHTML = [['all', 'الكل']].concat(Object.entries(HD.PTYPE).map(([k, v]) => [k, v[0]])).map(([k, n]) => `<button data-pf="${k}" class="${pf === k ? 'on' : ''}">${n}</button>`).join('');
+  const PL = HD.PARTNERS.filter(P => pf === 'all' || P.type === pf);
+  const pins = PL.map(P => { const [x, y] = XY(P.area), T = HD.PTYPE[P.type], c = { lab: '#7c3aed', rad: '#2563eb', pharm: '#059669', hosp: '#dc2626', physio: '#1d5fb4', doc: '#ea580c' }[P.type], o = (+P.id.slice(1) * 9) % 20 - 10; return `<g transform="translate(${x + o} ${y + o / 2})"><circle r="11" fill="${c}"/><text y="4" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="IBM Plex Sans Arabic">${P.id}</text></g>`; }).join('');
+  const lines = R.filter(r => r.status !== 'done').map(r => { const [x, y] = XY(HD.partner(r.to).area); return `<line x1="${HD.HOSP_POS[0]}" y1="${HD.HOSP_POS[1]}" x2="${x}" y2="${y}" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 5" opacity=".6"/>`; }).join('');
+  $('map').innerHTML = HD.mapSvg(lines + pins);
+  $('pl').innerHTML = PL.map(P => { const T = HD.PTYPE[P.type]; return `<div class="pr"><span class="ico ${T[2]}"><i data-lucide="${T[1]}" class="sm"></i></span><div style="flex:1"><b style="font-weight:600;font-size:13.5px">${P.id} • ${P.name}</b><small style="display:block;color:var(--text3);font-size:12px">${T[0]} • ${P.area} • الانتظار ${P.wait}${P.disc ? ' • خصم ' + P.disc + '% لمرضانا' : ''}</small></div><span class="chip">★ ${P.rating}</span></div>`; }).join('');
+  // بوابة الشريك: نفس المنظومة من جهة المختبر/الصيدلية
+  const P = HD.partner(me), T = HD.PTYPE[P.type], mine = R.filter(r => r.to === me);
+  $('portal').innerHTML = `<div style="display:flex;gap:10px;align-items:center"><span class="ico" style="background:rgba(255,255,255,.18);color:#fff"><i data-lucide="${T[1]}"></i></span><div style="flex:1"><small style="opacity:.8">بوابة الشريك — كيف يشوفها ${T[0]}</small><b style="display:block;font-size:16px">${P.name}</b></div><select id="psel">${HD.PARTNERS.map(x => `<option value="${x.id}" ${x.id === me ? 'selected' : ''}>${x.name}</option>`).join('')}</select></div>
+    <div style="font-size:12.5px;opacity:.85">مربوطين بـ ${HOSP.name} — المريض يوصل بكود QR، والاسم والطلب والطبيب يطلعوا هنا</div>
+    ${mine.map(r => { const p = AB.person(d, r.mrn); return `<div class="pc"><div style="display:flex;gap:10px;align-items:center">${UI.av(p.name)}<div style="flex:1"><b>${UI.esc(p.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${p.age} سنة • ${p.phone || ''} • ملف ${p.mrn}</small></div>${r.urgent ? '<span class="chip red">عاجل</span>' : ''}</div>
+      <div style="font-size:13px"><b>المطلوب:</b> ${r.items.map(itemName).join('، ')}<br><span class="muted">من ${HD.doc(r.doctor).full} — ${HOSP.name}${r.note ? ' • ' + UI.esc(r.note) : ''}</span></div>${(p.allergies || []).length ? `<span class="chip red">حساسية: ${p.allergies.join('، ')}</span>` : ''}
+      ${r.status === 'sent' ? `<button class="btn sm primary" data-adv="${r.id}:received"><i data-lucide="scan-line"></i>المريض وصل — امسح الكود ${r.code}</button>` : r.status === 'received' ? `<button class="btn sm primary" data-adv="${r.id}:working"><i data-lucide="play"></i>ابدأ ${P.type === 'pharm' ? 'التحضير' : 'الفحص'}</button>` : r.status === 'working' ? `<button class="btn sm primary" style="background:var(--green)" data-adv="${r.id}:done"><i data-lucide="upload"></i>${P.type === 'pharm' ? 'سلّم الدواء' : 'ارفع النتيجة'} — ترجع للمستشفى</button>` : `<span class="chip green">${r.result} ✓</span>`}</div>`; }).join('') || `<div class="pc" style="color:var(--text3);text-align:center">ما فيش إحالات توا — حوّل مريض لـ ${P.name} وشوفه يطلع هنا</div>`}`;
+  UI.icons();
+}
+document.addEventListener('change', e => { if (e.target.id === 'psel') { me = e.target.value; UI.save('hosp.portal', me); render(); } if (e.target.id === 'nto') { const P = HD.partner(e.target.value); $('nit').innerHTML = items(P.type); } });
+const items = type => (type === 'lab' ? HD.LAB.map(x => [x[0], x[1]]) : type === 'rad' ? HD.RAD.map(x => [x[0], x[1]]) : type === 'pharm' ? HD.DRUGS.slice(0, 8).map(x => [x.name, x.name]) : type === 'physio' ? [['10 جلسات علاج طبيعي', '10 جلسات علاج طبيعي']] : [['تحويل وتقييم', 'تحويل وتقييم'], ['رأي طبي ثاني', 'رأي طبي ثاني']]).map(([v, n], i) => `<label class="chip" style="cursor:pointer"><input type="checkbox" value="${v}" ${i === 0 ? 'checked' : ''} class="nit"> ${n}</label>`).join(' ');
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-pf],[data-adv],#new,[data-go]'); if (!t) return; const ds = t.dataset;
+  if (ds.pf) { pf = ds.pf; return render(); }
+  if (ds.adv) { const [id, to] = ds.adv.split(':'); AB.update(d => AB.refAdvance(d, id, to)); if (to === 'received') UI.beep(1046); return to === 'done' ? UI.waToast('النتيجة رجعت لملف المريض في المستشفى، والطبيب وصله إشعار') : UI.toast(to === 'received' ? 'الكود صحيح — المريض مسجّل عند الشريك' : 'بدا التنفيذ'); }
+  if (t.id === 'new') return UI.modal('share-2', 't-accent', 'إحالة جديدة', 'الشريك يشوفها في بوابته على طول', `<div class="field"><label>المريض</label><select class="input" id="nm">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="field"><label>حوّله لـ</label><select class="input" id="nto">${Object.entries(HD.PTYPE).map(([k, v]) => `<optgroup label="${v[0]}">${HD.PARTNERS.filter(P => P.type === k).map(P => `<option value="${P.id}">${P.name} — ${P.area} • ${P.wait}</option>`).join('')}</optgroup>`).join('')}</select></div><div class="field"><label>المطلوب</label><div id="nit" style="display:flex;gap:6px;flex-wrap:wrap">${items('lab')}</div></div><div class="grid2" style="gap:10px"><div class="field"><label>الطبيب</label><select class="input" id="nd">${HD.DOCTORS.map(D => `<option value="${D.id}">${D.full}</option>`).join('')}</select></div><div class="field"><label>ملاحظة</label><input class="input" id="nn" placeholder="اختياري"></div></div><label class="chk" style="border:0"><input type="checkbox" id="nu"> عاجل</label>`, '<button class="btn primary" data-go><i data-lucide="send"></i>حوّل المريض</button>');
+  if ('go' in ds) { const it = [...document.querySelectorAll('.nit:checked')].map(x => x.value); if (!it.length) return UI.toast('اختار المطلوب'); const to = $('nto').value; AB.update(d => AB.refer(d, { mrn: $('nm').value, to, items: it, doctor: $('nd').value, note: $('nn').value, urgent: $('nu').checked })); me = to; UI.save('hosp.portal', me); UI.close(); return UI.waToast('المريض وصله كود الإحالة على الواتساب — والشريك شافها في بوابته'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأطباء والجداول — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.wk{width:100%;border-collapse:separate;border-spacing:4px;font-size:12.5px}
+.wk th{font-weight:600;color:var(--text3);padding:6px;text-align:center}
+.wk th:first-child{text-align:right}
+.wk td{height:46px;border-radius:9px;text-align:center;vertical-align:middle}
+.wk td.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+.wk td.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.wk td.off{background:var(--soft)}
+.wk td.lv{background:var(--amber-bg);color:var(--amber-t);font-weight:600}
+.wk td:first-child{text-align:right;padding-inline-start:4px}
+.dc{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.d{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:10px}
+.d .t{display:flex;gap:12px;align-items:center}
+.d b{font-size:15px}
+.d small{font-size:12px;color:var(--text3);display:block}
+.d .m{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;font-size:11.5px;color:var(--text3)}
+.d .m b{display:block;font-size:15px;color:var(--text)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الأطباء والجداول</h1><p>جدول العيادات للأسبوع، والإجازات، وتقييم المرضى، والمواعيد اللي تطلع في التطبيق والواتساب أوتوماتيك</p></div>
+      <div class="end"><div class="seg" id="tab"><button class="on" data-t="grid">جدول الأسبوع</button><button data-t="cards">الأطباء</button></div><button class="btn primary" id="add"><i data-lucide="user-plus"></i>طبيب زائر</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section id="body"></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let tab = 'grid';
+const LEAVE = UI.load('hosp.doc.leave', { D06: [3] });
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function render() {
+  const d = AB.read(), today = new Date().getDay(), docs = HD.DOCTORS.filter(x => x.dept !== 'er');
+  const working = docs.filter(D => D.days.includes(today) && !(LEAVE[D.id] || []).includes(today));
+  UI.kpis($('kpis'), [['stethoscope', 't-accent', 'الأطباء', HD.DOCTORS.length + AB.pad(22), `${docs.length} استشاريين وأخصائيين في العيادات`], ['calendar-check', 't-green', 'شغالين اليوم', working.length, working.map(x => x.name.replace('د. ', '')).slice(0, 3).join('، ') + '…'], ['star', 't-gold', 'متوسط التقييم', (docs.reduce((s, x) => s + x.rating, 0) / docs.length).toFixed(1), 'من 2,140 تقييم'], ['calendar-x', 't-amber', 'إجازات الأسبوع', Object.values(LEAVE).flat().length, 'المرضى المحجوزين تبلّغوا']]);
+  if (tab === 'grid') $('body').innerHTML = `<div class="card"><div class="card-b" style="overflow:auto"><table class="wk"><thead><tr><th>الطبيب</th>${DAYS.map((x, i) => `<th style="${i === today ? 'color:var(--accent)' : ''}">${x}</th>`).join('')}</tr></thead><tbody>${docs.map(D => `<tr><td><b style="font-weight:600">${D.name}</b><small style="display:block;color:var(--text3);font-size:11.5px">${HD.dept(D.dept).name}</small></td>${DAYS.map((_, i) => { const lv = (LEAVE[D.id] || []).includes(i), on = D.days.includes(i); return `<td class="${lv ? 'lv' : on ? 'on' : 'off'} ${i === today ? 'today' : ''}" data-cell="${D.id}:${i}" style="cursor:${on ? 'pointer' : 'default'}">${lv ? 'إجازة' : on ? `${D.hours[0]}–${D.hours[1]}` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table><small class="muted">اضغط على أي يوم دوام باش تحطه إجازة — المرضى المحجوزين فيه يوصلهم رسالة لتغيير الموعد</small></div></div>`;
+  else $('body').innerHTML = `<div class="dc">${HD.DOCTORS.map(D => { const b = d.bookings.filter(x => x.doctor === D.id); return `<div class="d"><div class="t">${UI.av(D.name, 50)}<div><b>${D.full}</b><small>${D.title}</small><div style="margin-top:4px">${UI.dutyChip(d.onDuty, D.id)}</div></div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">${HD.dept(D.dept).name}</span><span class="chip">غرفة ${D.room}</span><span class="chip">${D.yrs} سنة خبرة</span></div><div class="m"><div>التقييم<b style="color:#d97706">★ ${D.rating}</b></div><div>الكشف<b>${D.fee || '—'}</b></div><div>مواعيد اليوم<b>${b.filter(x => AB.todayKey(x.at) === AB.todayKey()).length}</b></div></div><div style="font-size:12px;color:var(--text2)">${D.days.map(x => DAYS[x]).join(' • ')}</div></div>`; }).join('')}</div>`;
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-cell],#add'); if (!t) return;
+  if (t.dataset.t) { tab = t.dataset.t; document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
+  if (t.dataset.cell) { const [id, day] = t.dataset.cell.split(':'), D = HD.doc(id); if (!D.days.includes(+day)) return; LEAVE[id] = LEAVE[id] || []; const on = LEAVE[id].includes(+day); LEAVE[id] = on ? LEAVE[id].filter(x => x !== +day) : LEAVE[id].concat(+day); UI.save('hosp.doc.leave', LEAVE); if (!on) AB.update(d => AB.log(d, 'calendar-x', `${D.name} إجازة يوم ${DAYS[day]} — رسائل للمرضى المحجوزين لتغيير الموعد`, 'doctors')); render(); return UI.toast(on ? 'رجع للجدول' : `${D.name} إجازة يوم ${DAYS[day]} — المرضى المحجوزين وصلتهم رسالة واتساب باختيار موعد ثاني`); }
+  if (t.id === 'add') return UI.modal('user-plus', 't-accent', 'طبيب زائر', 'مثلاً استشاري من الخارج لأيام محددة', `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم</label><input class="input" value="د. كريم — استشاري جراحة أطفال"></div><div class="field"><label>من الدولة</label><input class="input" value="تونس"></div><div class="field"><label>من يوم</label><input class="input" type="date" value="2026-12-01"></div><div class="field"><label>لحد يوم</label><input class="input" type="date" value="2026-12-05"></div></div><label style="display:flex;gap:8px;font-size:13.5px"><input type="checkbox" checked>أعلن في التطبيق والواتساب للمرضى المهتمين</label>`, '<button class="btn primary" onclick="UI.close();UI.toast(\'تمت الإضافة — الحجز فتح في التطبيق، وانبعت إعلان لـ 1,240 مريض\')"><i data-lucide="check"></i>أضف وافتح الحجز</button>');
+});
+render();
+</script>
+</body>
+</html>

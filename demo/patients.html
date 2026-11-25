@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجل المرضى — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start}
+.pl{max-height:calc(100vh - 230px);overflow-y:auto}
+.pl .row{cursor:pointer}.pl .row.on{background:var(--accent-bg)}
+.hd{display:flex;gap:16px;align-items:center;padding:20px}
+.acts{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:0 20px 20px}
+.acts button{background:var(--soft);border-radius:14px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2);text-align:center}
+.acts button:hover{background:var(--accent-bg);color:var(--accent)}
+.acts .ico{width:40px;height:40px}
+.fg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;padding:18px}
+.fv{font-size:12.5px;color:var(--text3)}
+.fv b{display:block;font-size:14px;color:var(--text);font-weight:600;margin-top:2px}
+.slots{display:flex;gap:6px;flex-wrap:wrap}
+.slots button{height:32px;padding:0 10px;border-radius:9px;background:var(--soft2);font-size:12.5px;font-weight:600}
+.slots button.on{background:var(--accent);color:#fff}
+@media (max-width:1200px){.lay{grid-template-columns:1fr}.acts{grid-template-columns:repeat(3,1fr)}.fg{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>سجل المرضى</h1><p>تسجيل مريض جديد بالـ QR، تحديث بياناته، والحجز والمتابعة والإحالة والاستشارة الأونلاين — كله من مكان واحد</p></div>
+      <div class="end"><button class="btn primary" id="reg"><i data-lucide="user-plus"></i>تسجيل مريض جديد</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay">
+      <div class="card"><div class="card-h" style="padding:10px"><input class="input" id="q" placeholder="ابحث بالاسم أو الهاتف أو رقم الملف…"></div><div class="pl" id="pl"></div></div>
+      <div class="stack" id="main"></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let sel = new URLSearchParams(location.search).get('mrn') || HD.ME, q = '', BK = {};
+const all = d => HD.PATIENTS.map(p => p.mrn).concat(Object.keys(d.guests || {}).filter(m => d.guests[m].registered)).map(m => AB.person(d, m));
+function render() {
+  const d = AB.read(), L = all(d).filter(p => !q || (p.name + p.mrn + (p.phone || '')).includes(q)).reverse();
+  UI.kpis($('kpis'), [['users', 't-accent', 'المرضى المسجلين', (all(d).length + AB.pad(18420)).toLocaleString('en-US'), 'ملف موحد لكل مريض'], ['user-plus', 't-green', 'تسجيل جديد اليوم', Object.values(d.guests || {}).filter(g => g.registered).length + AB.pad(37), 'من الاستقبال والتطبيق والكشك'], ['calendar-check', 't-blue', 'حجوزات اليوم', d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey()).length, 'كل المصادر'], ['pencil', 't-amber', 'تحديث بيانات', Object.keys(d.pedit).length + AB.pad(12), 'هذا الأسبوع']]);
+  $('pl').innerHTML = L.map(p => `<div class="row ${p.mrn === sel ? 'on' : ''}" data-p="${p.mrn}">${UI.av(p.name)}<div><b>${UI.esc(p.name)}</b><small>${p.mrn} • ${p.phone || ''}</small></div>${p.disab ? '<span class="end"><i data-lucide="accessibility" class="sm" style="color:var(--blue)"></i></span>' : ''}${p.registered ? '<span class="chip green end" style="height:20px">جديد</span>' : ''}</div>`).join('');
+  const p = AB.person(d, sel), I = HD.ins(p.insurer), fu = d.fu.find(f => f.mrn === sel), next = d.bookings.filter(b => b.mrn === sel && b.status === 'booked').sort((a, b) => a.at - b.at)[0];
+  $('main').innerHTML = `<div class="card"><div class="hd">${UI.av(p.name, 66)}<div style="flex:1"><h2 style="font-size:21px">${UI.esc(p.name)}</h2><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><span class="chip">ملف ${p.mrn}</span>${p.blood ? `<span class="chip red">${p.blood}</span>` : ''}<span class="chip blue">${I.name}</span>${(p.chronic || []).map(c => `<span class="chip amber">${c}</span>`).join('')}${p.disab ? `<span class="chip blue"><i data-lucide="accessibility" class="sm"></i>${p.disab}</span>` : ''}${fu ? `<span class="chip violet"><i data-lucide="bot" class="sm"></i>تحت المتابعة الذكية</span>` : ''}</div></div>${UI.qr('HSP-PATIENT:' + p.mrn, 84)}</div>
+      ${(p.allergies || []).length ? `<div style="background:var(--red-bg);color:var(--red);font-weight:600;padding:10px 20px;display:flex;gap:8px;align-items:center"><i data-lucide="triangle-alert"></i>حساسية: ${p.allergies.join('، ')}</div>` : ''}
+      <div class="acts" style="padding-top:16px">${[['book', 'calendar-plus', 't-accent', 'احجز موعد'], ['online', 'video', 't-blue', 'استشارة أونلاين'], ['fu', 'bot', 't-violet', 'متابعة ذكية'], ['ref', 'share-2', 't-amber', 'تحويل لمختبر/صيدلية'], ['help', 'accessibility', 't-green', 'طلب تسهيلات'], ['card', 'qr-code', 't-gray', 'بطاقة المريض']].map(([k, ic, c, n]) => `<button data-a="${k}"><span class="ico ${c}"><i data-lucide="${ic}"></i></span>${n}</button>`).join('')}</div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="contact"></i>البيانات الشخصية</h3><button class="btn sm end" data-a="edit"><i data-lucide="pencil"></i>تحديث البيانات</button></div>
+      <div class="fg">${[['الهاتف', p.phone], ['العمر', p.age + ' سنة'], ['الجنس', p.sex], ['التأمين', I.name + (I.cover ? ' — ' + I.cover + '%' : '')], ['الفصيلة', p.blood || '—'], ['العنوان', p.area || 'بنغازي'], ['الحساسية', (p.allergies || []).join('، ') || 'لا يوجد'], ['أمراض مزمنة', (p.chronic || []).join('، ') || 'لا يوجد'], ['جهة اتصال للطوارئ', p.emer || '—'], ['احتياجات خاصة', p.disab || 'لا يوجد'], ['آخر تحديث', d.pedit[sel] ? AB.dateLabel(d.pedit[sel].updated) + ' ' + AB.fmt(d.pedit[sel].updated) : 'عند التسجيل'], ['الموعد الجاي', next ? AB.dateLabel(next.at) + ' ' + next.slot + ' — ' + HD.doc(next.doctor).name : 'ما فيش']].map(([k, v]) => `<div class="fv">${k}<b>${UI.esc(v)}</b></div>`).join('')}</div></div>
+    <div style="display:flex;gap:8px"><a class="btn" href="records.html?mrn=${p.mrn}"><i data-lucide="folder-heart"></i>الملف الطبي الكامل</a>${fu ? `<a class="btn" href="followup.html"><i data-lucide="bot"></i>محادثة المتابعة</a>` : ''}</div>`;
+  UI.icons();
+}
+function bookModal() {
+  const d = AB.read(), D = HD.doc(BK.doc || 'D01'), day = new Date().getDay(), docs = HD.DOCTORS.filter(x => x.dept !== 'er');
+  const taken = d.bookings.filter(b => b.doctor === D.id && AB.todayKey(b.at) === AB.todayKey(Date.now() + (BK.day || 0) * 864e5)).map(b => b.slot), now = AB.fmt(Date.now() + 10 * 6e4), sl = [];
+  for (let h = D.hours[0]; h < D.hours[1]; h++) for (const m of ['00', '20', '40']) { const s = String(h).padStart(2, '0') + ':' + m; if (!taken.includes(s) && (BK.day || s > now)) sl.push(s); }
+  const works = D.days.includes((day + (BK.day || 0)) % 7);
+  UI.modal('calendar-plus', 't-accent', 'حجز موعد', AB.person(d, sel).name, `<div class="field"><label>الطبيب</label><select class="input" id="bd">${docs.map(x => `<option value="${x.id}" ${x.id === D.id ? 'selected' : ''}>${x.full} — ${HD.dept(x.dept).name}${x.days.includes(day) ? ' • متاح اليوم' : ''}</option>`).join('')}</select></div>
+    <div class="slots">${[0, 1, 2, 3].map(i => `<button data-bday="${i}" class="${(BK.day || 0) === i ? 'on' : ''}">${i === 0 ? 'اليوم' : i === 1 ? 'بكرة' : AB.dayName(Date.now() + i * 864e5)}</button>`).join('')}</div>
+    <div class="slots">${works ? sl.slice(0, 15).map(s => `<button data-bslot="${s}" class="${BK.slot === s ? 'on' : ''}">${s}</button>`).join('') || '<span class="muted">مكتمل</span>' : '<span class="muted">الطبيب ما يشتغلش اليوم هذا</span>'}</div>`, `<button class="btn primary" data-bgo ${BK.slot ? '' : 'disabled style="opacity:.5"'}><i data-lucide="check"></i>احجز وابعت QR</button>`);
+}
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value.trim(); render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'bd') { BK = { doc: e.target.value, day: BK.day }; bookModal(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-p],[data-a],#reg,[data-rgo],[data-ego],[data-bday],[data-bslot],[data-bgo],[data-fgo]'); if (!t) return; const ds = t.dataset, d = AB.read(), p = AB.person(d, sel);
+  if (ds.p) { sel = ds.p; return render(); }
+  if (t.id === 'reg') return UI.modal('user-plus', 't-green', 'تسجيل مريض جديد', 'رقم الملف وبطاقة الـ QR يطلعوا وحدهم', `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم الثلاثي</label><input class="input" id="rn" data-must placeholder="مثلاً: مصطفى علي الحاسي"></div><div class="field"><label>الهاتف (واتساب)</label><input class="input" id="rp" value="0927001122"></div><div class="field"><label>العمر</label><input class="input" id="ra" value="36"></div><div class="field"><label>الجنس</label><select class="input" id="rs"><option>ذكر</option><option>أنثى</option></select></div><div class="field"><label>التأمين</label><select class="input" id="ri">${HD.INSURERS.map(i => `<option value="${i.id}">${i.name}</option>`).join('')}</select></div><div class="field"><label>الفصيلة</label><select class="input" id="rb">${HD.BLOOD_GROUPS.map(g => `<option>${g}</option>`).join('')}</select></div><div class="field"><label>الحساسية</label><input class="input" id="ral" placeholder="مثلاً: بنسلين"></div><div class="field"><label>المنطقة</label><select class="input" id="rar">${HD.AREAS.map(a => `<option>${a[0]}</option>`).join('')}</select></div><div class="field"><label>جهة اتصال للطوارئ</label><input class="input" id="re" data-must placeholder="مثلاً: أخوه سالم — 0925511223"></div><div class="field"><label>احتياجات خاصة</label><select class="input" id="rd"><option value="">لا يوجد</option><option>كرسي متحرك</option><option>ضعف سمع — لغة إشارة</option><option>ضعف نظر</option><option>كبير في السن — يحتاج مرافق</option></select></div></div>`, '<button class="btn primary" data-rgo><i data-lucide="check"></i>سجّل وابعت البطاقة</button>');
+  if ('rgo' in ds) { const m = AB.update(x => { const mrn = String(100700 + Object.keys(x.guests).length); x.guests[mrn] = { mrn, name: $('rn').value, phone: $('rp').value, age: +$('ra').value, sex: $('rs').value, insurer: $('ri').value, blood: $('rb').value, allergies: $('ral').value ? [$('ral').value] : [], chronic: [], area: $('rar').value, emer: $('re').value, disab: $('rd').value, registered: true, guest: true }; AB.log(x, 'user-plus', `تسجيل مريض جديد: ${$('rn').value} — ملف ${mrn}`, 'booking'); AB.wa(x, { to: $('rp').value, name: $('rn').value, kind: 'booking', text: `أهلاً بيك في ${HOSP.name} 🤍\nتم فتح ملفك الطبي رقم ${mrn}.\nهذي بطاقتك — وريها في أي قسم بدل الأوراق. ونزّل تطبيق المستشفى: ${HOSP.site}/app`, qr: 'HSP-PATIENT:' + mrn }); if ($('rd').value) AB.assist(x, { kind: /كرسي/.test($('rd').value) ? 'wheel' : /سمع/.test($('rd').value) ? 'sign' : 'escort', mrn, where: 'الاستقبال', source: 'reception', notes: $('rd').value }); return mrn; }); sel = m; UI.close(); UI.waToast('الملف اتفتح وبطاقة الـ QR وصلت المريض على الواتساب'); return render(); }
+  if (ds.a === 'edit') return UI.modal('pencil', 't-amber', 'تحديث بيانات ' + p.name, 'التحديث يطلع في كل الشاشات على طول', `<div class="grid2" style="gap:10px"><div class="field"><label>الهاتف</label><input class="input" id="ep" value="${UI.esc(p.phone)}"></div><div class="field"><label>التأمين</label><select class="input" id="ei">${HD.INSURERS.map(i => `<option value="${i.id}" ${i.id === p.insurer ? 'selected' : ''}>${i.name}</option>`).join('')}</select></div><div class="field"><label>الحساسية (افصل بفاصلة)</label><input class="input" id="eal" value="${UI.esc((p.allergies || []).join('، '))}"></div><div class="field"><label>أمراض مزمنة</label><input class="input" id="ech" value="${UI.esc((p.chronic || []).join('، '))}"></div><div class="field"><label>جهة اتصال للطوارئ</label><input class="input" id="ee" value="${UI.esc(p.emer || '')}"></div><div class="field"><label>احتياجات خاصة</label><input class="input" id="ed" value="${UI.esc(p.disab || '')}"></div></div>`, '<button class="btn primary" data-ego><i data-lucide="check"></i>حفظ</button>');
+  if ('ego' in ds) { const sp = v => v.split(/[،,]/).map(x => x.trim()).filter(Boolean); AB.update(x => { x.pedit[sel] = { phone: $('ep').value, insurer: $('ei').value, allergies: sp($('eal').value), chronic: sp($('ech').value), emer: $('ee').value, disab: $('ed').value, updated: Date.now() }; AB.log(x, 'pencil', `تحديث بيانات ${p.name}: الهاتف والتأمين والحساسية`, 'booking'); }); UI.close(); return UI.toast('اتحدثت — الطبيب والصيدلية والمختبر يشوفوا البيانات الجديدة'); }
+  if (ds.a === 'book') { BK = { doc: 'D01', day: 0 }; return bookModal(); }
+  if (ds.bday) { BK.day = +ds.bday; BK.slot = null; return bookModal(); }
+  if (ds.bslot) { BK.slot = ds.bslot; return bookModal(); }
+  if ('bgo' in ds) { const D = HD.doc(BK.doc), [h, mi] = BK.slot.split(':').map(Number), at = new Date(Date.now() + BK.day * 864e5); at.setHours(h, mi, 0, 0);
+    AB.update(x => { const b = AB.book(x, { mrn: sel, doctor: D.id, at: at.getTime(), slot: BK.slot, source: 'reception' }); AB.wa(x, { to: p.phone, name: p.name, kind: 'booking', text: `تم حجز موعدك ✅\n${D.full} — ${AB.dateLabel(b.at)} الساعة ${b.slot}\nغرفة ${D.room}. امسح الكود في الكشك عند وصولك.`, qr: 'HSP-BOOK:' + b.code }); AB.wa(x, { to: D.id, name: D.full, kind: 'doctor', text: `موعد جديد: ${p.name} — ${AB.dateLabel(b.at)} ${b.slot}` }); });
+    UI.close(); return UI.waToast('الموعد انحجز — المريض وصله QR والطبيب وصله إشعار'); }
+  if (ds.a === 'online') { AB.update(x => { AB.tele(x, { mrn: sel, doctor: 'D01', complaint: 'استشارة أونلاين — من الاستقبال' }); AB.wa(x, { to: p.phone, name: p.name, kind: 'booking', text: `استشارتك الأونلاين جاهزة 🎥\n${HD.doc('D01').full} يدخل خلال دقايق. اضغط الرابط: ${HOSP.site}/video` }); }); return UI.waToast('رابط الفيديو وصل المريض — والطبيب شافه في شاشة الاستشارات عن بعد'); }
+  if (ds.a === 'fu') return UI.modal('bot', 't-violet', 'متابعة ذكية', p.name, `<div class="field"><label>الحالة</label><select class="input" id="ft">${Object.entries(AB.FU_TPL).map(([k, T]) => `<option value="${k}">${T.name} — مراجعة بعد ${T.days} يوم</option>`).join('')}</select></div><div class="field"><label>التشخيص</label><input class="input" id="fd" data-must placeholder="مثلاً: كسر في الكاحل — جبس"></div>`, '<button class="btn primary" data-fgo><i data-lucide="check"></i>ابدأ</button>');
+  if ('fgo' in ds) { AB.update(x => { const f = AB.fuPlan(x, { mrn: sel, tpl: $('ft').value, dx: $('fd').value }); AB.fuSend(x, f.id, 0); }); UI.close(); UI.waToast('المتابعة بدت — أول رسالة انبعتت والمراجعة انحجزت'); return render(); }
+  if (ds.a === 'ref') { AB.update(x => AB.refer(x, { mrn: sel, to: 'L1', items: ['cbc', 'vitd'], doctor: 'D01' })); return UI.waToast('تحوّل لمختبر البيان — المختبر شاف اسمه في بوابته، والمريض وصله الكود'); }
+  if (ds.a === 'help') { AB.update(x => AB.assist(x, { kind: /سمع/.test(p.disab || '') ? 'sign' : 'wheel', mrn: sel, where: 'البوابة الرئيسية', source: 'reception', notes: p.disab || '' })); return UI.toast('فريق التسهيلات وصله الطلب'); }
+  if (ds.a === 'card') return UI.modal('qr-code', 't-accent', 'بطاقة المريض', p.mrn, `<div style="width:280px;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:var(--shadow-lg);text-align:center"><div style="background:linear-gradient(135deg,#1d5fb4,#102c5e);color:#fff;padding:14px"><b>${HOSP.name}</b><div style="font-size:12px;opacity:.85">بطاقة المريض الموحدة</div></div><div style="padding:16px;display:flex;flex-direction:column;align-items:center;gap:6px">${UI.qr('HSP-PATIENT:' + p.mrn, 150)}<b style="font-size:16px">${UI.esc(p.name)}</b><small class="muted">${p.mrn} • ${p.blood || ''} • ${HD.ins(p.insurer).name}</small></div></div>`, `<button class="btn" onclick="UI.waToast('البطاقة انبعتت على الواتساب')"><i data-lucide="send"></i>واتساب</button>`);
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

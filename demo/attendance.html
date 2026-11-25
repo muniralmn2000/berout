@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الحضور والبصمة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/hr.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start}
+.kio{background:linear-gradient(160deg,#0f172a,#0a1f44);border-radius:22px;color:#fff;padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px;position:sticky;top:16px}
+.kio .clk{font-size:46px;font-weight:700;letter-spacing:.04em;line-height:1}
+.vf{width:220px;height:220px;position:relative;border-radius:22px;background:radial-gradient(circle,#1e293b,#020617);overflow:hidden;display:grid;place-items:center}
+.vf::before,.vf::after{content:'';position:absolute;width:54px;height:54px;border:4px solid #5b9bd5}
+.vf::before{top:10px;right:10px;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.vf::after{bottom:10px;left:10px;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.vf .ln{position:absolute;left:10%;right:10%;height:3px;background:#5b9bd5;box-shadow:0 0 18px #5b9bd5;animation:sc 1.8s ease-in-out infinite}
+@keyframes sc{0%,100%{top:14%}50%{top:86%}}
+.res{width:100%;border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.08);min-height:76px;animation:mIn .3s}
+.res.ok{background:rgba(16,185,129,.22)}.res.late{background:rgba(234,88,12,.25)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px;padding:16px}
+.em{border-radius:14px;padding:11px;display:flex;gap:10px;align-items:center;background:var(--soft);cursor:pointer;border-inline-start:4px solid transparent;transition:.15s}
+.em:hover{background:#fff;box-shadow:var(--shadow)}
+.em b{font-size:13px;font-weight:600;display:block;line-height:1.35}
+.em small{font-size:11.5px;color:var(--text3);display:block}
+.em.in{border-color:#10b981}.em.late{border-color:#f59e0b}.em.absent{border-color:#ef4444;background:var(--red-bg)}.em.leave{border-color:#8b5cf6}.em.out{border-color:#94a3b8}.em.none{border-color:var(--line3)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal div{aspect-ratio:1;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:600}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--text2)}
+.lg span{display:inline-flex;gap:5px;align-items:center}
+.lg i{width:11px;height:11px;border-radius:4px;display:inline-block}
+.badge{width:260px;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:var(--shadow-lg);text-align:center}
+.badge .t{background:linear-gradient(135deg,#1d5fb4,#102c5e);color:#fff;padding:14px}
+@media (max-width:1100px){.lay{grid-template-columns:1fr}.kio{position:static}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الحضور والبصمة</h1><p>كل موظف يمسح بطاقة الـ QR متاعه عند المدخل — التأخير والغياب يروحوا للرواتب على طول ويتخصموا وحدهم</p></div>
+      <div class="end"><button class="btn" id="xl"><i data-lucide="sheet"></i>كشف الحضور Excel</button><button class="btn danger" id="remind"><i data-lucide="send"></i>ذكّر الغائبين واتساب</button><a class="btn primary" href="payroll.html"><i data-lucide="wallet"></i>للرواتب</a></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay">
+      <div class="kio"><small style="opacity:.75">جهاز البصمة — المدخل الرئيسي</small><div class="clk" id="clk"></div><small id="dt" style="opacity:.75"></small>
+        <div class="vf"><span id="ghost" style="opacity:.3"></span><div class="ln"></div></div>
+        <div style="display:flex;gap:8px;width:100%"><select class="select" id="who" style="flex:1;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)"></select><button class="btn primary" id="scan"><i data-lucide="scan-line"></i>امسح</button></div>
+        <div class="res" id="res"><i data-lucide="id-card" style="opacity:.6"></i><span style="opacity:.75;font-size:13px">قرّب بطاقة الموظف من الكاميرا…</span></div>
+        <small style="opacity:.6;font-size:11.5px;text-align:center">الدوام يبدا 8:00 • سماح 10 دقايق • المسح الثاني = خروج</small></div>
+      <div class="card"><div class="card-h"><div class="seg" id="flt"></div><select class="select sm end" id="dep"></select></div><div class="grid" id="grid"></div></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let flt = 'all', dep = 'all';
+const ST = { in: ['حاضر', 'green', '#10b981'], late: ['متأخر', 'amber', '#f59e0b'], absent: ['غائب', 'red', '#ef4444'], leave: ['إجازة', 'violet', '#8b5cf6'], out: ['خرج', '', '#94a3b8'], none: ['ما بصمش', '', '#cbd5e1'], excused: ['غياب بعذر', 'blue', '#3b82f6'] };
+const stOf = (d, S) => { const a = d.att[S.id]; return !a || a.day !== AB.todayKey() ? 'none' : a.status; };
+const DEPS = [...new Set(HD.STAFF.map(S => S.dept.startsWith('الأطباء') ? 'الأطباء' : S.dept))];
+$('dep').innerHTML = '<option value="all">كل الأقسام</option>' + DEPS.map(x => `<option>${x}</option>`).join('');
+$('who').innerHTML = HD.STAFF.map(S => `<option value="${S.id}">${S.name} — ${S.dept.replace('الأطباء — ', '')}</option>`).join('');
+$('ghost').innerHTML = UI.qr('HSP-E000', 140);
+const tick = () => { $('clk').textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('dt').textContent = new Date().toLocaleDateString('ar-LY', { weekday: 'long', day: 'numeric', month: 'long' }); };
+tick(); setInterval(tick, 1000);
+function render() {
+  const d = AB.read(), all = HD.STAFF.map(S => ({ S, st: stOf(d, S), a: d.att[S.id] })), c = k => all.filter(x => x.st === k).length;
+  const present = c('in') + c('late') + c('out');
+  UI.kpis($('kpis'), [['users', 't-accent', 'إجمالي الموظفين', HD.STAFF.length, '14 طبيب • 46 تمريض وفنيين وإداريين'], ['user-check', 't-green', 'حاضرين اليوم', `${present}<small>/ ${HD.STAFF.length}</small>`, `${Math.round(present / HD.STAFF.length * 100)}% نسبة الحضور`], ['clock-alert', 't-amber', 'متأخرين', c('late'), `${all.filter(x => x.st === 'late').reduce((s, x) => s + x.a.late, 0)} دقيقة — تتخصم وحدها`], ['user-x', 't-red', 'غائبين', c('absent'), `${c('leave')} في إجازة • ${c('none')} ما بصموش`]]);
+  $('flt').innerHTML = [['all', 'الكل', all.length], ['in', 'حاضر', c('in') + c('out')], ['late', 'متأخر', c('late')], ['absent', 'غائب', c('absent')], ['leave', 'إجازة', c('leave')]].map(([k, n, v]) => `<button data-f="${k}" class="${flt === k ? 'on' : ''}">${n} <em>${v}</em></button>`).join('');
+  $('grid').innerHTML = all.filter(x => (flt === 'all' || x.st === flt || (flt === 'in' && x.st === 'out')) && (dep === 'all' || x.S.dept === dep || (dep === 'الأطباء' && x.S.role === 'doctor'))).map(({ S, st, a }) => `<div class="em ${st}" data-e="${S.id}">${UI.av(S.name.replace('د. ', ''), 38)}<div style="min-width:0"><b>${S.name}</b><small>${S.dept.replace('الأطباء — ', 'د. ')}</small><small style="color:${ST[st][2]};font-weight:600">${ST[st][0]}${a && a.in ? ' • ' + AB.fmt(a.in) : ''}${st === 'late' ? ' (+' + a.late + ' د)' : ''}${st === 'leave' ? ' • ' + a.why : ''}</small></div></div>`).join('');
+  UI.icons();
+}
+function doScan(id) {
+  const S = HD.staff(id), r = AB.update(d => AB.punch(d, id, 'QR'));
+  UI.beep(r.status === 'late' ? 520 : 1046);
+  const first = S.name.replace('د. ', '').split(' ')[0];
+  $('res').className = 'res ' + (r.status === 'late' ? 'late' : 'ok');
+  $('res').innerHTML = `${UI.av(S.name.replace('د. ', ''), 48)}<div><b style="font-size:15px">${S.name}</b><div style="font-size:12.5px;opacity:.85">${r.status === 'leave' ? 'في إجازة اليوم' : r.out ? 'خروج ' + AB.fmt(r.out) + ' — يعطيك العافية' : r.late ? `دخول ${AB.fmt(r.in)} — متأخر ${r.late} دقيقة` : `دخول ${AB.fmt(r.in)} — في الوقت ✓`}</div></div>`;
+  UI.say(r.out ? `مع السلامة ${first}` : r.late ? `صباح الخير ${first}، متأخر ${r.late} دقيقة` : `صباح الخير ${first}`);
+}
+function empModal(id) {
+  const d = AB.read(), S = HD.staff(id), M = HR.month(S, d), P = HR.pay(S, d), st = stOf(d, S);
+  const first = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getDay(), lead = (first + 1) % 7; // الأسبوع يبدا السبت
+  const col = x => ({ in: '#d1fae5', late: '#fed7aa', absent: '#fecaca', leave: '#ddd6fe', excused: '#bfdbfe', none: '#f1f5f9' })[x.st] || '#f1f5f9';
+  const cells = Array(lead).fill('<div></div>').concat(M.days.map(x => `<div style="background:${col(x)}" title="${ST[x.st] ? ST[x.st][0] : ''}${x.late ? ' +' + x.late + 'د' : ''}">${new Date(x.t).getDate()}</div>`));
+  UI.modal('user', 't-accent', S.name, `${S.title} • ${S.dept} • ${S.id}`, `
+    <div class="lg"><span><i style="background:#d1fae5"></i>حاضر ${M.present - M.lateDays}</span><span><i style="background:#fed7aa"></i>متأخر ${M.lateDays}</span><span><i style="background:#fecaca"></i>غائب ${M.absent}</span><span><i style="background:#ddd6fe"></i>إجازة ${M.leave}</span>${M.excused ? `<span><i style="background:#bfdbfe"></i>بعذر ${M.excused}</span>` : ''}</div>
+    <div class="cal">${['سبت', 'أحد', 'اثنين', 'ثلاث', 'أربع', 'خميس', 'جمعة'].map(x => `<div style="font-size:10.5px;color:var(--text3);aspect-ratio:auto">${x}</div>`).join('')}${cells.join('')}</div>
+    <div style="background:${M.absent || M.lateMin ? 'var(--amber-bg)' : 'var(--green-bg)'};border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.9">${M.absent ? `غياب ${M.absent} ${M.absent === 1 ? 'يوم' : 'أيام'} ← خصم <b>${UI.money(M.absent * P.dayRate)}</b><br>` : ''}${M.lateMin ? `تأخير ${M.lateMin} دقيقة بعد السماح ← خصم <b>${UI.money(M.lateMin * P.dayRate / 7 / 60)}</b><br>` : ''}صافي الراتب المتوقع هذا الشهر: <b>${UI.money(P.net)}</b></div>
+    <div class="badge"><div class="t"><b>${HOSP.name}</b><div style="font-size:12px;opacity:.85">بطاقة موظف</div></div><div style="padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;background:#fff">${UI.qr(S.badge, 120)}<b>${S.name}</b><small class="muted">${S.title} • ${S.id}</small></div></div>`,
+    `${st === 'none' || st === 'absent' ? `<button class="btn" data-mark="${id}:exc"><i data-lucide="file-check"></i>غياب بعذر</button>` : ''}${st === 'none' ? `<button class="btn danger" data-mark="${id}:abs"><i data-lucide="user-x"></i>سجّل غياب</button>` : ''}${st === 'absent' ? `<button class="btn" data-wa="${id}"><i data-lucide="message-circle"></i>واتساب</button>` : ''}`);
+}
+document.addEventListener('change', e => { if (e.target.id === 'dep') { dep = e.target.value; render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-f],[data-e],#scan,[data-mark],[data-wa],#remind,#xl'); if (!t) return; const ds = t.dataset;
+  if (ds.f) { flt = ds.f; return render(); }
+  if (ds.e) return empModal(ds.e);
+  if (t.id === 'scan') { $('res').className = 'res'; $('res').innerHTML = '<span class="live" style="color:#8ec0f0">يقرا الكود…</span>'; return setTimeout(() => doScan($('who').value), 700); }
+  if (ds.mark) { const [id, k] = ds.mark.split(':'), S = HD.staff(id);
+    AB.update(d => { if (k === 'abs') { d.att[id] = { day: AB.todayKey(), status: 'absent' }; AB.log(d, 'user-x', `تسجيل غياب: ${S.name} — يتخصم يوم من الراتب`, 'hr'); }
+      else { d.payroll.adj = d.payroll.adj || {}; const a = d.payroll.adj[id] = d.payroll.adj[id] || {}; a.excuse = (a.excuse || []).concat(Date.now()); d.att[id] = { day: AB.todayKey(), status: 'absent' }; AB.log(d, 'file-check', `غياب بعذر (شهادة مرضية): ${S.name} — بدون خصم`, 'hr'); } });
+    UI.close(); return UI.toast(k === 'abs' ? `الغياب تسجل — يوم ${UI.money(S.base / 26)} يتخصم في الرواتب` : 'تسجل بعذر — ما فيش خصم'); }
+  if (ds.wa) { const S = HD.staff(ds.wa); AB.update(d => AB.wa(d, { to: S.phone, name: S.name, kind: 'staff', text: `السلام عليكم ${S.name.split(' ')[0]}، ما بصمتش اليوم. لو عندك عذر ابعت الشهادة هنا قبل الساعة 12، وإلا يتحسب غياب.` })); UI.close(); return UI.waToast('الرسالة انبعتت للموظف'); }
+  if (t.id === 'remind') { const d = AB.read(), L = HD.STAFF.filter(S => ['absent', 'none'].includes(stOf(d, S)));
+    AB.update(x => { L.forEach(S => AB.wa(x, { to: S.phone, name: S.name, kind: 'staff', text: `السلام عليكم ${S.name.split(' ')[0]}، ما بصمتش اليوم. لو عندك عذر ابعت الشهادة هنا قبل الساعة 12.` })); AB.wa(x, { to: HD.STAFF[58].phone, name: HD.STAFF[58].name, kind: 'report', text: `تقرير الحضور ${AB.fmt(Date.now())}:\nحاضرين ${HD.STAFF.length - L.length} من ${HD.STAFF.length}\nغائبين: ${L.map(S => S.name).join('، ')}` }); AB.log(x, 'send', `تذكير واتساب لـ ${L.length} موظف ما بصموش + تقرير للإدارة`, 'hr'); });
+    return UI.waToast(`انبعت لـ ${L.length} موظف، وتقرير الحضور وصل المدير`); }
+  if (t.id === 'xl') { const d = AB.read(); return PDF.xlsx('كشف-الحضور-' + HR.monthName() + '.xlsx', [{ name: 'اليوم', rows: [['الرقم', 'الموظف', 'القسم', 'الحالة', 'الدخول', 'التأخير (د)']].concat(HD.STAFF.map(S => { const a = d.att[S.id] || {}; return [S.id, S.name, S.dept, ST[stOf(d, S)][0], a.in ? AB.fmt(a.in) : '', a.late || 0]; })) }, { name: 'الشهر', rows: [['الرقم', 'الموظف', 'القسم', 'حضور', 'تأخير (يوم)', 'دقائق التأخير', 'غياب', 'إجازة']].concat(HD.STAFF.map(S => { const M = HR.month(S, d); return [S.id, S.name, S.dept, M.present, M.lateDays, M.lateMin, M.absent, M.leave]; })) }]); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

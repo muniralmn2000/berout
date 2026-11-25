@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مساعد الواتساب — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:300px 420px 1fr;gap:16px;align-items:start}
+.cv{display:flex;gap:10px;align-items:center;padding:12px 16px;cursor:pointer}
+.cv+.cv{border-top:1px solid #f4f5f7}
+.cv.on{background:var(--accent-bg)}
+.cv b{font-size:13.5px;font-weight:600;display:block}
+.cv small{font-size:12px;color:var(--text3);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.wa{border-radius:24px;overflow:hidden;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;height:calc(100vh - 210px);min-height:560px;background:#efe7dd}
+.wa .hd{background:#075e54;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+.wa .hd .lm{width:38px;height:38px;border-radius:50%;background:#fff;color:#1d5fb4;display:grid;place-items:center}
+.wa .hd small{opacity:.8;font-size:12px;display:block}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px;background-image:radial-gradient(#e2d9cc 1px,transparent 1px);background-size:18px 18px}
+.m{max-width:82%;padding:8px 11px 6px;border-radius:12px;font-size:13.5px;line-height:1.75;white-space:pre-line;box-shadow:0 1px 1px rgba(0,0,0,.08);position:relative}
+.m.in{background:#fff;align-self:flex-start;border-top-right-radius:3px}
+.m.out{background:#dcf8c6;align-self:flex-end;border-top-left-radius:3px}
+.m time{display:block;font-size:10.5px;color:#8696a0;text-align:left;margin-top:2px}
+.qr{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:90%}
+.qr button{background:#fff;color:#1d5fb4;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.typing{align-self:flex-start;background:#fff;border-radius:12px;padding:10px 14px;display:flex;gap:4px}
+.typing i{width:6px;height:6px;border-radius:50%;background:#94a3b8;animation:tp 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes tp{50%{opacity:.3;transform:translateY(-3px)}}
+.inp{display:flex;gap:8px;padding:10px;background:#f0f0f0}
+.inp input{flex:1;height:42px;border-radius:99px;border:0;padding:0 16px;outline:none;font-size:14px}
+.inp button{width:42px;height:42px;border-radius:50%;background:#075e54;color:#fff;display:grid;place-items:center}
+@media (max-width:1300px){.lay{grid-template-columns:1fr 420px}.lay>.card:first-child{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>مساعد الواتساب الذكي</h1><p>يرد بالليبي 24 ساعة: يحجز مع الأطباء، يبعت النتائج، يعطي الأسعار، ويطلب الإسعاف — وكل شي يدخل المنظومة وحده</p></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="lay">
+      <div class="card"><div class="card-h"><h3><i data-lucide="messages-square"></i>المحادثات</h3></div><div id="cvs" data-noicon></div></div>
+      <div class="wa"><div class="hd"><span class="lm"><svg viewBox="0 0 40 40" width="22" height="22" fill="none"><path d="M16 8h8v8h8v8h-8v8h-8v-8H8v-8h8z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg></span><div><b id="hn"></b><small>حساب أعمال موثّق • يرد في ثواني</small></div></div><div class="msgs" id="msgs" data-noicon></div><div class="inp"><input id="txt" placeholder="اكتب رسالة… جرّب: نبي نحجز عند دكتور أطفال"><button id="send"><i data-lucide="send-horizontal"></i></button></div></div>
+      <div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="sparkles"></i>شنو يقدر يدير</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px;font-size:13.5px;line-height:1.8;color:var(--text2)">
+        <div style="display:flex;gap:10px"><span class="ico t-accent"><i data-lucide="calendar-plus"></i></span><div><b style="color:var(--text)">حجز كامل بدون موظف</b><br>يختار القسم والطبيب والوقت، والحجز يطلع في الاستقبال وعند الطبيب.</div></div>
+        <div style="display:flex;gap:10px"><span class="ico t-violet"><i data-lucide="flask-conical"></i></span><div><b style="color:var(--text)">النتائج أول ما تجهز</b><br>يتأكد من هوية المريض برقم الملف ويبعت النتيجة PDF.</div></div>
+        <div style="display:flex;gap:10px"><span class="ico t-red"><i data-lucide="ambulance"></i></span><div><b style="color:var(--text)">طلب إسعاف</b><br>الطلب يطلع على طول في مركز الإسعاف على الخريطة.</div></div>
+        <div style="display:flex;gap:10px"><span class="ico t-green"><i data-lucide="bell"></i></span><div><b style="color:var(--text)">تذكير ومتابعة</b><br>تذكير قبل الموعد بيوم، وتذكير الدواء، ورسالة اطمئنان بعد الخروج.</div></div>
+        <div style="display:flex;gap:10px"><span class="ico t-amber"><i data-lucide="headset"></i></span><div><b style="color:var(--text)">يحوّل لموظف</b><br>لو السؤال صعب أو المريض زعلان، يحوّل لخدمة المرضى مع ملخص.</div></div></div></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side')); $('hn').textContent = HOSP.name;
+const ME = '100402', P = HD.pat(ME);
+let S = { step: 'menu' }, log = UI.load('hosp.wa.chat', []);
+const CVS = [['هناء مصطفى', 'توا', ''], ['أم يوسف', 'من 4 د', 'تم الحجز عند د. سارة بكرة 10:20 ✓'], ['عبدالسلام', 'من 12 د', 'الإسعاف في الطريق ليك 🚑'], ['رانيا', 'من 25 د', 'نتيجة التحليل مرفقة PDF'], ['0913...221', 'من 40 د', 'سعر الرنين المغناطيسي 650 د.ل'], ['محمد', 'من ساعة', 'تحويل لخدمة المرضى…']];
+function kp() { const d = AB.read(); UI.kpis($('kpis'), [['messages-square', 't-green', 'محادثات اليوم', 186 + log.filter(m => m.who === 'in').length, '94% انحلت بدون موظف'], ['calendar-check', 't-accent', 'حجوزات من الواتساب', d.bookings.filter(b => b.source === 'whatsapp' && AB.todayKey(b.created || b.at) === AB.todayKey()).length + AB.pad(31), 'اليوم'], ['timer', 't-blue', 'زمن الرد', '3<small>ثواني</small>', '24 ساعة'], ['star', 't-gold', 'رضا المرضى', '4.8', 'من 5']]); }
+const now = () => AB.fmt(Date.now());
+function draw() {
+  $('cvs').innerHTML = CVS.map(([n, t, l], i) => `<div class="cv ${i === 0 ? 'on' : ''}">${UI.av(n)}<div><b>${n}</b><small>${i === 0 ? (log.slice(-1)[0] || {}).text || 'محادثة جديدة' : l}</small></div><small style="margin-inline-start:auto;max-width:none">${t}</small></div>`).join('');
+  $('msgs').innerHTML = log.map(m => m.qr ? `<div class="qr">${m.qr.map(q => `<button data-q="${UI.esc(q)}">${UI.esc(q)}</button>`).join('')}</div>` : `<div class="m ${m.who}">${UI.esc(m.text)}<time>${m.t}${m.who === 'out' ? ' ✓✓' : ''}</time></div>`).join('');
+  $('msgs').scrollTop = 1e6; UI.icons(); kp();
+}
+function bot(text, qr) { return new Promise(r => { const ty = document.createElement('div'); ty.className = 'typing'; ty.innerHTML = '<i></i><i></i><i></i>'; $('msgs').append(ty); $('msgs').scrollTop = 1e6; setTimeout(() => { ty.remove(); log.push({ who: 'in', text, t: now() }); if (qr) log.push({ qr }); UI.save('hosp.wa.chat', log.slice(-60)); draw(); r(); }, 650 + Math.min(900, text.length * 8)); }); }
+const MENU = ['احجز موعد', 'نتائج التحاليل', 'الأسعار', 'الموقع والمواعيد', 'نبي إسعاف', 'كلم موظف'];
+async function reply(t) {
+  const x = t.trim(), has = (...w) => w.some(k => x.includes(k));
+  log = log.filter(m => !m.qr);
+  if (S.step === 'dept') { const D = HD.DEPTS.find(dd => x.includes(dd[1]) || dd[1].includes(x)); if (D) { S = { step: 'doc', dept: D[0] }; const L = HD.DOCTORS.filter(dd => dd.dept === D[0]); return bot(`تمام، عيادة ${D[1]} 👌 الأطباء المتوفرين:\n${L.map((dd, i) => `${i + 1}. ${dd.full} — ${dd.title} (${dd.fee} د.ل) ⭐ ${dd.rating}`).join('\n')}\n\nتبي عند منو؟`, L.map(dd => dd.full)); } }
+  if (S.step === 'doc') { const D = HD.DOCTORS.find(dd => x.includes(dd.full) || x.includes(dd.name.replace('د. ', ''))) || HD.DOCTORS.filter(dd => dd.dept === S.dept)[+x - 1]; if (D) { const slots = []; for (let i = 0; slots.length < 3 && i < 14; i++) { const tt = Date.now() + (i + 1) * 864e5; if (D.days.includes(new Date(tt).getDay())) slots.push([tt, `${String(D.hours[0] + slots.length).padStart(2, '0')}:20`]); } S = { step: 'slot', doc: D.id, slots }; return bot(`أقرب مواعيد عند ${D.full}:\n${slots.map(([tt, s], i) => `${i + 1}. ${AB.dateLabel(tt)} الساعة ${s}`).join('\n')}\n\nأي واحد يناسبك؟`, slots.map(([tt, s]) => `${AB.dateLabel(tt)} ${s}`)); } }
+  if (S.step === 'slot') { const i = S.slots.findIndex(([tt, s]) => x.includes(s) || x.includes(AB.dateLabel(tt))), k = i >= 0 ? i : (+x - 1); const sl = S.slots[k]; if (sl) { const D = HD.doc(S.doc), at = new Date(sl[0]); at.setHours(+sl[1].split(':')[0], 20, 0, 0); const b = AB.update(d => AB.book(d, { mrn: ME, doctor: D.id, at: at.getTime(), slot: sl[1], source: 'whatsapp' })); S = { step: 'menu' }; return bot(`✅ تم الحجز يا ${P.name.split(' ')[0]}\n\n👨‍⚕️ ${D.full}\n📅 ${AB.dateLabel(at)} الساعة ${sl[1]}\n🚪 غرفة ${D.room}\n🔑 كود الحجز: ${b.code}\n\nنذكّرك قبلها بيوم. لما توصل وري الكود في الكشك وتاخذ رقمك على طول 🙏`, ['شكراً', 'القائمة']); } }
+  if (S.step === 'amb') { const A = HD.AREAS.find(a => x.includes(a[0])); if (A) { const s = AB.update(d => AB.sos(d, { mrn: ME, kind: 'ambulance', reason: S.reason || 'طلب عن طريق الواتساب', area: A[0], source: 'whatsapp', geo: null })); S = { step: 'menu' }; return bot(`🚑 طلبك وصل مركز الإسعاف (${s.no})\nأقرب سيارة تطلع ليك في ${A[0]} — نبعتولك موقعها توا.\n\nخليك قريب من التلفون، ولو الحالة تسوء اتصل ${HOSP.hotline}`); } return bot('وين انت بالضبط؟ اكتب اسم المنطقة 📍', HD.AREAS.slice(0, 8).map(a => a[0])); }
+  if (has('إسعاف', 'اسعاف', 'طوارئ', 'الحقوني', 'طاح', 'نبي إسعاف')) { S = { step: 'amb', reason: x.length > 12 ? x : '' }; return bot('🚨 سلامتك! نبعتولك إسعاف توا.\nوين انت؟ اكتب المنطقة أو ابعت اللوكيشن 📍', HD.AREAS.slice(0, 8).map(a => a[0])); }
+  if (has('حجز', 'نحجز', 'موعد', 'دكتور', 'طبيب', 'احجز')) { const D = HD.DEPTS.find(dd => x.includes(dd[1]) || (dd[0] === 'ped' && has('أطفال', 'اطفال', 'صغير')) || (dd[0] === 'card' && has('قلب')) || (dd[0] === 'dent' && has('سنان', 'أسنان', 'ضرس'))); if (D) { S = { step: 'dept' }; return reply(D[1]); } S = { step: 'dept' }; return bot('أكيد 🙌 أي تخصص تبي؟', HD.DEPTS.filter(dd => dd[0] !== 'er').map(dd => dd[1])); }
+  if (has('نتيجة', 'نتايج', 'نتائج', 'تحليل', 'تحاليل')) { const d = AB.read(), L = d.orders.filter(o => o.mrn === ME && o.result); return bot(L.length ? `نتايجك جاهزة يا ${P.name.split(' ')[0]} 🧪\n${L.map(o => `• ${HD.test(o.test).name}: ${o.result.text}`).join('\n')}\n\n📎 التقرير الكامل PDF مرفق` : `تحققنا من ملفك (${ME}) ✓\nما عندكش نتايج جاهزة لتوا — أول ما تطلع نبعتوهالك هنا وحدها 👍`); }
+  if (has('سعر', 'بكم', 'أسعار', 'الأسعار', 'قداش')) return bot(`💰 بعض الأسعار:\n• كشف استشاري: 80–120 د.ل\n• كشف أخصائي: 50–70 د.ل\n• صورة دم كاملة: 35 د.ل\n• سكر تراكمي: 60 د.ل\n• سونار: 120 د.ل\n• رنين مغناطيسي: 650 د.ل\n• ولادة طبيعية: 2,500 د.ل\n\nلو عندك تأمين نحسبولك اللي عليك بالضبط 👌`, ['احجز موعد', 'القائمة']);
+  if (has('وين', 'موقع', 'مكان', 'العنوان', 'مواعيد', 'تفتحوا', 'الموقع')) return bot(`📍 ${HOSP.name} — ${HOSP.city}، الفويهات، قدام الطريق الدائري الثالث\n🗺 maps.app/amal\n\n🕘 العيادات: 9 الصبح لـ 9 الليل (السبت–الخميس)\n🚑 الطوارئ والإسعاف: 24 ساعة كل يوم\n☎️ ${HOSP.hotline}`);
+  if (has('موظف', 'انسان', 'كلم')) return bot('تمام، حوّلتك لخدمة المرضى 👩‍💼 — أسماء ترد عليك خلال دقيقتين.\nبعتنالها ملخص المحادثة باش ما تعاودش من الأول.');
+  if (has('شكرا', 'شكراً', 'مشكور', 'يعطيك')) return bot('العفو، سلامتك 🤍 لو تحتاج أي حاجة احنا هنا 24 ساعة.');
+  S = { step: 'menu' };
+  return bot(`أهلاً بيك في ${HOSP.name} 👋\nانا المساعد الذكي، نقدر نعاونك في:`, MENU);
+}
+function send(t) { if (!t.trim()) return; log = log.filter(m => !m.qr); log.push({ who: 'out', text: t, t: now() }); draw(); $('txt').value = ''; reply(t); }
+document.addEventListener('click', e => { const q = e.target.closest('[data-q]'); if (q) send(q.dataset.q === 'القائمة' ? 'السلام عليكم' : q.dataset.q); if (e.target.closest('#send')) send($('txt').value); });
+$('txt').addEventListener('keydown', e => { if (e.key === 'Enter') send($('txt').value); });
+AB.on(kp);
+if (!log.length) { log = [{ who: 'out', text: 'السلام عليكم', t: now() }]; draw(); reply('السلام عليكم'); } else draw();
+</script>
+</body>
+</html>

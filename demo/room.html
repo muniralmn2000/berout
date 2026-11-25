@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-audience="guest">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تابلت غرفة المريض — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+body{background:#d9e2e8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.tab{width:min(1180px,100%);aspect-ratio:16/10;max-height:calc(100vh - 40px);background:var(--bg);border-radius:34px;border:12px solid #111827;box-shadow:0 40px 100px rgba(15,23,42,.3);display:grid;grid-template-columns:330px 1fr;overflow:hidden}
+.left{background:linear-gradient(170deg,#1d5fb4,#0a1f44);color:#fff;padding:26px;display:flex;flex-direction:column;gap:16px;position:relative;overflow:hidden}
+.left::after{content:'';position:absolute;width:300px;height:300px;border-radius:50%;background:rgba(255,255,255,.06);left:-120px;bottom:-100px}
+.left .clk{font-size:54px;font-weight:700;line-height:1}
+.left small{opacity:.75;font-size:14px}
+.left h2{font-size:24px;font-weight:700}
+.left .bx{background:rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.8;z-index:1}
+.left .bx b{display:block;font-size:15px}
+.left select{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:10px;padding:6px 10px;font:inherit;font-size:13px}
+.left select option{color:#000}
+.right{padding:24px;display:flex;flex-direction:column;gap:16px;overflow:auto}
+.big3{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px}
+.bigb{border-radius:24px;padding:20px;color:#fff;display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-height:150px;text-align:right;position:relative;overflow:hidden}
+.bigb svg{width:34px;height:34px}
+.bigb b{font-size:21px}
+.bigb small{opacity:.85;font-size:13px;line-height:1.6}
+.bigb.wait{animation:pr 1.6s infinite}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tile{background:#fff;border-radius:20px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;min-height:118px;text-align:right}
+.tile .ico{width:46px;height:46px;border-radius:14px}
+.tile b{font-size:15px}
+.tile small{font-size:12px;color:var(--text3);line-height:1.5}
+.pain{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.pain button{height:64px;border-radius:14px;font-size:20px;font-weight:800;color:#fff}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.menu button{background:var(--soft);border-radius:14px;padding:12px;text-align:right;font-size:13.5px;display:flex;flex-direction:column;gap:2px}
+.menu button.on{background:var(--accent-bg);box-shadow:0 0 0 2px var(--accent)}
+.ctl{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px}
+.ctl+.ctl{border-top:1px solid var(--line)}
+.sw{width:46px;height:26px;border-radius:99px;background:#cbd5e1;position:relative;margin-inline-start:auto;transition:.2s}
+.sw::after{content:'';position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--accent)}.sw.on::after{right:23px}
+@media (max-width:900px){.tab{grid-template-columns:1fr;aspect-ratio:auto;max-height:none}.big3,.tiles{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="tab"><aside class="left" id="left"></aside><section class="right" id="right"></section></div>
+<script>
+const $ = id => document.getElementById(id);
+let bed = UI.load('hosp.room.bed', 'vip-2'), ctl = UI.load('hosp.room.ctl', { light: true, ac: 22, curtain: false, dnd: false });
+const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+function render() {
+  const d = AB.read(), x = d.beds[bed];
+  const occBeds = HD.bedIds().filter(b => d.beds[b] && d.beds[b].status === 'occ');
+  if (!x || x.status !== 'occ') {
+    if (!occBeds.length) { $('left').innerHTML = `<div style="display:grid;place-items:center;height:100%;text-align:center;line-height:1.9"><div><div style="font-size:46px">🛏️</div><h2 style="margin:8px 0">${HOSP.name}</h2><p style="opacity:.8">ما فيش مريض منوّم في الغرفة توّا<br>التابلت يشتغل وحده أول ما الإيواء ينوّم مريض</p></div></div>`; $('right').innerHTML = ''; return; }
+    bed = occBeds[0]; return render();
+  }
+  const p = AB.person(d, x.mrn), call = d.nurse.filter(c => c.bed === bed && c.status !== 'done').slice(-1)[0], days = Math.max(1, Math.ceil((Date.now() - x.since) / 864e5));
+  $('left').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><small>${HOSP.name}</small><select id="bsel">${occBeds.map(b => `<option value="${b}" ${b === bed ? 'selected' : ''}>${HD.bedLabel(b)}</option>`).join('')}</select></div>
+    <div><div class="clk" id="clk"></div><small>${new Date().toLocaleDateString('ar-LY', { weekday: 'long', day: 'numeric', month: 'long' })}</small></div>
+    <div><small>أهلاً وسهلاً</small><h2>${p.name}</h2><small>${HD.bedLabel(bed)} • يومك ${days} معانا</small></div>
+    <div class="bx"><b><i data-lucide="stethoscope" class="sm"></i> طبيبك: ${HD.doc(x.doctor).full}</b>الجولة الصباحية بكرة الساعة 9:30</div>
+    <div class="bx"><b><i data-lucide="heart-handshake" class="sm"></i> ممرضتك اليوم: سلوى</b>الوردية لحد الساعة 8 بالليل</div>
+    <div class="bx"><b><i data-lucide="utensils" class="sm"></i> أكلك: ${x.diet}</b>${(m => m ? ({ new: "طلبك وصل المطبخ", prep: "طلبك يتحضر توا", sent: "طلبك في الطريق ليك" })[m.status || "new"] + " — " + m.items.join("، ") : "الغدا الساعة 1:00 • العشا 7:00")(d.meals.filter(m => m.bed === bed && (m.status !== "sent" || Date.now() - m.sent < 15 * 60000)).pop())}</div>
+    <div class="bx" style="margin-top:auto"><b><i data-lucide="wifi" class="sm"></i> الواي فاي: Beirut-Patients</b>كلمة السر: 1415beirutl</div>`;
+  UI.clock($('clk'));
+  const ackd = call && call.status === 'ack';
+  $('right').innerHTML = `<div class="big3">
+      <button class="bigb ${call && !ackd ? 'wait' : ''}" style="background:${ackd ? 'linear-gradient(135deg,#047857,#10b981)' : 'linear-gradient(135deg,#b91c1c,#ef4444)'}" data-call="call"><i data-lucide="${ackd ? 'footprints' : 'bell-ring'}"></i><b>${ackd ? 'الممرضة جاية ليك' : call ? 'النداء وصل…' : 'نادي الممرضة'}</b><small>${ackd ? call.by + ' شافت طلبك وفي الطريق' : call ? 'انتظر شوية، محطة التمريض شافتك' : 'اضغط مرة وحدة وتوصل محطة التمريض فوراً'}</small></button>
+      <button class="bigb" style="background:linear-gradient(135deg,#c2410c,#f97316)" data-pain><i data-lucide="frown"></i><b>عندي ألم</b><small>حدد قوة الألم من 0 لـ 10</small></button>
+      <button class="bigb" style="background:linear-gradient(135deg,#1d4ed8,#3b82f6)" data-call="help"><i data-lucide="hand-helping"></i><b>مساعدة</b><small>للحمام أو تعديل السرير</small></button></div>
+    <div class="tiles">
+      <button class="tile" data-food><span class="ico t-amber"><i data-lucide="utensils"></i></span><b>اطلب أكل</b><small>المنيو حسب حميتك (${x.diet})</small></button>
+      <button class="tile" data-meds><span class="ico t-green"><i data-lucide="pill"></i></span><b>أدويتي اليوم</b><small>المواعيد واللي خذيته</small></button>
+      <button class="tile" data-water><span class="ico t-blue"><i data-lucide="droplet"></i></span><b>مويه أو بطانية</b><small>طلبات سريعة</small></button>
+      <button class="tile" data-ctl><span class="ico t-violet"><i data-lucide="sliders-horizontal"></i></span><b>تحكم الغرفة</b><small>الإضاءة ${ctl.light ? 'شغالة' : 'طافية'} • التكييف ${ctl.ac}°</small></button>
+      <button class="tile" data-visit><span class="ico t-pink"><i data-lucide="users"></i></span><b>الزيارات</b><small>4–8 مساءً • سجّل زوارك</small></button>
+      <button class="tile" data-tv><span class="ico t-gray"><i data-lucide="tv"></i></span><b>ترفيه</b><small>قنوات، قرآن، أفلام</small></button>
+      <button class="tile" data-bill><span class="ico t-accent"><i data-lucide="receipt-text"></i></span><b>فاتورتي</b><small>لحد اليوم والتأمين</small></button>
+      <button class="tile" data-rate><span class="ico t-gold"><i data-lucide="star"></i></span><b>قيّم خدمتنا</b><small>رأيك يوصل للإدارة</small></button></div>`;
+  UI.icons();
+}
+function call(type, note) { AB.update(d => { const c = AB.nurseCall(d, bed, type); if (note) c.note = note; }); UI.toast('طلبك وصل محطة التمريض'); }
+document.addEventListener('change', e => { if (e.target.id === 'bsel') { bed = e.target.value; UI.save('hosp.room.bed', bed); render(); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-call],[data-pain],[data-pv],[data-food],[data-dish],[data-order],[data-meds],[data-water],[data-ctl],[data-sw],[data-visit],[data-tv],[data-bill],[data-rate]'); if (!t) return;
+  const ds = t.dataset, d = AB.read(), x = d.beds[bed];
+  if (ds.call) { const open = d.nurse.find(c => c.bed === bed && c.status !== 'done' && c.type === ds.call); if (open) return UI.toast('النداء واصل — الممرضة شايفته'); return call(ds.call); }
+  if ('pain' in ds) return UI.modal('frown', 't-amber', 'قوة الألم', 'اختار رقم من 0 (ما فيش) لـ 10 (أقوى ألم)', `<div class="pain">${[0, 2, 4, 6, 8, 10].map((n, i) => `<button data-pv="${n}" style="background:${['#16a34a', '#65a30d', '#ca8a04', '#ea580c', '#dc2626', '#991b1b'][i]}">${n}</button>`).join('')}</div>`);
+  if (ds.pv) { UI.close(); return call(+ds.pv >= 6 ? 'urgent' : 'pain', 'الألم ' + ds.pv + '/10'); }
+  if ('food' in ds) { const M = x.diet === 'سكري' ? [['شوربة خضار', 'بدون نشويات'], ['دجاج مشوي وسلطة', '320 سعرة'], ['سمك بالفرن', 'مع خضار سوتيه'], ['زبادي قليل الدسم', 'سناك'], ['فواكه طازجة', 'تفاح وبرتقال'], ['شاي بدون سكر', 'أو بمحلي']] : x.diet === 'سوائل' ? [['شوربة عدس', 'مصفاة'], ['عصير برتقال طبيعي', ''], ['حليب', 'دافي'], ['جيلي', 'فراولة']] : [['كسكسي باللحم', 'طبق اليوم'], ['دجاج مشوي ورز', ''], ['مكرونة مبكبكة', ''], ['شوربة فريك', ''], ['سلطة', 'خضرة'], ['عصير', 'طبيعي']];
+    return UI.modal('utensils', 't-amber', 'المنيو — ' + x.diet, 'الأكل يوصلك من المطبخ حسب تعليمات طبيبك', `<div class="menu">${M.map(([n, s]) => `<button data-dish="${n}"><b>${n}</b><small class="muted">${s}</small></button>`).join('')}</div>`, '<button class="btn primary" data-order><i data-lucide="check"></i>اطلب</button>'); }
+  if (ds.dish) { t.classList.toggle('on'); return; }
+  if ('order' in ds) { const items = [...document.querySelectorAll('[data-dish].on')].map(b => b.dataset.dish); if (!items.length) return UI.toast('اختار حاجة من المنيو'); AB.update(dd => { dd.meals.push({ id: AB.uid('M'), bed, items, at: Date.now() }); AB.log(dd, 'utensils', `طلب أكل — ${HD.bedLabel(bed)}: ${items.join('، ')}`, 'kitchen'); }); UI.close(); return UI.toast('الطلب وصل المطبخ — يوصلك خلال 30 دقيقة'); }
+  if ('meds' in ds) { const h = hash(x.mrn), now = new Date().getHours(); const L = [['سيفترياكسون وريدي', [8, 20]], ['باراسيتامول 1 جم', [6, 12, 18]], ['إنسولين', [7, 12, 17]]].slice(0, 2 + h % 2);
+    return UI.modal('pill', 't-green', 'أدويتك اليوم', 'الممرضة تجيبهم في وقتهم', L.map(([n, hrs]) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><i data-lucide="pill" style="color:var(--accent)"></i><b style="flex:1;font-weight:600">${n}</b>${hrs.map(hr => `<span class="chip ${hr < now ? 'green' : ''}">${hr < now ? '✓ ' : ''}${hr}:00</span>`).join('')}</div>`).join('')); }
+  if ('water' in ds) return UI.modal('droplet', 't-blue', 'طلب سريع', '', `<div class="menu">${['مويه', 'بطانية زيادة', 'مخدة', 'تغيير الشراشف', 'شاحن تلفون', 'تنظيف الغرفة'].map(n => `<button onclick="AB.update(d=>{const c=AB.nurseCall(d,'${bed}','water');c.note='${n}'});UI.close();UI.toast('${n} — الطلب وصل')"><b>${n}</b></button>`).join('')}</div>`);
+  if ('ctl' in ds || ds.sw) { if (ds.sw) { if (ds.sw === 'ac+') ctl.ac = Math.min(28, ctl.ac + 1); else if (ds.sw === 'ac-') ctl.ac = Math.max(16, ctl.ac - 1); else ctl[ds.sw] = !ctl[ds.sw]; UI.save('hosp.room.ctl', ctl); render(); }
+    return UI.modal('sliders-horizontal', 't-violet', 'تحكم الغرفة', HD.bedLabel(bed), `<div class="ctl"><i data-lucide="lightbulb"></i>الإضاءة<span class="sw ${ctl.light ? 'on' : ''}" data-sw="light"></span></div><div class="ctl"><i data-lucide="blinds"></i>الستارة<span class="sw ${ctl.curtain ? 'on' : ''}" data-sw="curtain"></span></div><div class="ctl"><i data-lucide="bell-off"></i>عدم الإزعاج<span class="sw ${ctl.dnd ? 'on' : ''}" data-sw="dnd"></span></div><div class="ctl"><i data-lucide="snowflake"></i>التكييف<span style="margin-inline-start:auto;display:flex;gap:10px;align-items:center"><button class="btn icon sm" data-sw="ac-">−</button><b style="font-size:20px">${ctl.ac}°</b><button class="btn icon sm" data-sw="ac+">+</button></span></div>`); }
+  if ('visit' in ds) return UI.modal('users', 't-pink', 'الزيارات', 'من 4 لـ 8 المساء • زائرين في نفس الوقت', `<div class="field"><label>اسم الزائر</label><input class="input" value="محمد"></div><div class="field"><label>رقم الهاتف</label><input class="input" value="0925551122"></div><small class="muted">يوصله تصريح QR على الواتساب، يمسحه عند بوابة الأقسام</small>`, '<button class="btn primary" onclick="UI.close();UI.toast(\'التصريح انبعت للزائر على الواتساب\')"><i data-lucide="send"></i>ابعت تصريح</button>');
+  if ('tv' in ds) return UI.modal('tv', 't-gray', 'ترفيه', '', `<div class="menu">${['القرآن الكريم', 'ليبيا الأحرار', 'الجزيرة', 'beIN Sports', 'أفلام عائلية', 'رسوم متحركة للأطفال'].map(n => `<button onclick="UI.close();UI.toast('يشتغل على التلفزيون: ${n}')"><b>${n}</b></button>`).join('')}</div>`);
+  if ('bill' in ds) { const W = HD.WARDS.find(w => bed.startsWith(w.id + '-')), n = Math.max(1, Math.ceil((Date.now() - x.since) / 864e5)), I = HD.ins(AB.person(d, x.mrn).insurer), tot = n * W.rate + 640; return UI.modal('receipt-text', 't-accent', 'فاتورتك لحد اليوم', I.name, `<div style="font-size:14px;line-height:2.2"><div style="display:flex;justify-content:space-between"><span>الإقامة ${n} ليالي</span><b>${UI.money(n * W.rate)}</b></div><div style="display:flex;justify-content:space-between"><span>أدوية وتحاليل</span><b>${UI.money(640)}</b></div><div style="display:flex;justify-content:space-between;color:var(--green)"><span>التأمين ${I.cover}%</span><b>− ${UI.money(tot * I.cover / 100)}</b></div><div style="display:flex;justify-content:space-between;font-size:17px;border-top:1px solid var(--line);margin-top:6px"><span>عليك</span><b>${UI.money(tot * (100 - I.cover) / 100)}</b></div></div>`); }
+  if ('rate' in ds) return UI.modal('star', 't-gold', 'قيّم خدمتنا', '', `<div style="display:flex;justify-content:center;gap:10px">${[1, 2, 3, 4, 5].map(n => `<button onclick="AB.update(d=>AB.feedback(d,{mrn:'${x.mrn}',source:'room',stars:${n},text:'${n <= 3 ? 'تقييم منخفض من تابلت ' + HD.bedLabel(bed) + ' — المريض يحتاج متابعة' : 'شكراً للتمريض والخدمة'}',cat:'${n <= 3 ? 'التعامل' : 'شكر'}',dept:'التمريض'}));UI.close();UI.toast('شكراً على تقييمك')"><i data-lucide="star" style="width:44px;height:44px;color:#f59e0b;fill:#fde68a"></i></button>`).join('')}</div>`);
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

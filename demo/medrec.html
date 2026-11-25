@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجل إعطاء الأدوية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}
+.bd{display:flex;gap:10px;padding:11px 14px;cursor:pointer;align-items:center}
+.bd+.bd{border-top:1px solid #f4f5f7}
+.bd.on{background:var(--accent-bg)}
+.mar{width:100%;border-collapse:separate;border-spacing:6px}
+.mar th{font-size:12px;color:var(--text3);font-weight:600;text-align:center}
+.mar th:first-child{text-align:right}
+.mar td{text-align:center;vertical-align:middle}
+.mar td:first-child{text-align:right;font-size:13px;min-width:180px}
+.cl{height:52px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;line-height:1.3;cursor:default}
+.cl.given{background:#dcfce7;color:#166534}.cl.held{background:#fef3c7;color:#92400e}.cl.due{background:var(--accent);color:#fff;cursor:pointer;animation:livep 2s infinite}.cl.late{background:var(--red);color:#fff;cursor:pointer}.cl.next{background:var(--soft2);color:var(--text3)}.cl.none{background:transparent}
+.cl b{font-size:13px}
+.rights{display:flex;flex-direction:column;gap:8px}
+.rt{display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13.5px}
+.rt.ok{background:#f0fdf4}
+.rt .s{margin-inline-start:auto}
+.rc td{padding:10px 12px!important;font-size:13px}
+.dec{display:flex;gap:4px;flex-wrap:wrap}
+.dec button{height:28px;padding:0 9px;border-radius:8px;font-size:11.5px;font-weight:600;background:var(--soft2)}
+.dec button.on.c{background:var(--green);color:#fff}.dec button.on.s{background:var(--red);color:#fff}.dec button.on.m{background:var(--amber);color:#fff}.dec button.on.h{background:var(--blue);color:#fff}
+.iv{display:flex;gap:12px;padding:14px 18px;align-items:flex-start}
+.iv+.iv{border-top:1px solid #f4f5f7}
+@media (max-width:1200px){.lay{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>سجل إعطاء الأدوية والصيدلة السريرية</h1><p>كل جرعة تتسجل بمسح سوار المريض وعلبة الدواء: شنو، كم، متى، وبيد مين — ومطابقة الأدوية عند الدخول والنقل والخروج</p></div>
+      <div class="end"><span class="muted" style="font-size:13px">أنت:</span><select class="select sm" id="nurse" style="max-width:200px"></select><div class="seg" id="tab"><button data-t="mar" class="on">سجل الإعطاء</button><button data-t="rec">مطابقة الأدوية</button><button data-t="ph">الصيدلي السريري</button></div></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay"><div class="card"><div class="card-h"><h3><i data-lucide="bed-double"></i>المرضى المنوّمين</h3></div><div id="beds"></div></div><div class="stack" id="main"></div></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const NURSES = HD.STAFF.filter(x => x.role === 'nurse').map(x => x.name);
+let tab = 'mar', bed = null, me = UI.load('hosp.mar.me', NURSES[0]), stage = 'admit';
+$('nurse').innerHTML = NURSES.map(n => `<option ${n === me ? 'selected' : ''}>${n}</option>`).join('');
+const SLOTS = [2, 8, 14, 20, 22], at = h => { const t = new Date(); t.setHours(h, 0, 0, 0); return t.getTime(); };
+/* أوامر الأدوية لكل مريض: حسب القسم والتشخيص والأمراض المزمنة */
+function orders(b, p) {
+  const w = b.split('-')[0], L = [['أوميبرازول 20', 'حبة', [8]]], dm = (p.chronic || []).some(c => /سكري/.test(c)), htn = (p.chronic || []).some(c => /ضغط|قلب/.test(c));
+  if (w === 'surg' || w === 'icu') L.push(['سيفترياكسون 1 جم', '1 جم وريد', [8, 20]], ['باراسيتامول 500', 'حبتين', [2, 8, 14, 20]]);
+  if (w === 'med' || w === 'vip') L.push([htn || w === 'vip' ? 'أملوديبين 5' : 'سيفترياكسون 1 جم', htn || w === 'vip' ? 'حبة' : '1 جم وريد', [8]]);
+  if (dm || w === 'vip') L.push(['إنسولين جلارجين', '18 وحدة تحت الجلد', [22]], ['ميتفورمين 500', 'حبة', [8, 20]]);
+  if (w === 'icu') L.push(['محلول ملحي 500 مل', 'وريد كل 8 ساعات', [2, 8, 14, 20]]);
+  return L.map(([drug, dose, hrs]) => ({ drug, dose, hrs }));
+}
+const HOME = p => [...new Set((p.chronic || []).flatMap(c => /سكري/.test(c) ? ['ميتفورمين 500', 'إنسولين جلارجين'] : /ضغط/.test(c) ? ['أملوديبين 5'] : /قلب/.test(c) ? ['أتورفاستاتين 20', 'أسبرين 100'] : /ربو/.test(c) ? ['سالبوتامول بخاخ'] : []).concat(['فيتامين د 50000']))];
+function inpatients(d) { return Object.keys(d.beds).filter(b => d.beds[b].status === 'occ' && /^(vip|med|surg|icu)/.test(b)).slice(0, 14).map(b => ({ b, x: d.beds[b], p: AB.person(d, d.beds[b].mrn) })); }
+function cell(d, I, o, h) {
+  if (!o.hrs.includes(h)) return '<div class="cl none"></div>';
+  const t = at(h), g = d.mar.find(m => m.bed === I.b && m.drug === o.drug && m.slot === t), now = Date.now();
+  if (g) return `<div class="cl ${g.status}" title="${g.by}${g.reason ? ' — ' + g.reason : ''}"><b>${g.status === 'given' ? '✓ ' + AB.fmt(g.at) : '‖ مؤجلة'}</b>${g.by.split(' ').slice(0, 2).join(' ')}</div>`;
+  if (t < now - 60 * 6e4) return `<div class="cl late" data-give="${o.drug}|${h}"><b>متأخرة</b>اضغط للإعطاء</div>`;
+  if (t <= now + 60 * 6e4) return `<div class="cl due" data-give="${o.drug}|${h}"><b>الآن</b>اضغط للإعطاء</div>`;
+  return `<div class="cl next"><b>${String(h).padStart(2, '0')}:00</b>قادمة</div>`;
+}
+function render() {
+  const d = AB.read(), I = inpatients(d);
+  if (!I.length) { document.querySelector('main.page > :not(header)') && document.querySelectorAll('main.page > :not(header)').forEach(el => { if (el.id !== 'kpis') el.style.display = 'none'; }); $('kpis').innerHTML = '<div class="card" style="grid-column:1/-1"><div class="card-b" style="padding:30px;text-align:center;color:#6b7d99">ما فيش مرضى منوّمين حالياً — أول ما يتنوّم مريض، أدويته وجرعاته تطلع هنا.</div></div>'; return; }
+  document.querySelectorAll('main.page > :not(header)').forEach(el => { el.style.display = ''; });
+  if (!bed || !I.find(x => x.b === bed)) bed = (I.find(x => x.b === 'vip-2') || I[0]).b;
+  const today = d.mar.filter(m => AB.todayKey(m.at) === AB.todayKey());
+  UI.kpis($('kpis'), [['syringe', 't-green', 'جرعات اليوم', today.filter(m => m.status === 'given').length + AB.pad(214), 'كلها بمسح السوار والدواء'], ['clock-alert', 't-red', 'متأخرة الآن', I.reduce((s, x) => s + orders(x.b, x.p).reduce((a, o) => a + o.hrs.filter(h => at(h) < Date.now() - 36e5 && !d.mar.some(m => m.bed === x.b && m.drug === o.drug && m.slot === at(h))).length, 0), 0), 'تنبيه لرئيسة التمريض'], ['git-compare', 't-blue', 'مطابقات مكتملة', Object.keys(d.recon).length + AB.pad(18), 'دخول • نقل • خروج'], ['shield-check', 't-violet', 'تدخلات الصيدلي', '27', 'منعت 4 أخطاء دوائية هذا الأسبوع']]);
+  $('beds').innerHTML = I.map(x => `<div class="bd ${x.b === bed ? 'on' : ''}" data-b="${x.b}">${UI.av(x.p.name)}<div style="min-width:0"><b style="font-size:13px;font-weight:600">${UI.esc(x.p.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${HD.bedLabel(x.b)} • ${UI.esc(x.x.dx || '')}</small></div>${(x.p.allergies || []).length ? '<i data-lucide="triangle-alert" class="sm" style="color:var(--red);margin-inline-start:auto"></i>' : ''}</div>`).join('');
+  const X = I.find(x => x.b === bed), O = orders(X.b, X.p), p = X.p;
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  const head = `<div class="card"><div class="card-h">${UI.av(p.name, 44)}<div><h3>${UI.esc(p.name)}</h3><small class="muted">${HD.bedLabel(X.b)} • ${p.age} سنة • ${UI.esc(X.x.dx || '')} • ${HD.doc(X.x.doctor).full}</small></div><div class="end">${(p.allergies || []).length ? `<span class="chip red"><i data-lucide="triangle-alert" class="sm"></i>حساسية: ${p.allergies.join('، ')}</span>` : '<span class="chip green">لا توجد حساسية</span>'}${UI.qr('HSP-PATIENT:' + p.mrn, 48)}</div></div>`;
+  if (tab === 'mar') $('main').innerHTML = head + `<div class="card-b" style="overflow-x:auto"><table class="mar"><thead><tr><th>الدواء والجرعة</th>${SLOTS.map(h => `<th>${String(h).padStart(2, '0')}:00</th>`).join('')}</tr></thead><tbody>${O.map(o => `<tr><td><b style="font-weight:600">${o.drug}</b><small style="display:block;color:var(--text3)">${o.dose}</small></td>${SLOTS.map(h => `<td>${cell(d, X, o, h)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div style="display:flex;gap:14px;font-size:12px;color:var(--text3);margin-top:8px;flex-wrap:wrap"><span>🟩 أُعطيت (الوقت والممرضة)</span><span>🟨 مؤجلة بسبب</span><span>🟦 موعدها الآن</span><span>🟥 متأخرة</span></div></div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="history"></i>توثيق الإعطاء — مين عطا شنو</h3><button class="btn sm end" data-pdfmar><i data-lucide="file-down"></i>السجل PDF</button></div>${d.mar.filter(m => m.bed === X.b).slice().reverse().map(m => `<div class="row"><span class="ico ${m.status === 'given' ? 't-green' : 't-amber'}"><i data-lucide="${m.status === 'given' ? 'syringe' : 'circle-pause'}" class="sm"></i></span><div><b>${m.drug} — ${m.dose}</b><small>${m.status === 'given' ? 'أُعطيت' : 'أُجّلت: ' + UI.esc(m.reason)} • جرعة ${AB.fmt(m.slot)} • ${m.scan ? 'مسح السوار والدواء ✓' : 'يدوي'}</small></div><div class="end" style="text-align:left"><b style="font-size:13px">${m.by}</b><small>${AB.fmt(m.at)}</small></div></div>`).join('') || '<div class="empty">ما فيش جرعات اليوم</div>'}</div>`;
+  if (tab === 'rec') { const R = (d.recon[p.mrn] || {})[stage] || {}, sg = ((d.recon[p.mrn] || {}).signed || {})[stage], H = HOME(p), hosp = O.map(o => o.drug).filter(x => !H.includes(x));
+    const DEC = [['c', 'استمرار'], ['h', 'إيقاف مؤقت'], ['m', 'تعديل الجرعة'], ['s', 'إيقاف نهائي']];
+    $('main').innerHTML = head + `<div class="card-h" style="border-top:1px solid var(--line)"><div class="seg">${[['admit', 'عند الدخول'], ['transfer', 'عند النقل لقسم'], ['discharge', 'عند الخروج']].map(([k, n]) => `<button data-st="${k}" class="${stage === k ? 'on' : ''}">${n}</button>`).join('')}</div>${sg ? `<span class="chip green end">موقّعة: ${sg.by} • ${AB.fmt(sg.at)}</span>` : ''}</div>
+      <table class="table rc"><thead><tr><th>الدواء</th><th>المصدر</th><th>القرار</th></tr></thead><tbody>${H.map(x => `<tr><td><b style="font-weight:600">${x}</b></td><td><span class="chip">من البيت</span></td><td><div class="dec">${DEC.map(([k, n]) => `<button class="${k} ${R[x] === k ? 'on' : ''}" data-dec="${x}|${k}">${n}</button>`).join('')}</div></td></tr>`).join('')}${hosp.map(x => `<tr><td><b style="font-weight:600">${x}</b></td><td><span class="chip blue">جديد في المستشفى</span></td><td><div class="dec">${(stage === 'discharge' ? [['c', 'يكمّل في البيت'], ['s', 'يتوقف عند الخروج']] : [['c', 'استمرار']]).map(([k, n]) => `<button class="${k} ${R[x] === k ? 'on' : ''}" data-dec="${x}|${k}">${n}</button>`).join('')}</div></td></tr>`).join('')}</tbody></table>
+      <div class="card-b" style="display:flex;gap:8px;border-top:1px solid var(--line)"><button class="btn primary" data-sign ${H.concat(hosp).every(x => R[x]) ? '' : 'disabled style="opacity:.5"'}><i data-lucide="signature"></i>وقّع المطابقة (صيدلي + طبيب)</button>${stage === 'discharge' && sg ? '<button class="btn" data-dlist><i data-lucide="send"></i>قائمة أدوية الخروج للمريض والصيدلية</button>' : ''}<span class="muted" style="font-size:12.5px;align-self:center">كل دواء لازم يكون له قرار — يمنع النسيان والتكرار</span></div></div>`; }
+  if (tab === 'ph') { const IV = [];
+    if ((p.allergies || []).includes('بنسلين') && O.some(o => o.drug.includes('سيفترياكسون'))) IV.push(['red', 'حساسية متقاطعة', 'المريض عنده حساسية بنسلين وعليه سيفترياكسون — خطر تحسس متقاطع 1–2%. اقتراح: مراقبة أول جرعة أو تبديل.']);
+    if ((p.chronic || []).some(c => /كلوي|كلى/.test(c))) IV.push(['red', 'تعديل جرعة للكلى', 'الكرياتينين مرتفع — ميتفورمين ممنوع إذا eGFR أقل من 30. اقتراح: إيقاف وتبديل بالإنسولين.']);
+    if (O.some(o => o.drug.includes('ميتفورمين')) && O.some(o => o.drug.includes('إنسولين'))) IV.push(['amber', 'خطر هبوط السكر', 'إنسولين + ميتفورمين — قياس السكر قبل الأكل وقبل النوم، وبروتوكول الهبوط جاهز.']);
+    IV.push(['blue', 'تحويل وريدي لفموي', 'المريض ياكل ويشرب كويس — ممكن تحويل المضاد الحيوي لحبوب وتوفير يومين إقامة.'], ['green', 'مراجعة التداخلات', 'لا توجد تداخلات خطيرة بين الأدوية الحالية ✓']);
+    $('main').innerHTML = head + `<div class="card-h" style="border-top:1px solid var(--line)"><h3><i data-lucide="shield-check"></i>ملاحظات الصيدلي السريري</h3><span class="meta">${HD.STAFF.find(x => x.role === 'pharm').name} — جولة الصبح</span></div>${IV.map(([c, n, t], i) => `<div class="iv"><span class="ico t-${c}"><i data-lucide="${c === 'green' ? 'circle-check' : 'pill'}" class="sm"></i></span><div style="flex:1"><b style="font-weight:600">${n}</b><div style="font-size:13px;color:var(--text2);line-height:1.8">${t}</div></div>${c !== 'green' ? `<div style="display:flex;gap:6px"><button class="btn sm ok" data-iv="${n}|قبل">الطبيب وافق</button><button class="btn sm" data-iv="${n}|رفض">رفض</button></div>` : ''}</div>`).join('')}</div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="messages-square"></i>زيارة الصيدلي للسرير</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.9">الصيدلي يشرح للمريض كل دواء: ليش ياخذه، متى، والأعراض الجانبية — ويبعتله نشرة مبسطة على الواتساب.<button class="btn primary" style="align-self:flex-start" data-couns><i data-lucide="send"></i>سجّل الزيارة وابعت النشرة</button></div></div>`; }
+  UI.icons();
+}
+function giveModal(drug, h) {
+  const d = AB.read(), X = inpatients(d).find(x => x.b === bed), o = orders(X.b, X.p).find(y => y.drug === drug), allergy = (X.p.allergies || []).includes('بنسلين') && /سيفترياكسون|أموكسي/.test(drug);
+  UI.modal('scan-line', 't-accent', 'إعطاء ' + drug, `${X.p.name} • ${HD.bedLabel(X.b)} • جرعة ${String(h).padStart(2, '0')}:00`, `<div class="rights" id="rights">${[['مسح سوار المريض (QR)', 'user-check', X.p.name], ['مسح علبة الدواء (باركود)', 'scan-barcode', drug], ['الجرعة الصحيحة', 'pill', o.dose], ['الطريقة والوقت', 'clock', o.dose.includes('وريد') ? 'وريدي' : o.dose.includes('جلد') ? 'تحت الجلد' : 'بالفم'], ['الحساسية', 'shield-alert', allergy ? '⚠️ حساسية بنسلين — راجع الطبيب' : 'لا يوجد تعارض']].map(([n, ic, v], i) => `<div class="rt" data-r="${i}"><i data-lucide="${ic}" class="sm"></i>${n}<span class="s muted">…</span></div>`).join('')}</div><div class="field"><label>الممرضة</label><b>${me}</b></div>`,
+    `<button class="btn primary" data-gogive="${drug}|${h}" id="gg" disabled style="opacity:.5"><i data-lucide="check"></i>أعطيت الجرعة</button><button class="btn" data-hold="${drug}|${h}"><i data-lucide="circle-pause"></i>أجّل بسبب</button>`);
+  [...document.querySelectorAll('.rt')].forEach((el, i) => setTimeout(() => { el.classList.add('ok'); el.querySelector('.s').outerHTML = `<span class="s" style="color:${i === 4 && allergy ? 'var(--red)' : 'var(--green)'};font-weight:600">${i === 4 && allergy ? '⚠️ تنبيه' : '✓'}</span>`; UI.beep(i === 4 && allergy ? 440 : 1200); if (i === 4) { const g = $('gg'); g.disabled = false; g.style.opacity = 1; } }, 350 * (i + 1)));
+}
+document.addEventListener('change', e => { if (e.target.id === 'nurse') { me = e.target.value; UI.save('hosp.mar.me', me); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-b],[data-give],[data-gogive],[data-hold],[data-holdgo],[data-st],[data-dec],[data-sign],[data-dlist],[data-iv],[data-couns],[data-pdfmar]'); if (!t) return; const ds = t.dataset;
+  if (ds.t) { tab = ds.t; return render(); }
+  if (ds.b) { bed = ds.b; return render(); }
+  if (ds.give) { const [dr, h] = ds.give.split('|'); return giveModal(dr, +h); }
+  if (ds.gogive) { const [dr, h] = ds.gogive.split('|'), d = AB.read(), X = inpatients(d).find(x => x.b === bed), o = orders(X.b, X.p).find(y => y.drug === dr); AB.update(x => AB.giveDose(x, { mrn: X.p.mrn, bed, drug: dr, dose: o.dose, slot: at(+h), by: me })); UI.close(); return UI.toast(`تسجلت: ${dr} — ${AB.fmt(Date.now())} بيد ${me}`); }
+  if (ds.hold) return UI.modal('circle-pause', 't-amber', 'تأجيل الجرعة', ds.hold.split('|')[0], `<select class="input" id="hr"><option>الضغط منخفض — بلّغت الطبيب</option><option>المريض صايم لعملية</option><option>المريض رفض الدواء</option><option>المريض مش في الغرفة (أشعة)</option><option>السكر منخفض</option></select>`, `<button class="btn primary" data-holdgo="${ds.hold}">سجّل التأجيل</button>`);
+  if (ds.holdgo) { const [dr, h] = ds.holdgo.split('|'), d = AB.read(), X = inpatients(d).find(x => x.b === bed), o = orders(X.b, X.p).find(y => y.drug === dr); AB.update(x => AB.giveDose(x, { mrn: X.p.mrn, bed, drug: dr, dose: o.dose, slot: at(+h), by: me, status: 'held', reason: $('hr').value })); UI.close(); return UI.toast('التأجيل تسجل بالسبب — الطبيب وصله إشعار'); }
+  if (ds.st) { stage = ds.st; return render(); }
+  if (ds.dec) { const [dr, k] = ds.dec.split('|'), m = inpatients(AB.read()).find(x => x.b === bed).p.mrn; AB.update(d => { const r = d.recon[m] = d.recon[m] || {}; (r[stage] = r[stage] || {})[dr] = k; }); return; }
+  if ('sign' in ds) { const m = inpatients(AB.read()).find(x => x.b === bed).p.mrn; AB.update(d => { const r = d.recon[m]; (r.signed = r.signed || {})[stage] = { by: HD.STAFF.find(x => x.role === 'pharm').name + ' + ' + HD.doc(d.beds[bed].doctor).name, at: Date.now() }; AB.log(d, 'git-compare', `مطابقة الأدوية (${({ admit: 'الدخول', transfer: 'النقل', discharge: 'الخروج' })[stage]}) موقّعة — ${AB.patName(d, m)}`, 'pharmacy'); }); return UI.toast('المطابقة اتوقعت وتسجلت في الملف'); }
+  if ('dlist' in ds) { const d = AB.read(), X = inpatients(d).find(x => x.b === bed), R = d.recon[X.p.mrn].discharge, keep = Object.keys(R).filter(k => R[k] === 'c' || R[k] === 'm'), stop = Object.keys(R).filter(k => R[k] === 's');
+    AB.update(x => { const rx = AB.prescribe(x, X.p.mrn, x.beds[bed].doctor, keep.map(k => ({ drug: k, dose: 'حسب قائمة الخروج', days: 30, qty: 1 }))); rx.delivery = true; AB.wa(x, { to: X.p.phone, name: X.p.name, kind: 'med', attach: 'أدوية-الخروج.pdf', text: `💊 أدويتك بعد الخروج:\n${keep.map(k => '✓ ' + k).join('\n')}${stop.length ? '\n\n⛔ توقف عن:\n' + stop.map(k => '✗ ' + k).join('\n') : ''}\n\nالأدوية توصلك للبيت، والتذكير بمواعيدها على الواتساب 3 مرات يومياً.` }); });
+    return UI.waToast('قائمة أدوية الخروج وصلت المريض، والصيدلية تجهز التوصيل'); }
+  if (ds.iv) { const [n, r] = ds.iv.split('|'); AB.update(d => AB.log(d, 'shield-check', `تدخل الصيدلي السريري: ${n} — ${r === 'قبل' ? 'الطبيب وافق وعدّل الأمر' : 'مرفوض مع سبب'}`, 'pharmacy')); t.closest('.iv').style.opacity = .5; return UI.toast(r === 'قبل' ? 'التعديل تسجل — والأمر الدوائي اتحدث' : 'تسجل الرفض'); }
+  if ('couns' in ds) { const X = inpatients(AB.read()).find(x => x.b === bed); AB.update(d => { AB.wa(d, { to: X.p.phone, name: X.p.name, kind: 'med', attach: 'نشرة-أدويتك.pdf', text: `زارك صيدلي المستشفى اليوم 👨‍⚕️\nالنشرة المبسطة لأدويتك مرفقة: ليش تاخذها، متى، وشنو تلاحظ.\nأي سؤال على الدواء ابعته هنا 24 ساعة.` }); AB.log(d, 'messages-square', `زيارة الصيدلي للسرير: ${X.p.name} — ${HD.bedLabel(bed)}`, 'pharmacy'); }); return UI.waToast('الزيارة تسجلت والنشرة وصلت المريض'); }
+  if ('pdfmar' in ds) { const d = AB.read(), X = inpatients(d).find(x => x.b === bed); return PDF.doc({ file: 'سجل-الأدوية-' + X.p.name + '.pdf', title: 'سجل إعطاء الأدوية (MAR)', no: 'MAR-' + X.p.mrn, party: [['المريض', X.p.name], ['السرير', HD.bedLabel(bed)], ['الحساسية', (X.p.allergies || []).join('، ') || 'لا يوجد'], ['التاريخ', PDF.date()]], table: { head: ['الدواء', 'الجرعة', 'الموعد', 'وقت الإعطاء', 'الحالة', 'بيد'], rows: d.mar.filter(m => m.bed === bed).map(m => [m.drug, m.dose, AB.fmt(m.slot), AB.fmt(m.at), m.status === 'given' ? 'أُعطيت' : 'مؤجلة: ' + m.reason, m.by]) }, sigs: [{ label: 'رئيسة التمريض', name: NURSES[0] }, { label: 'الطبيب المعالج', name: HD.doc(d.beds[bed].doctor).full }] }); }
+});
+AB.update(d => {
+  if (d.marSeed === AB.todayKey()) return; d.marSeed = AB.todayKey();
+  inpatients(d).forEach((I, i) => orders(I.b, I.p).forEach((o, k) => o.hrs.forEach(h => {
+    const t = at(h); if (t > Date.now() - 90 * 6e4 || d.mar.some(m => m.bed === I.b && m.drug === o.drug && m.slot === t)) return;
+    if (i === 0 && k === 0 && h === Math.max(...o.hrs.filter(x => at(x) < Date.now() - 90 * 6e4))) return;
+    AB.giveDose(d, { mrn: I.p.mrn, bed: I.b, drug: o.drug, dose: o.dose, slot: t, by: NURSES[(i + k + h) % NURSES.length], at: t + ((i * 7 + k * 5) % 25) * 6e4, quiet: true });
+  })));
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

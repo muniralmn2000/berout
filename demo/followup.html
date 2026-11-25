@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المتابعة الذكية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.lay{display:grid;grid-template-columns:290px 1fr 340px;gap:16px;align-items:start}
+.pt{display:flex;gap:10px;padding:12px 14px;cursor:pointer;align-items:center}
+.pt+.pt{border-top:1px solid #f4f5f7}
+.pt.on{background:var(--accent-bg)}
+.pt b{font-size:13.5px;font-weight:600;display:block}
+.pt small{font-size:12px;color:var(--text3);display:block}
+.rk{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.rk.low{background:var(--green-bg);color:#047857}.rk.med{background:var(--amber-bg);color:var(--amber-t)}.rk.high{background:var(--red);color:#fff;animation:pr 1.4s infinite}
+.chat{background:#efeae2;background-image:radial-gradient(#d9d2c5 1px,transparent 1px);background-size:18px 18px;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px;height:calc(100vh - 300px);min-height:460px;overflow-y:auto}
+.b{max-width:80%;border-radius:12px;padding:8px 11px 5px;font-size:13.5px;line-height:1.75;white-space:pre-line;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.b.out{align-self:flex-end;background:#d9fdd3;border-radius:12px 12px 12px 3px}
+.b.in{align-self:flex-start;background:#fff;border-radius:12px 12px 3px 12px}
+.b .tm{font-size:10.5px;color:#667781;margin-top:2px}
+.b.due{opacity:.55;border:1.5px dashed #94a3b8;background:#fff;box-shadow:none}
+.ai{align-self:flex-start;max-width:80%;background:linear-gradient(135deg,#f5f3ff,#eaf2fc);border:1px solid #ddd6fe;border-radius:12px;padding:7px 11px;font-size:12px;color:#5b21b6;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ai.high{background:#fef2f2;border-color:#fecaca;color:var(--red)}
+.dayc{align-self:center;background:#fff;color:#54656f;font-size:11.5px;padding:3px 10px;border-radius:8px}
+.composer{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.qr-r{display:flex;gap:6px;flex-wrap:wrap}
+.qr-r button{height:30px;padding:0 11px;border-radius:99px;background:#fff;box-shadow:var(--shadow);font-size:12px}
+.tl{display:flex;flex-direction:column;gap:0;padding:4px 16px 14px}
+.tl .s{display:flex;gap:10px;align-items:center;font-size:12.5px;padding:6px 0;color:var(--text3)}
+.tl .s i{width:22px;height:22px;border-radius:50%;background:var(--soft2);display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:700;flex-shrink:0}
+.tl .s.ok{color:var(--text)}.tl .s.ok i{background:var(--green);color:#fff}
+.tl .s.now{color:var(--accent);font-weight:600}.tl .s.now i{background:var(--accent);color:#fff}
+.tl .s.ap i{background:var(--violet);color:#fff}
+.alert{background:var(--red);color:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+@media (max-width:1300px){.lay{grid-template-columns:1fr 1fr}.lay>.stack:last-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>المتابعة الذكية بعد العلاج <span class="chip" style="background:linear-gradient(135deg,#7c3aed,#1d5fb4);color:#fff;vertical-align:middle">AI</span></h1><p>المنظومة تسأل المريض على حاله على الواتساب، تفهم رده، تذكّره بموعده — ولو فيه خطر تبلّغ الطبيب فوراً</p></div>
+      <div class="end"><button class="btn primary" id="new"><i data-lucide="plus"></i>خطة متابعة جديدة</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="lay">
+      <div class="card"><div class="card-h"><h3><i data-lucide="users"></i>مرضى تحت المتابعة</h3></div><div id="pl"></div></div>
+      <div class="card"><div class="card-h" id="ch"></div><div class="card-b"><div class="chat" id="chat"></div>
+        <div class="composer"><div class="mini-t">جرّب: اكتب رد المريض وشوف الذكاء الاصطناعي يحلله</div><div class="qr-r" id="qr"></div><div style="display:flex;gap:8px"><input class="input" id="rep" placeholder="رد المريض…"><button class="btn primary" id="sendR"><i data-lucide="send"></i></button></div></div></div></div>
+      <div class="stack" id="side2"></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let sel = null;
+const RK = { low: 'مستقر', med: 'يحتاج متابعة', high: 'خطر' };
+const QUICK = ['تمام الحمد لله، الوجع 2', 'الرجل منفوخة شوية والوجع 6', 'أصابعي زرقا وما نحسش بيهم، الوجع 9', 'عندي حرارة من امبارح'];
+const dayN = (f, t) => Math.floor((t - f.start) / 864e5);
+function render() {
+  const d = AB.read(), F = d.fu.slice().sort((a, b) => ({ high: 0, med: 1, low: 2 })[a.risk] - ({ high: 0, med: 1, low: 2 })[b.risk]);
+  if (!sel || !F.find(f => f.id === sel)) sel = (F[0] || {}).id;
+  const sent = F.reduce((s, f) => s + f.steps.filter(x => x.status === 'sent').length, 0), rep = F.reduce((s, f) => s + f.steps.filter(x => x.reply).length, 0);
+  UI.kpis($('kpis'), [['bot', 't-violet', 'مرضى تحت المتابعة', F.length + AB.pad(128), 'كسور، عمليات، ولادة، قلب، سكري'], ['message-circle', 't-green', 'نسبة الرد', Math.round(rep / Math.max(1, sent) * 100) + '%', `${sent + 940} رسالة هذا الشهر`], ['triangle-alert', 't-red', 'تنبيهات للأطباء', F.filter(f => f.risk === 'high').length, 'اكتشاف مبكر قبل ما الحالة تسوء'], ['calendar-check', 't-accent', 'الالتزام بالمراجعة', '96%', 'كان 71% قبل التذكيرات']]);
+  $('pl').innerHTML = F.map(f => { const p = AB.person(d, f.mrn); return `<div class="pt ${f.id === sel ? 'on' : ''}" data-f="${f.id}">${UI.av(p.name)}<div style="flex:1;min-width:0"><b>${UI.esc(p.name)}</b><small>${UI.esc(f.dx)}</small><small>اليوم ${dayN(f, Date.now())} • المراجعة ${AB.dateLabel(f.appt)}</small></div><span class="rk ${f.risk}">${RK[f.risk]}</span></div>`; }).join('');
+  const f = F.find(x => x.id === sel); if (!f) return UI.icons();
+  const p = AB.person(d, f.mrn), D = HD.doc(f.doctor);
+  $('ch').innerHTML = `${UI.av(p.name)}<div><h3>${UI.esc(p.name)}</h3><small class="muted">${p.phone} • واتساب</small></div><a class="chip accent end" href="records.html?mrn=${f.mrn}">الملف الطبي</a>`;
+  let html = '', day = '';
+  f.steps.forEach((st, i) => {
+    if (st.kind === 'appt') return;
+    const t = st.sent || st.at, k = AB.dateLabel(t); if (k !== day) { html += `<div class="dayc">${k} — اليوم ${st.d}</div>`; day = k; }
+    if (st.status !== 'sent') { html += `<div class="b out due"><b style="font-size:11.5px;color:var(--text3)">مجدولة ${AB.dateLabel(st.at)} — ${({ ask: 'سؤال', tip: 'نصيحة', remind: 'تذكير' })[st.kind]}</b><br>${UI.esc(st.text)}<div style="margin-top:4px"><button class="chip accent" data-send="${i}">أرسل الآن</button></div></div>`; return; }
+    if (st.text) html += `<div class="b out">${st.kind === 'remind' ? '<b style="color:#075e54">🗓 تذكير بالموعد</b>\n' : ''}${UI.esc(st.text)}<div class="tm">${AB.fmt(st.sent)} ✓✓</div></div>`;
+    if (st.reply) html += `<div class="b in">${UI.esc(st.reply)}<div class="tm">${AB.fmt(st.replied)}</div></div><div class="ai ${st.ai.risk === 'high' ? 'high' : ''}"><i data-lucide="sparkles" class="sm"></i><b>تحليل AI:</b> ${st.ai.summary}${st.ai.pain != null ? ` • الألم ${st.ai.pain}/10` : ''}${st.ai.flags.map(x => ` <span class="chip ${x[1] === 'high' ? 'red' : 'amber'}" style="height:20px">${x[0]}</span>`).join('')}</div>`;
+  });
+  $('chat').innerHTML = html;
+  requestAnimationFrame(() => { $('chat').scrollTop = 1e9; });
+  $('qr').innerHTML = QUICK.map(q => `<button data-q="${q}">${q}</button>`).join('');
+  const pains = f.steps.filter(x => x.ai && x.ai.pain != null).map(x => x.ai.pain), done = Math.min(100, Math.round(dayN(f, Date.now()) / dayN(f, f.appt) * 100));
+  const nextSt = f.steps.find(x => x.status !== 'sent' && x.kind !== 'appt');
+  $('side2').innerHTML = `${f.alert && f.risk === 'high' ? `<div class="alert"><b style="display:flex;gap:8px;align-items:center;font-size:15px"><i data-lucide="siren"></i>تنبيه عاجل للطبيب</b><span style="font-size:13px;opacity:.95">${f.alert.text} — ${D.full} وصله إشعار ${AB.ago(f.alert.at)}</span><div style="display:flex;gap:8px"><button class="btn sm" data-early style="flex:1">قدّم الموعد لبكرة</button><button class="btn sm" style="flex:1" onclick="UI.toast('نتصلوا بالمريض… الطبيب على الخط')"><i data-lucide="phone"></i>اتصل</button></div></div>` : ''}
+    <div class="card"><div class="card-h"><h3><i data-lucide="sparkles"></i>ملخص الذكاء الاصطناعي</h3><span class="rk ${f.risk} end">${RK[f.risk]}</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:13px;line-height:1.9;color:var(--text2)">${f.dx} • ${D.full}<br>التعافي: <b style="color:var(--text)">${done}%</b> من المدة • ${f.steps.filter(x => x.reply).length} ردود من ${f.steps.filter(x => x.status === 'sent').length}</div>
+      <div class="bar" style="height:8px"><i style="width:${done}%;background:linear-gradient(90deg,#1d5fb4,#7c3aed)"></i></div>
+      ${pains.length > 1 ? `<div class="mini-t">مستوى الألم مع الأيام</div>${UI.line(pains, { color: '#7c3aed', h: 130, min: 0, max: 10 })}` : ''}
+    </div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="calendar-check"></i>المراجعة</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px;font-size:13px"><div style="display:flex;gap:10px;align-items:center">${UI.av(D.name)}<div><b>${D.full}</b><small style="display:block;color:var(--text3)">${AB.dateLabel(f.appt)} الساعة ${AB.fmt(f.appt)} • غرفة ${D.room}</small></div></div>
+      <div style="display:flex;gap:8px"><button class="btn sm" style="flex:1" data-remind><i data-lucide="bell"></i>ذكّره توا</button><button class="btn sm" style="flex:1" data-early><i data-lucide="calendar-clock"></i>قدّم الموعد</button></div></div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="list-checks"></i>خطة الرسائل</h3></div><div class="tl">${f.steps.map(st => `<div class="s ${st.kind === 'appt' ? 'ap' : st.status === 'sent' ? 'ok' : st === nextSt ? 'now' : ''}"><i>${st.kind === 'appt' ? '★' : st.status === 'sent' ? '✓' : st.d}</i>يوم ${st.d}: ${st.kind === 'appt' ? 'المراجعة — ' + UI.esc(st.text) : ({ ask: 'سؤال عن الحالة', tip: 'نصيحة + سؤال', remind: 'تذكير بالموعد', chat: 'رسالة من المريض' })[st.kind]}</div>`).join('')}</div></div>`;
+  UI.icons();
+}
+function reply(text) { if (!text.trim()) return; const st = AB.update(d => AB.fuReply(d, sel, text)); $('rep').value = ''; if (!st) return UI.toast('ما فيش رسالة مفتوحة — أرسل سؤال أول'); if (st.ai.risk === 'high') { UI.beep(440); UI.waToast('علامات خطر! الطبيب وصله تنبيه عاجل، والمريض وصله رد بالتعليمات'); } else UI.waToast('الرد اتحلل، والمساعد رد على المريض وحده'); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-f],[data-send],[data-q],#sendR,[data-remind],[data-early],#new,[data-newgo]'); if (!t) return; const ds = t.dataset;
+  if (ds.f) { sel = ds.f; return render(); }
+  if (ds.send) { AB.update(d => AB.fuSend(d, sel, +ds.send)); return UI.waToast('الرسالة انبعتت للمريض'); }
+  if (ds.q) return reply(ds.q);
+  if (t.id === 'sendR') return reply($('rep').value);
+  if ('remind' in ds) { AB.update(d => { const f = d.fu.find(x => x.id === sel), p = AB.person(d, f.mrn), D = HD.doc(f.doctor), b = d.bookings.find(x => x.id === f.booking); AB.wa(d, { to: p.phone, name: p.name, kind: 'followup', group: 'fu:' + f.mrn, text: `🗓 تذكير: مراجعتك مع ${D.full} يوم ${AB.dateLabel(f.appt)} الساعة ${AB.fmt(f.appt)} — غرفة ${D.room}.\nامسح الكود في الكشك عند وصولك. للتأجيل رد بكلمة "تغيير".`, qr: b ? 'HSP-BOOK:' + b.code : null }); const st = f.steps.find(x => x.kind === 'remind' && x.status !== 'sent'); if (st) { st.status = 'sent'; st.sent = Date.now(); } }); return UI.waToast('التذكير بالموعد وكود الدخول انبعتوا'); }
+  if ('early' in ds) { AB.update(d => { const f = d.fu.find(x => x.id === sel), b = d.bookings.find(x => x.id === f.booking), D = HD.doc(f.doctor), p = AB.person(d, f.mrn), t0 = new Date(Date.now() + 864e5); t0.setHours(D.hours[0], 20, 0, 0); f.appt = t0.getTime(); if (b) { b.at = f.appt; b.slot = AB.fmt(f.appt); } f.steps.find(x => x.kind === 'appt').at = f.appt; AB.wa(d, { to: p.phone, name: p.name, kind: 'followup', group: 'fu:' + f.mrn, text: `قدّمنالك الموعد للاطمئنان عليك 🤍\n${D.full} — بكرة الساعة ${AB.fmt(f.appt)}، غرفة ${D.room}.`, qr: b ? 'HSP-BOOK:' + b.code : null }); AB.log(d, 'calendar-clock', `تقديم موعد ${p.name} مع ${D.name} لبكرة — من المتابعة الذكية`, 'followup'); }); return UI.waToast('الموعد اتقدّم لبكرة — المريض والطبيب تبلّغوا'); }
+  if (t.id === 'new') return UI.modal('bot', 't-violet', 'خطة متابعة ذكية جديدة', 'المنظومة ترسل الأسئلة والتذكيرات وحدها', `<div class="field"><label>المريض</label><select class="input" id="np">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="field"><label>الحالة</label><select class="input" id="nt">${Object.entries(AB.FU_TPL).map(([k, T]) => `<option value="${k}">${T.name} — مراجعة بعد ${T.days} يوم مع ${HD.doc(T.doctor).name}</option>`).join('')}</select></div><div class="field"><label>التشخيص</label><input class="input" id="nd" data-must placeholder="مثلاً: كسر في عظمة الساعد — جبس"></div>`, '<button class="btn primary" data-newgo><i data-lucide="check"></i>ابدأ المتابعة</button>');
+  if ('newgo' in ds) { const f = AB.update(d => { const f = AB.fuPlan(d, { mrn: $('np').value, tpl: $('nt').value, dx: $('nd').value }); AB.fuSend(d, f.id, 0); return f; }); sel = f.id; UI.close(); return UI.waToast('الخطة بدت — رسالة الترحيب وأول سؤال انبعتوا، والموعد انحجز'); }
+});
+$('rep').addEventListener('keydown', e => { if (e.key === 'Enter') reply($('rep').value); });
+AB.on(render); render();
+</script>
+</body>
+</html>

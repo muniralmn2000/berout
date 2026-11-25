@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قسم الطوارئ — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.inc{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.inc .card{min-width:360px;border:2px solid #fecaca;flex-direction:row;gap:12px;padding:14px;align-items:flex-start}
+.beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px;padding:14px}
+.bed{border-radius:14px;padding:12px;min-height:118px;display:flex;flex-direction:column;gap:6px;cursor:pointer;background:var(--soft);border:1.5px dashed var(--line2);transition:.15s}
+.bed.occ{background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
+.bed.on{box-shadow:0 0 0 2px var(--accent)}
+.bed .h{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text3);font-weight:600}
+.bed b{font-size:14px;font-weight:600;line-height:1.35}
+.bed small{font-size:12px;color:var(--text3);line-height:1.5}
+.bed.free{align-items:center;justify-content:center;color:var(--green);font-weight:600;font-size:13px}
+.wl .row{cursor:pointer}
+.wl .row.on{background:var(--accent-bg)}
+.timer{font-size:12px;font-weight:700;color:var(--text2);background:var(--soft2);border-radius:7px;padding:1px 7px}
+.timer.late{background:var(--red-bg);color:var(--red)}
+.act{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>قسم الطوارئ</h1><p>الفرز بالألوان، والأسرّة، والإسعاف الجاي في الطريق بعلاماته الحيوية قبل ما يوصل</p></div>
+      <div class="end"><span class="live">مباشر</span><button class="btn primary" id="add"><i data-lucide="user-plus"></i>مريض جديد (فرز)</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div id="sosW"></div><section id="incW" style="margin-bottom:16px"></section>
+    <section class="g-21">
+      <div class="stack">
+        <div class="card"><div class="card-h"><h3><i data-lucide="bed"></i>أسرّة الطوارئ</h3><span class="meta" id="bm"></span></div><div class="beds" id="beds"></div></div>
+        <div class="card wl"><div class="card-h"><h3><i data-lucide="users"></i>قائمة الانتظار — مرتبة بالخطورة</h3><span class="meta" id="wm"></span></div><div id="wait"></div></div>
+      </div>
+      <div class="card" id="det" style="align-self:start;position:sticky;top:20px"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const BEDS = Array.from({ length: 12 }, (_, i) => 'ER-' + (i + 1)), LIMIT = { 1: 0, 2: 10, 3: 30, 4: 60, 5: 120 };
+let sel = null;
+const mins = t => Math.round((Date.now() - t) / 60000);
+const ST = { waiting: ['ينتظر', 'amber'], treating: ['تحت العلاج', 'blue'], obs: ['ملاحظة', 'violet'], admitted: ['تنوّم', 'green'], discharged: ['خرج', ''], incoming: ['في الطريق', 'red'] };
+function render() {
+  const d = AB.read(), act = d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status));
+  const wait = act.filter(e => e.status === 'waiting').sort((a, b) => a.triage - b.triage || (a.arrivedAt || a.at) - (b.arrivedAt || b.at));
+  const inc = act.filter(e => e.status === 'incoming'), used = act.filter(e => e.bed);
+  const avg = wait.length ? Math.round(wait.reduce((s, e) => s + mins(e.arrivedAt || e.at), 0) / wait.length) : 0;
+  UI.kpis($('kpis'), [['users', 't-amber', 'ينتظروا', wait.length, `متوسط الانتظار ${avg} د`], ['bed', 't-blue', 'الأسرّة', `${used.length}<small>/ 12</small>`, `${12 - used.length} فاضية`], ['ambulance', 't-red', 'إسعاف في الطريق', inc.length, inc.length ? 'العلامات الحيوية وصلت' : 'ما فيش'], ['activity', 't-green', 'حالات اليوم', d.er.length + AB.pad(23), 'منها ' + (d.er.filter(e => e.status === 'admitted').length + AB.pad(4)) + ' تنوّموا']]);
+  // بلاغات الإسعاف الشغالة (قبل ما يوصل المريض): الطوارئ تعرف شن جاي ومنين
+  const SL = d.sos.filter(s => ['new', 'assigned', 'enroute', 'onscene'].includes(s.status)).sort((a, b) => b.at - a.at);
+  $('sosW').innerHTML = SL.length ? `<section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="siren"></i>بلاغات إسعاف شغالة توّا</h3><span class="end chip red">${SL.length}</span></div><div style="display:flex;flex-direction:column">${SL.map(s => `<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--line)"><span class="ico ${s.geoSt === 'none' && !s.areaPicked ? 't-red pulse-red' : 't-amber'}"><i data-lucide="ambulance"></i></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px"><b>${UI.esc(s.name)} <small class="muted" style="font-weight:500">${s.no} • ${UI.esc(s.reason)} • ${AB.ago(s.at)}</small></b><small style="color:var(--text2)">${(AB.SOS_ST[s.status] || [s.status])[0]}${s.unit ? ' • السيارة ' + s.unit : ''} — ${UI.esc(s.area)}${s.notes ? ' — ' + UI.esc(s.notes) : ''}</small><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${AB.geoHtml(s)}${s.phone ? `<a href="tel:${UI.esc(s.phone)}" style="font-weight:700;color:#1d5fb4;text-decoration:none;font-size:12.5px">📞 <span dir="ltr">${UI.esc(s.phone)}</span></a>` : ''}</div></div></div>`).join('')}</div></section>` : '';
+  $('incW').innerHTML = inc.length ? `<div class="inc">${inc.map(e => { const s = d.sos.find(x => x.id === e.sos); return `<div class="card pulse-red"><span class="ico t-red"><i data-lucide="ambulance"></i></span><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b>${UI.esc(e.name)}</b>${UI.tri(e.triage)}<span class="chip red" style="margin-inline-start:auto">يوصل ${s ? AB.etaMin(s) || 1 : '?'} د • ${e.unit}</span></div><small style="color:var(--text2)">${UI.esc(e.complaint)}</small>${UI.vitals(e.vitals)}<button class="btn sm ${e.bedReady ? 'ok' : 'primary'}" data-ready="${e.id}"><i data-lucide="${e.bedReady ? 'check' : 'bed'}"></i>${e.bedReady ? 'السرير ' + e.bedReady + ' جاهز' : 'جهّز سرير وبلّغ الطبيب'}</button></div></div>`; }).join('')}</div>` : '';
+  $('bm').textContent = `${used.length} مشغول`;
+  $('beds').innerHTML = BEDS.map(b => { const e = act.find(x => x.bed === b && x.status !== 'incoming'), res = inc.find(x => x.bedReady === b);
+    if (!e) return `<div class="bed free" ${res ? 'style="border-color:#fca5a5;color:var(--red)"' : ''}><span style="font-size:12px;color:var(--text3)">${b}</span>${res ? 'محجوز للإسعاف' : 'فاضي'}</div>`;
+    const m = mins(e.at); return `<div class="bed occ ${sel === e.id ? 'on' : ''}" data-sel="${e.id}"><div class="h">${UI.tri(e.triage)}${b}<span class="timer ${m > 120 ? 'late' : ''}" style="margin-inline-start:auto">${m} د</span></div><b>${UI.esc(e.name)}</b><small>${UI.esc(e.complaint)}</small><small style="margin-top:auto">${e.doctor ? HD.doc(e.doctor).name : 'بدون طبيب'} • <span class="chip ${ST[e.status][1]}" style="height:20px;font-size:11px">${ST[e.status][0]}</span></small></div>`; }).join('');
+  $('wm').textContent = `${wait.length} مريض`;
+  $('wait').innerHTML = wait.map(e => { const m = mins(e.arrivedAt || e.at), late = m > LIMIT[e.triage];
+    return `<div class="row ${sel === e.id ? 'on' : ''}" data-sel="${e.id}">${UI.tri(e.triage)}<div><b>${UI.esc(e.name)} <small style="display:inline;color:var(--text3)">${e.age ? e.age + ' سنة' : ''}${e.src === 'ambulance' ? ' • جا بالإسعاف' : ''}</small></b><small>${UI.esc(e.complaint)} • ${UI.TRI[e.triage]}</small></div><div class="end"><span class="timer ${late ? 'late' : ''}">${m} د${late ? ' — تجاوز الحد' : ''}</span><button class="btn sm primary" data-take="${e.id}"><i data-lucide="bed"></i>للسرير</button></div></div>`; }).join('') || '<div class="empty"><i data-lucide="smile"></i>ما فيش حد ينتظر</div>';
+  detail(d); UI.icons();
+}
+function detail(d) {
+  const e = d.er.find(x => x.id === sel);
+  if (!e) { $('det').innerHTML = '<div class="empty" style="padding:60px 20px"><i data-lucide="mouse-pointer-click"></i>اختار مريض من الأسرّة أو قائمة الانتظار</div>'; return; }
+  const p = AB.person(d, e.mrn), ord = d.orders.filter(o => o.mrn === e.mrn && AB.todayKey(o.at) === AB.todayKey());
+  $('det').innerHTML = `<div class="card-h">${UI.tri(e.triage)}<h3>${UI.esc(e.name)}</h3><span class="chip ${ST[e.status][1]}" style="margin-inline-start:auto">${ST[e.status][0]}</span></div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:13px;color:var(--text2);line-height:1.8">${p.age ? p.age + ' سنة • ' : ''}${p.sex || ''} • ${e.bed || 'بدون سرير'} • وصل ${AB.fmt(e.arrivedAt || e.at)} ${e.src === 'ambulance' ? 'بالإسعاف ' + (e.unit || '') : 'على رجليه'}<br><b style="color:var(--text)">${UI.esc(e.complaint)}</b></div>
+      ${(p.allergies || []).length ? `<div class="chip red" style="height:auto;padding:6px 10px"><i data-lucide="triangle-alert" class="sm"></i>حساسية: ${p.allergies.join('، ')}</div>` : ''}
+      ${UI.vitals(e.vitals)}
+      <div><div class="mini-t" style="margin-bottom:6px">الفرز</div><div class="act">${[1, 2, 3, 4, 5].map(n => `<button class="tri tri${n}" style="opacity:${e.triage === n ? 1 : .35};width:38px;height:32px" data-tri="${n}">${n}</button>`).join('')}</div></div>
+      <div><div class="mini-t" style="margin-bottom:6px">طلبات سريعة</div><div class="act">${[['cbc', 'CBC'], ['trop', 'إنزيم القلب'], ['kft', 'الكلى'], ['crp', 'CRP'], ['cxr', 'أشعة صدر'], ['ct', 'مقطعية'], ['us', 'سونار']].map(([t, n]) => `<button class="btn sm" data-ord="${t}">${ord.some(o => o.test === t) ? '<i data-lucide="check" class="sm" style="color:var(--green)"></i>' : '<i data-lucide="plus" class="sm"></i>'}${n}</button>`).join('')}</div>
+        ${ord.length ? `<div style="margin-top:8px">${ord.map(o => `<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line)"><span>${HD.test(o.test).name}${o.result ? ' — ' + UI.esc(o.result.text) : ''}</span>${o.result ? UI.flagChip(o.result.flag) : `<span class="chip">${({ ordered: 'مطلوب', collected: 'العينة أُخذت', processing: 'قيد التحليل' })[o.status]}</span>`}</div>`).join('')}</div>` : ''}</div>
+      <div><div class="mini-t" style="margin-bottom:6px">القرار</div><div class="act">
+        ${e.status === 'waiting' ? `<button class="btn sm primary" data-take="${e.id}"><i data-lucide="bed"></i>خذه للسرير</button>` : ''}
+        ${e.status === 'treating' ? `<button class="btn sm" data-obs><i data-lucide="eye"></i>ملاحظة 6 ساعات</button>` : ''}
+        <button class="btn sm" data-admit><i data-lucide="bed-double"></i>تنويم في قسم</button>
+        <button class="btn sm" data-or><i data-lucide="scissors"></i>للعمليات</button>
+        <button class="btn sm" data-blood><i data-lucide="droplet"></i>طلب دم</button>
+        <button class="btn sm ok" data-dis><i data-lucide="door-open"></i>خروج بوصفة</button>
+        <button class="btn sm danger" data-blue><i data-lucide="heart-pulse"></i>كود أزرق</button></div></div>
+    </div>`;
+}
+function freeBed(d) { const used = d.er.filter(x => x.bed && ['treating', 'obs', 'waiting'].includes(x.status)).map(x => x.bed).concat(d.er.filter(x => x.status === 'incoming' && x.bedReady).map(x => x.bedReady)); return BEDS.find(b => !used.includes(b)); }
+const doctorOnShift = () => ['D13', 'D14'][Math.floor(Math.random() * 2)];
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-sel],[data-take],[data-ready],[data-tri],[data-ord],[data-obs],[data-admit],[data-or],[data-dis],[data-blue],#add,[data-new],[data-adm],[data-blood]'); if (!t) return;
+  const ds = t.dataset, upd = fn => AB.update(d => { const e = d.er.find(x => x.id === sel); if (e) fn(d, e); });
+  if (ds.sel) { sel = ds.sel; return render(); }
+  if (ds.take) { ev.stopPropagation(); const r = AB.update(d => { const e = d.er.find(x => x.id === ds.take), b = freeBed(d); if (!b) return null; e.bed = b; e.status = 'treating'; e.doctor = doctorOnShift(); AB.log(d, 'bed', `الطوارئ: ${e.name} على ${b} — ${HD.doc(e.doctor).name}`, 'er'); return b; }); sel = ds.take; UI.toast(r ? `تم — ${r}` : 'ما فيش سرير فاضي!'); return render(); }
+  if (ds.ready) { AB.update(d => { const e = d.er.find(x => x.id === ds.ready); if (!e.bedReady) { e.bedReady = freeBed(d); e.doctor = doctorOnShift(); e.bed = null; AB.log(d, 'bed', `تجهيز ${e.bedReady} لحالة الإسعاف ${e.name} — ${HD.doc(e.doctor).name} تبلّغ`, 'er'); } }); return UI.toast('السرير محجوز والطبيب وصله إشعار'); }
+  if (ds.tri) { upd((d, e) => { e.triage = +ds.tri; }); return; }
+  if (ds.ord) { upd((d, e) => { if (!d.orders.some(o => o.mrn === e.mrn && o.test === ds.ord && AB.todayKey(o.at) === AB.todayKey())) { AB.order(d, e.mrn, ds.ord, e.doctor || 'D13', true); AB.log(d, 'flask-conical', `طلب عاجل من الطوارئ: ${HD.test(ds.ord).name} — ${e.name}`, 'lab'); } }); return UI.toast('الطلب وصل المختبر/الأشعة كعاجل'); }
+  if ('obs' in ds) { upd((d, e) => { e.status = 'obs'; }); return; }
+  if ('dis' in ds) { upd((d, e) => { e.status = 'discharged'; e.bed = null; AB.charge(d, e.mrn, 'كشف طوارئ', 50, 'er'); AB.prescribe(d, e.mrn, e.doctor || 'D13', [{ drug: 'باراسيتامول 500', dose: 'عند اللزوم', days: 3, qty: 1 }]); AB.log(d, 'door-open', `خروج من الطوارئ: ${e.name} — الوصفة وصلت الصيدلية`, 'er'); }); sel = null; return UI.toast('خرج — الفاتورة في الخزينة والوصفة في الصيدلية'); }
+  if ('or' in ds) { upd((d, e) => AB.log(d, 'scissors', `الطوارئ: ${e.name} محول لغرفة العمليات — عاجل`, 'or')); return UI.toast('غرفة العمليات 2 تتجهز — فريق التخدير تبلّغ'); }
+  if ('blood' in ds) { upd((d, e) => AB.bloodReq(d, { mrn: e.mrn, name: e.name, group: AB.person(d, e.mrn).blood || 'O-', units: 2, from: 'الطوارئ ' + (e.bed || ''), urgent: e.triage <= 2 })); return UI.toast('طلب الدم وصل بنك الدم — فحص التوافق يبدا توا'); }
+  if ('blue' in ds) { upd((d, e) => AB.raise(d, 'blue', `${e.name} — فريق الإنعاش للطوارئ فوراً`, 'الطوارئ ' + (e.bed || ''))); return; }
+  if ('admit' in ds) { const d = AB.read(); const free = HD.bedIds().filter(b => !d.beds[b] || d.beds[b].status === undefined); return UI.modal('bed-double', 't-violet', 'تنويم المريض', 'اختار القسم والسرير', `<select class="input" id="ab">${HD.WARDS.map(w => `<optgroup label="${w.name}">${free.filter(b => b.startsWith(w.id + '-')).map(b => `<option value="${b}">${HD.bedLabel(b)}</option>`).join('')}</optgroup>`).join('')}</select>`, '<button class="btn primary" data-adm><i data-lucide="check"></i>نوّم</button>'); }
+  if ('adm' in ds) { const b = $('ab').value; upd((d, e) => { AB.admit(d, e.mrn, b, { dx: e.complaint, doctor: 'D01' }); e.status = 'admitted'; e.bed = null; AB.charge(d, e.mrn, 'كشف طوارئ', 50, 'er'); }); UI.close(); sel = null; return UI.toast('تنوّم — القسم والتمريض شافوه'); }
+  if (t.id === 'add') return UI.modal('user-plus', 't-red', 'فرز مريض جديد', 'Triage', `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم</label><input class="input" id="nN" data-must placeholder="مثلاً: عمر سالم"></div><div class="field"><label>العمر</label><input class="input" id="nA" value="38"></div></div><div class="field"><label>الشكوى</label><input class="input" id="nC" data-must placeholder="مثلاً: ألم شديد في الظهر"></div><div class="field"><label>درجة الخطورة</label><select class="input" id="nT">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} — ${UI.TRI[n]}</option>`).join('')}</select></div>`, '<button class="btn primary" data-new><i data-lucide="check"></i>سجّل</button>');
+  if ('new' in ds) { const id = AB.update(d => { const mrn = 'G' + Math.floor(1000 + Math.random() * 8999); d.guests = d.guests || {}; d.guests[mrn] = { mrn, name: $('nN').value, age: +$('nA').value, sex: 'ذكر', insurer: 'cash', allergies: [], chronic: [], guest: true }; const e = { id: AB.uid('ER'), mrn, name: $('nN').value, age: +$('nA').value, triage: +$('nT').value, complaint: $('nC').value, vitals: { hr: 92, bp: '130/85', spo2: 98, rr: 17, gcs: 15, temp: 36.9 }, at: Date.now(), arrivedAt: Date.now(), status: 'waiting', src: 'walkin' }; d.er.push(e); AB.log(d, 'user-plus', `طوارئ: مريض جديد ${e.name} — فرز ${e.triage}`, 'er'); return e.id; }); sel = id; UI.close(); return render(); }
+});
+AB.on(render); AB.live(1500); setInterval(render, 10000);
+render();
+</script>
+</body>
+</html>

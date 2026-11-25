@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التقرير اليومي — مستشفى بيروت</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:#eef3f9;color:#0b1a33;font-size:13px}
+.bar{position:sticky;top:0;z-index:5;background:#0a1f44;color:#fff;padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bar a,.bar button{height:38px;padding:0 14px;border-radius:11px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 13px 'IBM Plex Sans Arabic';cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.bar .pri{background:#2a6fc4}.bar input,.bar select{height:38px;border-radius:11px;border:0;padding:0 10px;font:600 13px 'IBM Plex Sans Arabic'}
+.bar .sp{flex:1}
+.paper{max-width:920px;margin:18px auto;background:#fff;border-radius:18px;padding:34px 38px;box-shadow:0 10px 30px rgba(10,31,68,.08)}
+.hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid #0a1f44;padding-bottom:14px;margin-bottom:18px}.hd img{width:58px;height:58px;border-radius:14px;object-fit:cover}
+.hd h1{font-size:22px;color:#0a1f44}.hd p{color:#5d7090}.hd .no{margin-inline-start:auto;text-align:left;color:#5d7090;font-size:12px;direction:ltr}
+h2{font-size:16px;color:#0a1f44;margin:22px 0 10px;display:flex;align-items:center;gap:8px}h2::before{content:'';width:6px;height:18px;border-radius:3px;background:#1d5fb4}
+.kp{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.kp div{background:#f3f7fc;border-radius:12px;padding:10px;text-align:center}.kp b{display:block;font-size:20px;color:#0a1f44}.kp small{color:#5d7090;font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}td,th{padding:6px 8px;border-bottom:1px solid #e6edf5;text-align:right}th{background:#f3f7fc;color:#33476a;font-weight:600}
+.r{color:#b42318;font-weight:600}.a{color:#9a5b00;font-weight:600}.g{color:#0e7c4a;font-weight:600}.mut{color:#8a9bb5}
+.chart{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid #cfdbea;padding-top:16px}.chart div{flex:1;background:#1d5fb4;border-radius:4px 4px 0 0;position:relative;min-height:1px}.chart div span{position:absolute;top:-15px;left:0;right:0;text-align:center;font-size:9.5px;color:#33476a}
+.hrs{display:flex;gap:3px;font-size:9.5px;color:#8a9bb5}.hrs span{flex:1;text-align:center}
+.note{background:#f7fafd;border-radius:12px;padding:10px 14px;color:#465a78;line-height:1.8;margin-top:8px}
+.foot{margin-top:26px;border-top:1px solid #e6edf5;padding-top:10px;color:#8a9bb5;font-size:11px;display:flex;justify-content:space-between}
+.side{max-width:920px;margin:0 auto 30px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.box{background:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 10px 30px rgba(10,31,68,.06)}.box h3{font-size:14px;margin-bottom:10px;color:#0a1f44}
+.box label{display:block;font-size:12.5px;font-weight:600;margin:8px 0 4px}.box input,.box select{width:100%;height:36px;border-radius:10px;border:1.5px solid #d6e2f0;padding:0 10px;font:500 13px 'IBM Plex Sans Arabic'}
+.box button{height:36px;padding:0 14px;border-radius:10px;border:0;background:#1d5fb4;color:#fff;font:600 13px 'IBM Plex Sans Arabic';cursor:pointer;margin-top:10px}
+.files a{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef2f7;color:#1d5fb4;text-decoration:none;font-size:13px}
+@media print{body{background:#fff}.bar,.side{display:none!important}.paper{box-shadow:none;margin:0;max-width:none;border-radius:0;padding:0}h2{break-after:avoid}table,tr{break-inside:avoid}}
+@page{size:A4;margin:14mm 12mm}
+@media (max-width:700px){.kp{grid-template-columns:repeat(3,1fr)}.paper{padding:18px}.side{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <a href="javascript:history.length>1?history.back():location.href='/'">→ رجوع</a>
+  <input type="date" id="d">
+  <span class="sp"></span>
+  <button class="pri" id="pdf">⬇ تنزيل PDF</button><button id="prn">🖨 طباعة</button>
+</div>
+<div class="paper" id="paper"><p style="padding:40px;text-align:center;color:#8a9bb5">نجهزوا التقرير…</p></div>
+<div class="side" id="side"></div>
+<script>
+const Q = new URLSearchParams(location.search), RT = Q.get('rt'), $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const hm = t => t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
+const ST = { in: 'حاضر', late: 'متأخر', absent: 'غياب', off: 'إجازة أسبوعية', none: 'ما سجلش', extra: 'يوم إضافي', 'notyet-late': 'ما سجلش' };
+const TY = { wait: 'انتظار طويل', desk: 'مكتب فاضي', forbidden: 'منطقة ممنوعة', down: 'كاميرا متوقفة', up: 'كاميرا رجعت' };
+const today = () => { const x = new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+let D = Q.get('d') || today(); $('d').value = D;
+if (RT) $('bar').style.display = 'none';
+async function load() {
+  const r = await fetch('/api/report/data?d=' + D + (RT ? '&rt=' + RT : ''));
+  if (r.status === 401) return location.replace('/login.html?next=' + encodeURIComponent(location.pathname + location.search));
+  if (!r.ok) { $('paper').innerHTML = '<p style="padding:40px;text-align:center">' + esc((await r.json()).error) + '</p>'; return; }
+  render(await r.json());
+  if (!RT) side();
+}
+function render(R) {
+  const S = R.sum, x = new Date(R.day + 'T12:00:00'), DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const late = R.people.filter(p => p.st === 'late' || p.early || p.st === 'absent' || p.ot).sort((a, b) => (b.st === 'absent') - (a.st === 'absent') || b.late - a.late);
+  const H = Array.from({ length: 24 }, (_, h) => (R.mon.hours.find(y => y.hour === h) || { i: 0 }).i), h0 = Math.min(6, ...H.map((v, h) => v ? h : 24)), hs = H.slice(h0), mx = Math.max(1, ...hs);
+  // أوقات الانتظار لكل منطقة
+  const zmap = {}; R.mon.zones.forEach(z => { const k = z.cam + '|' + z.zone, o = zmap[k] || (zmap[k] = { cam: z.camName, zone: z.zoneName, maxWait: 0, sum: 0, n: 0, peakH: null, peakV: 0, emptyMax: 0 }); o.maxWait = Math.max(o.maxWait, z.maxWait); o.sum += z.sumCount; o.n += z.n; o.emptyMax = Math.max(o.emptyMax, z.emptyMax); const avg = z.n ? z.sumCount / z.n : 0; if (avg > o.peakV) { o.peakV = avg; o.peakH = z.hour; } });
+  const zones = Object.values(zmap);
+  const ev = R.mon.events.filter(e => e.type !== 'up'), cnt = t => ev.filter(e => e.type === t).length;
+  $('paper').innerHTML = `
+    <div class="hd"><img src="img/logo-full.jpg" alt=""><div><h1>التقرير اليومي — مستشفى بيروت</h1><p>${DAYS[x.getDay()]} ${x.getDate()}/${x.getMonth() + 1}/${x.getFullYear()} • الحضور، الزحمة، أوقات الانتظار، والتنبيهات</p></div><div class="no">RPT-${R.day}<br>${new Date(R.generated).toLocaleString('en-GB')}</div></div>
+    <div class="kp"><div><b>${S.present}/${S.enrolled}</b><small>حضور الموظفين</small></div><div><b class="${S.late ? 'a' : ''}">${S.late}</b><small>متأخرين</small></div><div><b class="${S.absent ? 'r' : ''}">${S.absent}</b><small>غياب</small></div><div><b>${S.totIn}</b><small>الداخلين للمستشفى</small></div><div><b>${S.peak != null ? S.peak + ':00' : '—'}</b><small>وقت الذروة${S.peak != null ? ' (' + S.peakIn + ')' : ''}</small></div><div><b class="${S.alerts ? 'r' : 'g'}">${S.alerts}</b><small>تنبيهات</small></div></div>
+
+    <h2>1) حضور الموظفين (بالموقع)</h2>
+    ${R.people.length ? `<p class="mut">مسجّلين: ${S.enrolled} • حضروا: ${S.present} • تأخير: ${S.late} • غياب: ${S.absent} • خروج مبكر: ${S.early} • إضافي: ${S.ot}</p>
+    ${late.length ? `<table><tr><th>الموظف</th><th>القسم</th><th>الوردية</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>مبكر</th><th>إضافي</th></tr>${late.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.dept)}</td><td>${esc(p.shiftName)}</td><td class="${p.st === 'absent' ? 'r' : p.st === 'late' ? 'a' : ''}">${ST[p.st] || p.st}</td><td>${hm(p.in)}</td><td>${hm(p.out)}</td><td>${p.st === 'late' ? p.late + ' د' : '—'}</td><td>${p.early ? p.early + ' د' : '—'}</td><td>${p.ot ? p.ot + ' د' : '—'}</td></tr>`).join('')}</table>` : '<p class="g">كل الموظفين حضروا في وقتهم ✓</p>'}` : '<p class="mut">ما فيش موظفين مسجّلين في الحضور بالموقع لسه.</p>'}
+
+    <h2>2) الزحمة — الداخلين حسب الساعة</h2>
+    ${S.totIn ? `<div class="chart">${hs.map(v => `<div style="height:${Math.round(v / mx * 100)}%"><span>${v || ''}</span></div>`).join('')}</div><div class="hrs">${hs.map((_, i) => `<span>${h0 + i}</span>`).join('')}</div>
+    <p class="note">دخل اليوم <b>${S.totIn}</b> شخص وخرج <b>${S.totOut}</b>. أكثر ساعة زحمة: <b>${S.peak}:00 — ${S.peak + 1}:00</b> (${S.peakIn} شخص).</p>` : '<p class="mut">ما فيش بيانات عدّ من كاميرا المدخل لليوم هذا.</p>'}
+
+    <h2>3) أوقات الانتظار والمكاتب</h2>
+    ${zones.length ? `<table><tr><th>المنطقة</th><th>الكاميرا</th><th>متوسط الموجودين</th><th>أكثر ساعة زحمة</th><th>أطول انتظار</th><th>أطول فترة المكتب فاضي</th></tr>${zones.map(z => `<tr><td>${esc(z.zone)}</td><td>${esc(z.cam)}</td><td>${z.n ? (z.sum / z.n).toFixed(1) : '—'}</td><td>${z.peakH != null ? z.peakH + ':00' : '—'}</td><td class="${z.maxWait > 900 ? 'r' : ''}">${z.maxWait ? Math.round(z.maxWait / 60) + ' د' : '—'}</td><td class="${z.emptyMax > 600 ? 'a' : ''}">${z.emptyMax ? Math.round(z.emptyMax / 60) + ' د' : '—'}</td></tr>`).join('')}</table>` : '<p class="mut">ما فيش مناطق مراقبة اشتغلت اليوم.</p>'}
+
+    <h2>4) التنبيهات</h2>
+    ${ev.length ? `<p class="mut">انتظار طويل: ${cnt('wait')} • مكتب فاضي: ${cnt('desk')} • منطقة ممنوعة: ${cnt('forbidden')} • كاميرا متوقفة: ${cnt('down')}</p><table><tr><th>الوقت</th><th>النوع</th><th>الكاميرا</th><th>التفاصيل</th></tr>${ev.slice(0, 60).map(e => `<tr><td>${hm(e.at)}</td><td class="${e.level === 'danger' ? 'r' : 'a'}">${TY[e.type] || e.type}</td><td>${esc(e.camName)}</td><td>${esc(e.msg)}</td></tr>`).join('')}</table>${ev.length > 60 ? `<p class="mut">+ ${ev.length - 60} تنبيه آخر</p>` : ''}` : '<p class="g">ما فيش تنبيهات اليوم ✓</p>'}
+
+    <h2>5) مقارنة الحضور المسجّل بالتواجد الفعلي في المكتب</h2>
+    ${R.compare.length ? `<table><tr><th>الموظف</th><th>المكتب (منطقة الكاميرا)</th><th>حضور</th><th>انصراف</th><th>تواجد فعلي</th><th>ملاحظة</th></tr>${R.compare.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.zone)} <span class="mut">(${esc(c.cam)})</span></td><td>${hm(c.in)}</td><td>${hm(c.out)}</td><td class="${c.ratio == null ? 'mut' : c.ratio < 0.5 ? 'r' : 'g'}">${c.ratio == null ? '—' : Math.round(c.ratio * 100) + '% (' + c.seen + '/' + c.hours + ' ساعة)'}</td><td class="${c.flag ? 'r' : 'g'}">${esc(c.flag || 'مطابق ✓')}</td></tr>`).join('')}</table>
+    <p class="note">التواجد الفعلي = نسبة ساعات دوامه اللي الكاميرا شافت فيها حد في مكتبه. الرقم تقريبي (الكاميرا تشوف "شخص في المكتب" ومش هوية الشخص) — يستخدم كمؤشر للمراجعة، مش كدليل لوحده.</p>` : '<p class="mut">ما فيش مكاتب مربوطة بموظفين. من شاشة الكاميرات: على منطقة "مكتب" اضغط "الموظفين" واختار أصحاب المكتب.</p>'}
+    <div class="foot"><span>منظومة مستشفى بيروت — تقرير آلي</span><span>ما يتحفظ أي فيديو — أرقام وتنبيهات بس</span></div>`;
+}
+async function side() {
+  const box = [], files = await fetch('/api/report/files').then(r => r.ok ? r.json() : []).catch(() => []);
+  box.push(`<div class="box"><h3>📁 التقارير المحفوظة</h3><div class="files">${files.map(f => `<a href="/api/report/pdf?d=${f.d}">${f.d}<span>${Math.round(f.size / 1024)} KB ⬇</span></a>`).join('') || '<p class="mut">ما فيش تقارير محفوظة لسه — تتحفظ وحدها كل يوم.</p>'}</div></div>`);
+  const s = await fetch('/api/report/settings').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (s) box.push(`<div class="box"><h3>⚙ التقرير التلقائي</h3><label>ساعة التقرير اليومي</label><select id="sh">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === s.hour ? 'selected' : ''}>${h}:00</option>`).join('')}</select>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="st" style="width:auto;height:auto" ${s.telegram ? 'checked' : ''}>ابعته تيليجرام للمدير (إعدادات البوت في شاشة الكاميرات)</label>
+    <label>متصفح الطباعة على السيرفر</label><input id="sb" value="${esc(s.browser || '')}" placeholder="${esc(s.found || 'ما لقيناش Chrome أو Edge — حط المسار')}" style="direction:ltr">
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="ss">حفظ</button><button id="sr" style="background:#0e7c4a">اعمل تقرير اليوم توا</button></div><p id="sm" class="mut" style="margin-top:8px"></p></div>`);
+  $('side').innerHTML = box.join('');
+  if (s) {
+    $('ss').onclick = async () => { const r = await fetch('/api/report/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hour: +$('sh').value, telegram: $('st').checked, browser: $('sb').value }) }); $('sm').textContent = r.ok ? '✓ اتحفظ' : 'ما اتحفظش'; };
+    $('sr').onclick = async () => { $('sm').textContent = '⏳ نطبعوا التقرير…'; const j = await (await fetch('/api/report/run', { method: 'POST' })).json(); $('sm').textContent = j.ok ? '✓ اتحفظ ' + j.file + (j.telegram && j.telegram.ok ? ' وانبعت تيليجرام' : '') : '✗ ' + j.error; side(); };
+  }
+}
+$('d').onchange = () => { D = $('d').value || today(); history.replaceState(null, '', '?d=' + D); load(); };
+$('prn').onclick = () => print();
+$('pdf').onclick = async () => { const b = $('pdf'); b.textContent = '⏳ نجهزوا…'; try { const r = await fetch('/api/report/pdf?d=' + D); if (!r.ok) { const j = await r.json(); alert(j.error + '\n\nتقدر تستخدم زر "طباعة" وتختار "حفظ كـ PDF".'); } else { const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'تقرير-' + D + '.pdf'; a.click(); } } finally { b.textContent = '⬇ تنزيل PDF'; } };
+load();
+</script>
+</body>
+</html>

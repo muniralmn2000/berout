@@ -1,0 +1,16 @@
+# خدمة systemd (لينكس بدون Docker) — انسخها لـ /etc/systemd/system/ وعدّل المسار
+[Unit]
+Description=Beirut Hospital AI Monitor (cameras)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hosp/ai-monitor
+ExecStart=/opt/hosp/ai-monitor/.venv/bin/python monitor.py
+Restart=always
+RestartSec=5
+Environment=TZ=Africa/Tripoli
+
+[Install]
+WantedBy=multi-user.target

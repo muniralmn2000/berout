@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة التجارب — مستشفى بيروت</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/org.js"></script>
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:#eef3f9;color:#0b1a33}
+.top{background:radial-gradient(700px 300px at 10% -20%,rgba(91,155,213,.45),transparent 60%),linear-gradient(135deg,#050f26,#0a1f44 55%,#173d7d);color:#fff;padding:26px 20px 70px}
+.top .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top img{width:56px;height:56px;border-radius:16px;object-fit:cover}
+.top h1{font-size:24px}.top p{color:#b9cde8;font-size:14px;margin-top:4px;line-height:1.7}
+.wrap{max-width:1180px;margin:-46px auto 40px;padding:0 16px}
+.tbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7e6;border:1.5px dashed #f59e0b;border-radius:16px;padding:12px 16px;margin-bottom:22px;font-size:14px;color:#7c4a03;box-shadow:0 8px 22px rgba(10,31,68,.06)}
+.tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:18px;margin-bottom:28px}
+.tl{position:relative;min-height:150px;padding:18px 16px 14px;background:#fff;border:2.5px solid var(--c,#e5484d);display:flex;flex-direction:column;gap:8px;cursor:pointer;text-align:right;font-family:inherit;transition:transform .15s,box-shadow .15s;box-shadow:0 6px 18px rgba(10,31,68,.06)}
+.tl:hover{transform:translateY(-4px) rotate(-.6deg);box-shadow:0 16px 34px rgba(10,31,68,.14)}.tl:active{transform:scale(.97)}
+.tl:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.tl .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;background:var(--c,#e5484d)}.tl .ic svg{width:22px;height:22px}
+.tl b{font-size:15px;color:#0a1f44;line-height:1.45}.tl small{font-size:12px;color:#6b7d99;direction:ltr;text-align:right}
+.tl .go{position:absolute;left:12px;top:12px;color:#c4cfdd;width:18px;height:18px}.tl:hover .go{color:var(--c)}
+.s0{border-radius:18px 70px 40px 12px / 14px 60px 30px 24px}.s1{border-radius:14px 14px 60px 30px / 10px 10px 50px 30px}.s2{border-radius:30px 16px 50px 12px / 20px 40px 30px 14px}.s3{border-radius:16px 30px 70px 40px / 16px 24px 60px 50px}
+.s4{border-radius:60px 60px 70px 60px / 50px 70px 60px 50px}.s5{border-radius:22px 12px 22px 80px / 18px 12px 30px 70px}.s6{border-radius:12px 30px 50px 24px / 10px 40px 40px 20px}.s7{border-radius:14px 10px 70px 18px / 10px 10px 50px 14px}
+.sec-t{display:flex;align-items:center;gap:10px;margin:6px 0 14px;font-size:18px;font-weight:700;color:#0a1f44}.sec-t .n{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;font-size:15px}
+.sec-t .n svg{width:18px;height:18px}
+.off{background:#fff;border-radius:20px;padding:40px 20px;text-align:center;font-size:16px;line-height:2;box-shadow:0 8px 22px rgba(10,31,68,.06)}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0a1f44;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:40;display:none}
+</style>
+</head>
+<body>
+<div class="top"><div class="in"><img src="img/logo-full.jpg" alt=""><div><h1>🧪 لوحة التجارب — كل الأقسام والتطبيقات</h1><p>اختار أي قسم أو تطبيق، ويفتحلك وانت داخل بحسابه مباشرة — بدون كلمة مرور. وفوق كل شاشة زر «رجوع للوحة التجارب».</p></div></div></div>
+<div class="wrap">
+  <div class="tbar">🧪 الصفحة هذي للتجارب بس ومؤقتة. لما تخلصوا التجارب، مدير المنظومة يقفلها من حساب <b style="direction:ltr;display:inline-block">admin</b> (القائمة ← لوحة التجارب). كل دخول يتسجّل في سجل العمليات.</div>
+  <div id="view"><p style="padding:30px;text-align:center;color:#8a9bb5">…</p></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const toast = m => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2600); };
+const COLORS = ['#e5484d', '#1d5fb4', '#0e7c4a', '#9a3412', '#6d28d9', '#0b5547', '#b45309', '#173d7d'];
+// التطبيقات: [العنوان، الحساب، الصفحة، الأيقونة]
+const APPS = [['تطبيق الموظف', 'e001', 'emp.html', 'id-card'], ['تطبيق المريض', 'director', 'patient.html', 'smartphone'], ['تطبيق الممرضة', 'nursing', 'nurse.html', 'heart-handshake'], ['تابلت غرفة المريض', 'nursing', 'room.html', 'tablet'],
+  ['تابلت الإسعاف', 'amb', 'ambulance.html', 'ambulance'], ['كشك الدخول', 'screens', 'kiosk.html', 'monitor'], ['شاشة الانتظار', 'screens', 'queue.html', 'tv'], ['تطبيق المالك', 'director', 'owner.html', 'crown'],
+  ['مساعد الواتساب', 'director', 'whatsapp.html', 'message-circle'], ['لوحة المراقبة (الأمن)', 'security', 'monitor.html', 'gauge'], ['الحضور بالموقع (شؤون العاملين)', 'staff', 'presence.html', 'map-pin-check'], ['التقرير اليومي', 'staff', 'report-day.html', 'file-text']];
+let USERS = [];
+const has = u => USERS.some(x => x.username === u);
+function tile(i, title, user, page, ic, color) {
+  const ok = has(user);
+  return `<button class="tl s${i % 8}" style="--c:${color}" data-u="${esc(user)}" data-p="${esc(page || '')}" ${ok ? '' : 'disabled'}><i class="go" data-lucide="arrow-up-left"></i><span class="ic"><i data-lucide="${ic}"></i></span><b>${esc(title)}</b><small>${esc(user)}${ok ? '' : ' — مش متاح'}</small></button>`;
+}
+async function load() {
+  const r = await fetch('/api/test/list');
+  if (!r.ok) { $('view').innerHTML = '<div class="off">🔒 لوحة التجارب <b>مقفولة</b>.<br>مدير المنظومة يفتحها من حساب admin ← لوحة التجارب.</div>'; return; }
+  USERS = await r.json();
+  let k = 0;
+  const secs = ORG.TREE.map((g, gi) => { const deps = g.depts || g.groups.flatMap(x => x.depts), seen = new Set();
+    return `<div class="sec-t"><span class="n" style="background:${COLORS[gi]}">${g.no || '★'}</span>${esc(g.name)}</div><div class="tg">${deps.filter(d => !seen.has(d.k + d.href) && seen.add(d.k + d.href)).map(d => tile(k++, d.n, d.k, d.href, d.ic, COLORS[(gi * 3 + k) % COLORS.length])).join('')}</div>`; }).join('');
+  $('view').innerHTML = `<div class="sec-t"><span class="n" style="background:#7c2d12"><i data-lucide="layout-grid"></i></span>التطبيقات</div><div class="tg">${APPS.map(([t, u, p, ic], i) => tile(i + 3, t, u, p, ic, COLORS[i % COLORS.length])).join('')}</div>` + secs +
+    `<div class="sec-t"><span class="n" style="background:#475569"><i data-lucide="tv"></i></span>شاشات عامة</div><div class="tg">${tile(5, 'شاشات الانتظار والكشك', 'screens', '', 'tv', '#475569')}</div>`;
+  lucide.createIcons();
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.tl'); if (!b || b.disabled) return;
+  b.style.opacity = .6;
+  const r = await fetch('/api/test/as', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: b.dataset.u, page: b.dataset.p }) });
+  const j = await r.json(); if (!r.ok) { b.style.opacity = 1; return toast('⚠ ' + j.error); }
+  location.href = j.go;
+});
+// مدير المنظومة: زر قفل/فتح لوحة التجارب
+async function adminBar() {
+  const r = await fetch('/api/me').catch(() => null); if (!r || !r.ok) return;
+  const me = await r.json(); if (!me.admin || me.as_by) return;
+  const t = await (await fetch('/api/admin/testing')).json();
+  const box = document.querySelector('.tbar');
+  box.insertAdjacentHTML('beforeend', `<button id="lock" style="margin-inline-start:auto;height:40px;padding:0 16px;border-radius:12px;border:0;font:700 14px 'IBM Plex Sans Arabic';cursor:pointer;color:#fff;background:${t.on ? '#b42318' : '#0e7c4a'}">${t.on ? '🔒 اقفل لوحة التجارب' : '🔓 افتح لوحة التجارب'}</button>`);
+  $('lock').onclick = async () => { if (t.on && !confirm('نقفلوا لوحة التجارب؟ أي دخول تجريبي مفتوح يتقفل.')) return; await fetch('/api/admin/testing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !t.on }) }); location.reload(); };
+}
+load(); adminBar();
+</script>
+</body>
+</html>

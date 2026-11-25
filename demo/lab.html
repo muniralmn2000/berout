@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المختبر والأشعة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.kb{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:start}
+.col{background:var(--soft2);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:300px}
+.col h4{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:8px;padding:4px 6px 6px;color:var(--text2)}
+.col h4 em{font-style:normal;margin-inline-start:auto;background:#fff;border-radius:99px;padding:0 9px;font-size:12px}
+.oc{background:#fff;border-radius:13px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:6px}
+.oc.urg{box-shadow:0 0 0 2px #fca5a5}
+.oc .t{display:flex;align-items:center;gap:6px}
+.oc b{font-size:13.5px;font-weight:600}
+.oc small{font-size:12px;color:var(--text3)}
+.oc .r{font-size:12.5px;background:var(--soft);border-radius:9px;padding:6px 9px;color:var(--text2)}
+.dev{display:flex;align-items:center;gap:10px;padding:11px 18px;font-size:13px}
+.dev+.dev{border-top:1px solid #f4f5f7}
+@media (max-width:1200px){.kb{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>المختبر والأشعة</h1><p>الطلبات توصل من العيادات والطوارئ لحظياً، والنتيجة تطلع للطبيب وتطبيق المريض أول ما تجهز</p></div>
+      <div class="end"><div class="seg" id="tab"><button class="on" data-t="lab"><i data-lucide="test-tube" class="sm"></i>المختبر</button><button data-t="rad"><i data-lucide="scan" class="sm"></i>الأشعة</button></div></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="g-21" style="grid-template-columns:3fr 1fr">
+      <div class="kb" id="kb"></div>
+      <div class="stack"><div class="card"><div class="card-h"><h3><i data-lucide="cpu"></i>الأجهزة</h3><span class="meta">مربوطة بالمنظومة</span></div><div id="devs"></div></div>
+        <div class="card"><div class="card-h"><h3><i data-lucide="triangle-alert"></i>القيم الحرجة اليوم</h3></div><div id="crit"></div></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let tab = 'lab';
+const COLS = { lab: [['ordered', 'مطلوب', 'inbox'], ['collected', 'العينة أُخذت', 'test-tube'], ['processing', 'على الجهاز', 'loader'], ['ready', 'جاهز', 'circle-check']], rad: [['ordered', 'مطلوب', 'inbox'], ['collected', 'المريض في الغرفة', 'user-check'], ['processing', 'يكتب التقرير', 'file-pen-line'], ['ready', 'التقرير جاهز', 'circle-check']] };
+const NEXT = { ordered: 'collected', collected: 'processing', processing: 'ready' };
+const BTN = { lab: { ordered: 'اسحب العينة', collected: 'حطها على الجهاز', processing: 'اعتمد النتيجة' }, rad: { ordered: 'نادي المريض', collected: 'خلص التصوير', processing: 'اعتمد التقرير' } };
+const DEVS = { lab: [['Sysmex XN-1000', 'صورة الدم', 'green', 'شغال • 142 عينة اليوم'], ['Cobas c311', 'الكيمياء', 'green', 'شغال • معايرة 7:00'], ['Cobas e411', 'الهرمونات', 'amber', 'كاشف TSH قرب يخلص'], ['Urisys 1100', 'البول', 'green', 'شغال']], rad: [['CT Siemens 64', 'المقطعية', 'green', 'شغال • 9 حالات'], ['MRI 1.5T', 'الرنين', 'blue', 'حالة جارية — 25 د'], ['X-Ray Digital', 'الأشعة العادية', 'green', 'شغال'], ['GE Voluson', 'السونار', 'green', 'شغال']] };
+function render() {
+  const d = AB.read(), L = d.orders.filter(o => o.kind === tab && AB.todayKey(o.at) === AB.todayKey());
+  const rd = L.filter(o => o.status === 'ready' && o.ready), tat = rd.length ? Math.round(rd.reduce((s, o) => s + (o.ready - o.at), 0) / rd.length / 60000) : 0;
+  UI.kpis($('kpis'), [[tab === 'lab' ? 'test-tube' : 'scan', 't-accent', 'طلبات اليوم', L.length + (tab === 'lab' ? 86 : 31), 'من العيادات والطوارئ والأقسام'], ['hourglass', 't-amber', 'قيد التنفيذ', L.filter(o => o.status !== 'ready').length, `${L.filter(o => o.urgent && o.status !== 'ready').length} عاجلة`], ['timer', 't-blue', 'متوسط وقت النتيجة', `${tat || 38}<small>دقيقة</small>`, 'الهدف أقل من 60'], ['banknote', 't-green', 'دخل اليوم', UI.money(L.reduce((s, o) => s + HD.test(o.test).price, 0) + (tab === 'lab' ? 4120 : 9650)), 'محسوب في الفواتير']]);
+  $('kb').innerHTML = COLS[tab].map(([st, n, ic]) => { const C = L.filter(o => o.status === st).sort((a, b) => (b.urgent - a.urgent) || a.at - b.at);
+    return `<div class="col"><h4><i data-lucide="${ic}" class="sm"></i>${n}<em>${C.length}</em></h4>${C.map(o => { const T = HD.test(o.test), p = AB.person(d, o.mrn);
+      return `<div class="oc ${o.urgent && st !== 'ready' ? 'urg' : ''}"><div class="t"><b>${T.name}</b>${o.urgent ? '<span class="chip red" style="height:20px;margin-inline-start:auto">عاجل</span>' : ''}</div><small>${p.name} • ${o.no} • ${o.doctor ? HD.doc(o.doctor).name : ''} • ${AB.ago(o.at)}</small>${o.result ? `<div class="r">${UI.esc(o.result.text)}</div><div style="display:flex;gap:6px;align-items:center">${UI.flagChip(o.result.flag)}<button class="btn sm icon" style="margin-inline-start:auto" data-pdf="${o.id}"><i data-lucide="file-down"></i></button></div>` : `<button class="btn sm ${st === 'processing' ? 'primary' : ''}" data-adv="${o.id}">${BTN[tab][st]}</button>`}</div>`; }).join('') || '<div class="empty" style="padding:16px">—</div>'}</div>`; }).join('');
+  $('devs').innerHTML = DEVS[tab].map(([n, k, c, s]) => `<div class="dev"><i class="dot" style="background:var(--${c})"></i><div><b style="font-weight:600">${n}</b><small style="display:block;color:var(--text3);font-size:12px">${k} • ${s}</small></div></div>`).join('');
+  const crit = d.orders.filter(o => o.result && o.result.flag === 'high' && AB.todayKey(o.at) === AB.todayKey());
+  $('crit').innerHTML = crit.map(o => `<div class="dev"><i data-lucide="bell-ring" class="sm" style="color:var(--red)"></i><div><b style="font-weight:600">${HD.test(o.test).name}: ${UI.esc(o.result.text)}</b><small style="display:block;color:var(--text3);font-size:12px">${AB.patName(d, o.mrn)} • الطبيب تبلّغ</small></div></div>`).join('') || '<div class="empty">ما فيش</div>';
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-t],[data-adv],[data-pdf]'); if (!t) return;
+  if (t.dataset.t) { tab = t.dataset.t; document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
+  if (t.dataset.adv) { const r = AB.update(d => { const o = d.orders.find(x => x.id === t.dataset.adv); o.status = NEXT[o.status]; if (o.status === 'ready') { o.result = AB.result(o); o.ready = Date.now(); AB.log(d, 'flask-conical', `نتيجة جاهزة: ${HD.test(o.test).name} — ${AB.patName(d, o.mrn)}${o.result.flag === 'high' ? ' (قيمة مرتفعة — الطبيب تبلّغ)' : ''}`, 'lab'); } return o; });
+    if (r.status === 'collected' && tab === 'lab') UI.toast(`ملصق الباركود ${r.no} انطبع — حطه على الأنبوبة`);
+    if (r.status === 'ready') UI.toast(r.result.flag === 'high' ? 'قيمة مرتفعة! وصل إشعار للطبيب، والنتيجة في تطبيق المريض' : 'النتيجة وصلت للطبيب وتطبيق المريض والواتساب');
+    return; }
+  if (t.dataset.pdf) { const d = AB.read(), o = d.orders.find(x => x.id === t.dataset.pdf), T = HD.test(o.test), p = AB.person(d, o.mrn); return PDF.doc({ file: o.no + '.pdf', title: T.kind === 'lab' ? 'نتيجة تحليل' : 'تقرير أشعة', no: o.no, party: [['المريض', p.name], ['رقم الملف', o.mrn], ['الطبيب', HD.doc(o.doctor).full], ['التاريخ', PDF.date(o.ready)]], table: { head: ['الفحص', 'النتيجة', 'المرجع'], rows: [[T.name, o.result.text, T.ref || '—']] }, sigs: [{ label: T.kind === 'lab' ? 'أخصائي المختبر' : 'أخصائي الأشعة', name: T.kind === 'lab' ? 'أ. سميرة' : 'د. حمزة' }, { label: 'ختم المستشفى', name: HOSP.name }] }); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

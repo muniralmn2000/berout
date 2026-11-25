@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الأقسام والأسرّة — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.wards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.wc{background:#fff;border-radius:14px;box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;border-top:3px solid var(--c)}
+.wc.on{box-shadow:0 0 0 2px var(--accent)}
+.wc b{font-size:14px;font-weight:600}
+.wc small{font-size:12px;color:var(--text3)}
+.beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:16px}
+.bd{border-radius:14px;padding:11px 12px;min-height:104px;display:flex;flex-direction:column;gap:4px;cursor:pointer;font-size:12.5px;transition:.15s}
+.bd .n{font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
+.bd b{font-size:13.5px;font-weight:600;line-height:1.35}
+.bd small{color:var(--text3);font-size:11.5px}
+.bd.occ{background:#fff;box-shadow:var(--shadow)}
+.bd.free{background:var(--green-bg);color:#047857;border:1.5px dashed #6ee7b7;align-items:center;justify-content:center}
+.bd.clean{background:var(--amber-bg);color:var(--amber-t);align-items:center;justify-content:center;text-align:center}
+.bd.res{background:var(--blue-bg);color:var(--blue-t);align-items:center;justify-content:center}
+.bd.on{box-shadow:0 0 0 2px var(--accent)}
+.lg{display:flex;gap:14px;font-size:12px;color:var(--text2)}
+.lg span{display:flex;gap:6px;align-items:center}
+.lg i{width:12px;height:12px;border-radius:4px;display:inline-block}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الأقسام والأسرّة</h1><p>كل سرير في المستشفى لحظياً: مشغول، فاضي، يتنظف، أو محجوز — والتنويم والخروج والتحويل من هنا</p></div>
+      <div class="end"><div class="lg"><span><i style="background:#fff;box-shadow:0 0 0 1px #cbd5e1"></i>مشغول</span><span><i style="background:#a7f3d0"></i>فاضي</span><span><i style="background:#fed7aa"></i>يتنظف</span><span><i style="background:#bfdbfe"></i>محجوز</span></div></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="wards" id="wards"></section>
+    <section class="g-21">
+      <div class="card"><div class="card-h"><h3 id="wt"></h3><span class="meta" id="wm"></span></div><div class="beds" id="beds"></div></div>
+      <div class="card" id="det" style="align-self:start;position:sticky;top:20px"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let ward = 'med', sel = null;
+const days = t => Math.max(1, Math.ceil((Date.now() - t) / 864e5));
+function render() {
+  const d = AB.read(), all = HD.bedIds(), occ = all.filter(b => d.beds[b] && d.beds[b].status === 'occ');
+  UI.kpis($('kpis'), [['bed-double', 't-accent', 'الإشغال', Math.round(occ.length / all.length * 100) + '%', `${occ.length} من ${all.length} سرير`], ['log-in', 't-blue', 'تنويم اليوم', occ.filter(b => AB.todayKey(d.beds[b].since) === AB.todayKey()).length + AB.pad(5), 'من الطوارئ والعيادات'], ['log-out', 't-green', 'خروج متوقع اليوم', AB.pad(6), 'الأسرّة تتجهز للجدد'], ['sparkles', 't-amber', 'يتنظفوا', all.filter(b => d.beds[b] && d.beds[b].status === 'clean').length, 'فريق التنظيف تبلّغ']]);
+  $('wards').innerHTML = HD.WARDS.map(w => { const ids = all.filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length, pct = Math.round(o / ids.length * 100);
+    return `<div class="wc ${w.id === ward ? 'on' : ''}" style="--c:${w.c}" data-w="${w.id}"><b>${w.name}</b><small>${w.floor}</small><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><i style="width:${pct}%;background:${pct > 90 ? 'var(--red)' : pct > 75 ? 'var(--amber)' : w.c}"></i></div><b style="font-size:13px">${o}/${ids.length}</b></div></div>`; }).join('');
+  const W = HD.WARDS.find(w => w.id === ward), ids = all.filter(b => b.startsWith(ward + '-'));
+  $('wt').innerHTML = `<i data-lucide="bed-double"></i>${W.name} — ${W.floor}`; $('wm').textContent = `${UI.money(W.rate)} لليلة`;
+  $('beds').innerHTML = ids.map(b => { const x = d.beds[b] || {}, n = b.split('-')[1];
+    if (x.status === 'occ') { const p = AB.person(d, x.mrn), calls = d.nurse.filter(c => c.bed === b && c.status !== 'done').length; return `<div class="bd occ ${sel === b ? 'on' : ''}" data-b="${b}"><span class="n" style="color:${W.c}">سرير ${n}${calls ? '<span class="chip red" style="height:18px;font-size:10.5px;margin-inline-start:auto">نداء</span>' : ''}</span><b>${p.name}</b><small>${UI.esc(x.dx)}</small><small style="margin-top:auto">اليوم ${days(x.since)} • ${HD.doc(x.doctor).name}</small></div>`; }
+    if (x.status === 'clean') return `<div class="bd clean" data-b="${b}"><span class="n">سرير ${n}</span><i data-lucide="sparkles" class="sm"></i>يتنظف</div>`;
+    if (x.status === 'res') return `<div class="bd res" data-b="${b}"><span class="n">سرير ${n}</span>محجوز لعملية بكرة</div>`;
+    return `<div class="bd free" data-b="${b}"><span class="n">سرير ${n}</span>فاضي</div>`; }).join('');
+  detail(d); UI.icons();
+}
+function detail(d) {
+  const x = sel && d.beds[sel];
+  if (!sel) { $('det').innerHTML = '<div class="empty" style="padding:60px 20px"><i data-lucide="mouse-pointer-click"></i>اختار سرير</div>'; return; }
+  if (!x || x.status !== 'occ') { $('det').innerHTML = `<div class="card-h"><h3><i data-lucide="bed"></i>${HD.bedLabel(sel)}</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">${x && x.status === 'clean' ? '<button class="btn primary" data-clean><i data-lucide="check"></i>التنظيف خلص — السرير جاهز</button>' : ''}<button class="btn" data-adm><i data-lucide="user-plus"></i>نوّم مريض هنا</button></div>`; return; }
+  const p = AB.person(d, x.mrn), W = HD.WARDS.find(w => sel.startsWith(w.id + '-')), n = days(x.since);
+  $('det').innerHTML = `<div class="card-h">${UI.av(p.name)}<div><h3>${p.name}</h3><span class="meta">${HD.bedLabel(sel)} • ${p.age} سنة</span></div></div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:12px;font-size:13px">
+      <div class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px"><span class="muted">التشخيص</span><b>${UI.esc(x.dx)}</b><span class="muted">الطبيب</span><span>${HD.doc(x.doctor).full}</span><span class="muted">من</span><span>${AB.dateLabel(x.since)} (اليوم ${n})</span><span class="muted">الأكل</span><span>${x.diet}</span><span class="muted">التأمين</span><span>${HD.ins(p.insurer).name}</span></div>
+      <div style="background:var(--soft);border-radius:12px;padding:10px 12px"><div class="mini-t">تكلفة الإقامة لحد توا</div><b style="font-size:20px">${UI.money(n * W.rate)}</b> <small class="muted">${n} ليالي × ${W.rate}</small></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn sm" data-file="${x.mrn}"><i data-lucide="folder-heart"></i>الملف</button><button class="btn sm" data-move><i data-lucide="arrow-left-right"></i>تحويل سرير</button><button class="btn sm ok" data-dis><i data-lucide="log-out"></i>خروج</button><button class="btn sm" data-sum><i data-lucide="file-text"></i>ملخص الخروج</button></div></div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-w],[data-b],[data-clean],[data-dis],[data-file],[data-sum],[data-move],[data-adm],[data-admgo],[data-mvgo]'); if (!t) return;
+  const ds = t.dataset;
+  if (ds.w) { ward = ds.w; sel = null; return render(); }
+  if (ds.b) { sel = ds.b; return render(); }
+  if ('clean' in ds) { AB.update(d => { delete d.beds[sel]; AB.log(d, 'sparkles', `${HD.bedLabel(sel)} جاهز بعد التنظيف`, 'ward'); }); return; }
+  if (ds.file) return UI.patientFile(ds.file);
+  if ('dis' in ds) { AB.update(d => { const x = d.beds[sel], W = HD.WARDS.find(w => sel.startsWith(w.id + '-')), n = days(x.since); AB.charge(d, x.mrn, `إقامة ${W.name} — ${n} ليالي`, n * W.rate, 'stay'); AB.log(d, 'log-out', `خروج ${AB.patName(d, x.mrn)} من ${HD.bedLabel(sel)} — الفاتورة في الخزينة، السرير للتنظيف`, 'ward'); d.beds[sel] = { status: 'clean', since: Date.now() }; }); return UI.toast('الخروج تسجل — الفاتورة للخزينة، والسرير راح لفريق التنظيف'); }
+  if ('sum' in ds) { const d = AB.read(), x = d.beds[sel], p = AB.person(d, x.mrn); return PDF.doc({ file: 'ملخص-خروج-' + p.mrn + '.pdf', title: 'ملخص الخروج من المستشفى', no: 'DS-' + p.mrn, party: [['المريض', p.name], ['القسم', HD.bedLabel(sel)], ['تاريخ الدخول', PDF.date(x.since)], ['تاريخ الخروج', PDF.date()], ['الطبيب', HD.doc(x.doctor).full], ['التشخيص', x.dx]], html: '<h3>الحالة عند الخروج</h3><p>مستقرة، العلامات الحيوية طبيعية.</p><h3>التعليمات</h3><p>الالتزام بالأدوية حسب الوصفة، مراجعة العيادة بعد أسبوع، والرجوع للطوارئ عند ارتفاع الحرارة أو الألم الشديد.</p>', sigs: [{ label: 'الطبيب المعالج', name: HD.doc(x.doctor).full }, { label: 'رئيسة التمريض', name: 'سلوى' }] }); }
+  if ('adm' in ds) return UI.modal('user-plus', 't-violet', 'تنويم في ' + HD.bedLabel(sel), 'من المرضى المسجلين', `<select class="input" id="ap">${HD.PATIENTS.map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select><input class="input" id="adx" data-must placeholder="مثلاً: متابعة وعلاج"><select class="input" id="adoc">${HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.full}</option>`).join('')}</select>`, '<button class="btn primary" data-admgo><i data-lucide="check"></i>نوّم</button>');
+  if ('admgo' in ds) { AB.update(d => AB.admit(d, $('ap').value, sel, { dx: $('adx').value, doctor: $('adoc').value })); UI.close(); return UI.toast('تنوّم — التمريض والتغذية وصلهم'); }
+  if ('move' in ds) { const d = AB.read(), free = HD.bedIds().filter(b => !d.beds[b]); return UI.modal('arrow-left-right', 't-blue', 'تحويل لسرير آخر', HD.bedLabel(sel), `<select class="input" id="mv">${free.map(b => `<option value="${b}">${HD.bedLabel(b)}</option>`).join('')}</select>`, '<button class="btn primary" data-mvgo><i data-lucide="check"></i>حوّل</button>'); }
+  if ('mvgo' in ds) { const to = $('mv').value; AB.update(d => { d.beds[to] = d.beds[sel]; d.beds[sel] = { status: 'clean', since: Date.now() }; AB.log(d, 'arrow-left-right', `تحويل ${AB.patName(d, d.beds[to].mrn)} من ${HD.bedLabel(sel)} إلى ${HD.bedLabel(to)}`, 'ward'); }); sel = to; ward = to.split('-')[0]; UI.close(); return render(); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

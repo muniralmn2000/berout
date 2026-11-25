@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تثبيت شهادة المستشفى — مستشفى بيروت</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:linear-gradient(135deg,#050f26,#0a1f44 55%,#173d7d);padding:16px;color:#0b1a33}
+.box{max-width:640px;margin:20px auto;background:#fff;border-radius:24px;padding:26px 24px;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:16px}.brand img{width:52px;height:52px;border-radius:14px;object-fit:cover}
+h1{font-size:21px;color:#0a1f44}p.s{color:#5d7090;font-size:14px;line-height:1.8;margin:6px 0 16px}
+.dl{display:flex;align-items:center;justify-content:center;gap:10px;height:58px;border-radius:16px;background:linear-gradient(135deg,#0e7c4a,#22c55e);color:#fff;font-weight:700;font-size:17px;text-decoration:none;box-shadow:0 12px 26px rgba(14,124,74,.3)}
+.tabs{display:flex;gap:6px;margin:22px 0 12px;background:#f1f5fa;border-radius:14px;padding:5px}.tabs button{flex:1;border:0;background:none;border-radius:10px;padding:10px 4px;font:700 13.5px 'IBM Plex Sans Arabic';color:#5d7090;cursor:pointer}.tabs button.on{background:#fff;color:#0a1f44;box-shadow:0 2px 8px rgba(10,31,68,.1)}
+ol{padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:10px}
+ol li{counter-increment:s;display:flex;gap:10px;font-size:14.5px;line-height:1.8;color:#26395a}ol li::before{content:counter(s);width:26px;height:26px;border-radius:8px;background:#0a1f44;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700;flex-shrink:0;margin-top:2px}
+b.k{background:#f1f5fa;border-radius:6px;padding:1px 6px;font-weight:600}
+.note{background:#fff7e6;color:#8a5a00;border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;margin-top:16px}
+.go{display:block;text-align:center;margin-top:16px;color:#1d5fb4;font-weight:600;text-decoration:none}
+.pane{display:none}.pane.on{display:block}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="brand"><img src="img/logo-full.jpg" alt=""><div><h1>تثبيت شهادة مستشفى بيروت</h1></div></div>
+  <p class="s">مرة وحدة بس على كل جهاز (موبايل أو كمبيوتر). بعدها الرابط الآمن للمنظومة يفتح بدون تحذير "الاتصال غير خاص"، والموبايل يسمح بالموقع والكاميرا لتسجيل الحضور.</p>
+  <a class="dl" href="/beirut-hospital-ca.crt" download>⬇ تنزيل شهادة المستشفى</a>
+  <div class="tabs"><button data-p="and" class="on">أندرويد</button><button data-p="ios">آيفون</button><button data-p="win">ويندوز</button></div>
+  <div class="pane on" id="and"><ol>
+    <li><span>اضغط <b>تنزيل شهادة المستشفى</b> فوق.</span></li>
+    <li><span>افتح <b class="k">الإعدادات</b> ← <b class="k">الأمان والخصوصية</b> ← <b class="k">إعدادات أمان أخرى</b> (أو "المزيد من إعدادات الأمان") ← <b class="k">تثبيت من وحدة التخزين</b> ← <b class="k">شهادة CA</b>.</span></li>
+    <li><span>لو طلع تحذير اضغط <b>ثبّت على أي حال</b>، واختار ملف <b>beirut-hospital-ca.crt</b> من التنزيلات.</span></li>
+    <li><span>سكّر المتصفح وافتحه من جديد، وادخل على الرابط الآمن — ما يطلعش تحذير.</span></li>
+  </ol><p class="note">اسم القائمة يختلف شوية حسب نوع الموبايل (سامسونج، شاومي…). ابحث في الإعدادات عن كلمة <b>شهادة</b> أو <b>CA</b>.</p></div>
+  <div class="pane" id="ios"><ol>
+    <li><span>افتح الصفحة هذي من متصفح <b>Safari</b> واضغط <b>تنزيل شهادة المستشفى</b> ← <b>سماح</b>.</span></li>
+    <li><span>افتح <b class="k">الإعدادات</b> ← فوق يطلع <b class="k">تم تنزيل ملف تعريف</b> ← <b>تثبيت</b> (وحط رمز الموبايل).</span></li>
+    <li><span>افتح <b class="k">الإعدادات</b> ← <b class="k">عام</b> ← <b class="k">حول</b> ← آخر الصفحة <b class="k">إعدادات الثقة بالشهادة</b> ← فعّل <b>Beirut Hospital Local CA</b>.</span></li>
+    <li><span>افتح الرابط الآمن من Safari — ما يطلعش تحذير.</span></li>
+  </ol></div>
+  <div class="pane" id="win"><ol>
+    <li><span>اضغط <b>تنزيل شهادة المستشفى</b> وافتح الملف.</span></li>
+    <li><span>اضغط <b>تثبيت الشهادة</b> (Install Certificate) ← <b>المستخدم الحالي</b> ← التالي.</span></li>
+    <li><span>اختار <b>وضع كل الشهادات في المخزن التالي</b> ← استعراض ← <b class="k">المراجع المصدقة الجذر الموثوق بها</b> (Trusted Root Certification Authorities) ← موافق ← التالي ← إنهاء ← نعم.</span></li>
+    <li><span>سكّر Edge أو Chrome وافتحه من جديد.</span></li>
+  </ol></div>
+  <p class="note">الشهادة هذي خاصة بشبكة المستشفى بس، وتخلي أجهزتكم تثق في سيرفر المنظومة. ما تثبتهاش إلا من هذي الصفحة على سيرفر المستشفى.</p>
+  <a class="go" id="go" href="/">← افتح المنظومة بالرابط الآمن</a>
+</div>
+<script>
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p)); });
+const ua = navigator.userAgent; if (/iPhone|iPad/.test(ua)) document.querySelector('[data-p="ios"]').click(); else if (/Windows/.test(ua)) document.querySelector('[data-p="win"]').click();
+document.getElementById('go').href = 'https://' + location.hostname + ':8443/';
+</script>
+</body>
+</html>

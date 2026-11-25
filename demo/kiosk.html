@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-audience="guest">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كشك الدخول — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+body{background:#cfd8de;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:16px}
+.k{width:min(760px,100%);height:min(1080px,calc(100vh - 32px));background:var(--bg);border-radius:30px;border:14px solid #0f172a;box-shadow:0 40px 100px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.kh{background:linear-gradient(150deg,#1d5fb4,#0a1f44);color:#fff;padding:26px 30px;display:flex;align-items:center;gap:14px}
+.kh .lm{width:56px;height:56px;border-radius:16px;background:rgba(255,255,255,.15);display:grid;place-items:center}
+.kh b{font-size:24px;display:block}
+.kh small{opacity:.75;font-size:14px}
+.kh .clk{margin-inline-start:auto;font-size:30px;font-weight:700}
+.kb{flex:1;padding:26px 30px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+.kb h2{font-size:26px;font-weight:700}
+.kb p.s{font-size:16px;color:var(--text2);margin-top:-10px}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.big button{background:#fff;border-radius:24px;box-shadow:var(--shadow);padding:24px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:right;min-height:180px}
+.big button .ico{width:62px;height:62px;border-radius:18px}
+.big button .ico svg{width:30px;height:30px}
+.big button b{font-size:20px}
+.big button small{font-size:14px;color:var(--text3);line-height:1.6}
+.big button.main{grid-column:1/-1;background:var(--accent);color:#fff;flex-direction:row;align-items:center;min-height:140px}
+.big button.main .ico{background:rgba(255,255,255,.18);color:#fff}
+.big button.main small{color:rgba(255,255,255,.85)}
+.disp{height:76px;border-radius:18px;background:#fff;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:700;letter-spacing:.2em}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pad button{height:82px;border-radius:18px;background:#fff;box-shadow:var(--shadow);font-size:30px;font-weight:600}
+.pad button.ok{background:var(--accent);color:#fff;font-size:20px}
+.depts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.depts button{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:16px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:15px;font-weight:600}
+.depts .ico{width:52px;height:52px;border-radius:15px}
+.tk{background:#fff;border-radius:26px;box-shadow:var(--shadow-lg);padding:30px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.tk .n{font-size:96px;font-weight:800;color:var(--accent);line-height:1;letter-spacing:.04em;direction:ltr}
+.back2{height:56px;border-radius:16px;background:#fff;box-shadow:var(--shadow);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+.fl{background:#fff;border-radius:20px;box-shadow:var(--shadow);padding:10px}
+</style>
+</head>
+<body>
+<div class="k"><header class="kh"><span class="lm"><svg viewBox="0 0 40 40" width="32" height="32" fill="none"><path d="M16 8h8v8h8v8h-8v8h-8v-8H8v-8h8z" stroke="#fff" stroke-width="2.8" stroke-linejoin="round"/></svg></span><div><b id="hn"></b><small>أهلاً وسهلاً — اضغط على الشاشة</small></div><span class="clk" id="clk"></span></header><section class="kb" id="kb"></section></div>
+<script>
+const $ = id => document.getElementById(id);
+$('hn').textContent = HOSP.name; UI.clock($('clk'));
+let code = '', mode = 'home', idle;
+function home() { mode = 'home'; code = ''; $('kb').innerHTML = `<h2>كيف نقدروا نخدموك؟</h2><p class="s">سجّل وصولك وخذ رقمك بدون طابور</p><div class="big">
+  <button class="main" data-m="code"><span class="ico"><i data-lucide="calendar-check"></i></span><div><b style="font-size:24px">عندي موعد</b><br><small>اكتب كود الحجز أو رقم تلفونك، أو امسح الـ QR</small></div></button>
+  <button data-m="walk"><span class="ico t-green"><i data-lucide="ticket"></i></span><b>خذ رقم بدون موعد</b><small>اختار العيادة وادخل الطابور</small></button>
+  <button data-m="pay"><span class="ico t-violet"><i data-lucide="credit-card"></i></span><b>ادفع فاتورتك</b><small>بالبطاقة أو سداد</small></button>
+  <button data-m="map"><span class="ico t-amber"><i data-lucide="map"></i></span><b>وين العيادة؟</b><small>خريطة المستشفى والطريق</small></button>
+  <button data-m="results"><span class="ico t-blue"><i data-lucide="printer"></i></span><b>اطبع نتيجتك</b><small>برقم الملف</small></button></div>
+  <div style="display:flex;align-items:center;gap:12px;background:var(--red-bg);color:#991b1b;border-radius:18px;padding:16px 18px;font-size:15px"><i data-lucide="siren"></i><b>حالة طارئة؟</b> الطوارئ على يمينك — أو اضغط هنا ونبعتولك ممرض<button class="btn danger on" style="margin-inline-start:auto" data-em>نادي</button></div>`; UI.icons(); }
+function pad(title, sub, after) { mode = after; $('kb').innerHTML = `<h2>${title}</h2><p class="s">${sub}</p><div class="disp" id="disp">${code || '<span style="color:var(--text3);font-size:20px;letter-spacing:0">—</span>'}</div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="del"><i data-lucide="delete"></i></button><button data-k="0">0</button><button class="ok" data-k="ok">تأكيد</button></div>${after === 'code' ? '<button class="btn primary" data-scanqr style="height:54px;font-size:17px;border-radius:16px"><i data-lucide="scan-line"></i>امسح QR الحجز من موبايلك</button>' : ''}<div style="font-size:14px;color:var(--text3);text-align:center">جرّب كود حجز من التطبيق، أو رقم تلفون مريض محجوز اليوم</div><button class="back2" data-m="home"><i data-lucide="arrow-right"></i>رجوع</button>`; UI.icons(); }
+function ticket(b) { const d = AB.read(), D = HD.doc(b.doctor), ahead = d.bookings.filter(x => x.doctor === b.doctor && x.status === 'waiting' && x.arrived < b.arrived).length, inv = d.invoices.find(i => i.mrn === b.mrn && i.status === 'open');
+  $('kb').innerHTML = `<div class="tk"><span class="ico t-green" style="width:64px;height:64px;border-radius:50%"><i data-lucide="circle-check"></i></span><b style="font-size:22px">أهلاً ${AB.patName(d, b.mrn).split(' ')[0]}، تم تسجيل وصولك</b><small class="muted" style="font-size:15px">رقمك</small><div class="n">${b.ticket}</div><div style="font-size:18px">${D.full} • غرفة ${D.room}</div><div style="font-size:16px;color:var(--text2)">قدامك ${ahead} — تقريباً ${ahead * 12 || 5} دقيقة</div>${inv && !b.paid ? `<div style="background:var(--amber-bg);color:#9a3412;border-radius:14px;padding:12px 16px;font-size:15px;width:100%">عليك ${UI.money(AB.invSplit(inv).patient)} — ادفع هنا بالبطاقة أو بعد الكشف في الخزينة</div>` : ''}</div>
+  <div class="big">${inv && !b.paid ? `<button data-paynow="${inv.id}"><span class="ico t-violet"><i data-lucide="credit-card"></i></span><b>ادفع توا</b><small>قرّب البطاقة من الجهاز</small></button>` : ''}<button data-print="${b.id}"><span class="ico t-blue"><i data-lucide="printer"></i></span><b>اطبع الرقم</b><small>أو تابعه في التطبيق</small></button></div><button class="back2" data-m="home">تمام</button>`; UI.icons(); clearTimeout(idle); idle = setTimeout(home, 25000); }
+function mapView() { mode = 'map'; const R = [['العيادات الخارجية', 'الأرضي — يسار المدخل', 'stethoscope'], ['الطوارئ', 'الأرضي — يمين المدخل، مدخل خاص', 'siren'], ['المختبر', 'الأرضي — آخر الممر', 'flask-conical'], ['الأشعة', 'الأرضي — جنب المختبر', 'scan'], ['الصيدلية', 'الأرضي — قدام الخزينة', 'pill'], ['الخزينة', 'الأرضي — قدام المدخل', 'wallet'], ['العيادات 2xx', 'الدور الأول — المصعد B', 'stethoscope'], ['النساء والولادة', 'الدور الرابع — المصعد A', 'baby'], ['العناية المركزة', 'الدور الأول — زيارة 5–6 مساء', 'heart-pulse'], ['مصلى', 'الأرضي — ورا الاستقبال', 'moon']];
+  $('kb').innerHTML = `<h2>وين تبي تمشي؟</h2><div class="fl"><svg viewBox="0 0 600 260" style="width:100%"><rect x="10" y="10" width="580" height="240" rx="16" fill="#f1f5f9"/><rect x="250" y="200" width="100" height="50" rx="8" fill="#1d5fb4"/><text x="300" y="230" fill="#fff" text-anchor="middle" font-size="14" font-weight="700">انت هنا</text>${[[30, 30, 200, 90, 'العيادات 101–120', '#dbeafe'], [400, 30, 170, 110, 'الطوارئ', '#fee2e2'], [30, 140, 120, 90, 'المختبر', '#ede9fe'], [160, 140, 80, 60, 'الأشعة', '#e0f2fe'], [250, 30, 130, 70, 'الاستقبال', '#ccfbf1'], [250, 110, 130, 70, 'الخزينة والصيدلية', '#fef3c7'], [400, 160, 170, 70, 'المصاعد A و B', '#e2e8f0']].map(([x, y, w, h, n, c]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${c}"/><text x="${x + w / 2}" y="${y + h / 2 + 5}" text-anchor="middle" font-size="13" fill="#334155" font-weight="600">${n}</text>`).join('')}</svg></div>
+  <div class="m-card">${R.map(([n, w, ic]) => `<div class="row"><span class="ico t-accent"><i data-lucide="${ic}"></i></span><div><b>${n}</b><small>${w}</small></div></div>`).join('')}</div><button class="back2" data-m="home"><i data-lucide="arrow-right"></i>رجوع</button>`; UI.icons(); }
+document.addEventListener('click', e => {
+  clearTimeout(idle); idle = setTimeout(home, 45000);
+  const t = e.target.closest('[data-m],[data-k],[data-dept],[data-paynow],[data-print],[data-em],[data-scanqr]'); if (!t) return; const ds = t.dataset;
+  if (ds.m === 'home') return home();
+  // مسح QR: الكاميرا تقرا كود آخر حجز من التطبيق (في العرض نختاروه وحده)
+  if ('scanqr' in ds) { const b = AB.read().bookings.filter(x => x.status === 'booked' && AB.todayKey(x.at) === AB.todayKey()).sort((a, b) => b.created - a.created)[0]; if (!b) return UI.toast('ما فيش حجز اليوم — احجز من التطبيق أول'); t.innerHTML = '<span class="live" style="color:#fff">الكاميرا تقرا الكود…</span>'; return setTimeout(() => { code = b.code; $('disp').textContent = code; UI.beep(1046); document.querySelector('[data-k=ok]').click(); }, 1200); }
+  if (ds.m === 'code') { code = ''; return pad('سجّل وصولك', 'اكتب كود الحجز (4 أرقام) أو رقم تلفونك', 'code'); }
+  if (ds.m === 'pay' || ds.m === 'results') { code = ''; return pad(ds.m === 'pay' ? 'ادفع فاتورتك' : 'اطبع نتيجتك', 'اكتب رقم ملفك الطبي (مثلاً 100245)', ds.m); }
+  if (ds.m === 'map') return mapView();
+  if (ds.m === 'walk') { mode = 'walk'; $('kb').innerHTML = `<h2>اختار العيادة</h2><p class="s">نعطيك أقرب طبيب متوفر توا</p><div class="depts">${HD.DEPTS.filter(x => x[0] !== 'er').map(([id, n, ic, c]) => `<button data-dept="${id}"><span class="ico ${c}"><i data-lucide="${ic}"></i></span>${n}</button>`).join('')}</div><button class="back2" data-m="home"><i data-lucide="arrow-right"></i>رجوع</button>`; return UI.icons(); }
+  if (ds.dept) { const D = HD.DOCTORS.find(x => x.dept === ds.dept); const b = AB.update(d => { const x = AB.book(d, { mrn: HD.PATIENTS[Math.floor(Math.random() * HD.PATIENTS.length)].mrn, doctor: D.id, source: 'kiosk' }); AB.checkin(d, x.id, 'الكشك'); return x; }); return ticket(b); }
+  if (ds.k) { if (ds.k === 'del') code = code.slice(0, -1); else if (ds.k !== 'ok') code = (code + ds.k).slice(0, 10);
+    if (ds.k !== 'ok') { $('disp').textContent = code || '—'; return; }
+    const d = AB.read();
+    if (mode === 'code') { const b = d.bookings.find(x => x.status === 'booked' && AB.todayKey(x.at) === AB.todayKey() && (x.code === code || (HD.pat(x.mrn) || {}).phone === code)) || d.bookings.find(x => x.code === code && x.status === 'booked'); if (!b) return UI.toast('ما لقيناش حجز اليوم بالرقم هذا — راجع الاستقبال'); const r = AB.update(dd => AB.checkin(dd, b.id, 'الكشك')); return ticket(r); }
+    if (mode === 'pay') { const inv = d.invoices.find(i => i.mrn === code && i.status === 'open'); if (!inv) return UI.toast('ما عندكش فواتير مستحقة 👍'); AB.update(dd => { const i = dd.invoices.find(x => x.id === inv.id); i.status = 'paid'; i.paidVia = 'بطاقة مصرفية'; i.paidAt = Date.now(); AB.log(dd, 'credit-card', `دفع من الكشك ${i.id} — ${AB.patName(dd, i.mrn)}`, 'billing'); }); UI.toast(`تم دفع ${UI.money(AB.invSplit(inv).patient)} — الإيصال على الواتساب`); return home(); }
+    if (mode === 'results') { const n = d.orders.filter(o => o.mrn === code && o.result).length; if (!n) return UI.toast('ما فيش نتائج جاهزة للملف هذا'); UI.toast(`نطبعوا في ${n} نتائج… خذهم من تحت الشاشة`); return home(); } }
+  if (ds.paynow) { AB.update(dd => { const i = dd.invoices.find(x => x.id === ds.paynow); i.status = 'paid'; i.paidVia = 'بطاقة مصرفية'; i.paidAt = Date.now(); }); UI.toast('تم الدفع — شكراً'); return home(); }
+  if (ds.print) { const b = AB.read().bookings.find(x => x.id === ds.print); return PDF.doc({ small: true, file: 'رقم-' + b.ticket + '.pdf', title: 'رقم الدور', no: b.ticket, htmlTop: `<div style="text-align:center;font-size:56px;font-weight:800;color:#1d5fb4">${b.ticket}</div>`, party: [['العيادة', HD.doc(b.doctor).full], ['الغرفة', HD.doc(b.doctor).room]] }); }
+  if ('em' in ds) { AB.update(dd => AB.log(dd, 'siren', 'كشك المدخل: زائر طلب مساعدة طارئة — ممرض الطوارئ متوجه', 'er')); return UI.toast('ممرض جاي ليك توا — خليك قريب من الكشك'); }
+});
+home();
+</script>
+</body>
+</html>

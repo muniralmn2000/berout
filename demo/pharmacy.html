@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الصيدلية والمخزن — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.rx{padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+.rx+.rx{border-top:1px solid #f4f5f7}
+.rx .t{display:flex;align-items:center;gap:10px}
+.rx b{font-size:14px;font-weight:600}
+.rx small{font-size:12px;color:var(--text3)}
+.it{display:flex;align-items:center;gap:8px;font-size:13px;background:var(--soft);border-radius:10px;padding:7px 10px}
+.it .q{margin-inline-start:auto;font-size:12px;color:var(--text3)}
+.lvl{width:90px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>الصيدلية والمخزن</h1><p>الوصفات الإلكترونية من الأطباء، والصرف يخصم من المخزون ويضيف للفاتورة، وتنبيه الصلاحية والنواقص</p></div>
+      <div class="end"><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>جرد Excel</button><button class="btn primary" id="po"><i data-lucide="truck"></i>طلب شراء للنواقص</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="grid2">
+      <div class="card"><div class="card-h"><h3><i data-lucide="file-text"></i>الوصفات</h3><div class="end"><div class="seg" id="flt"><button class="on" data-f="open">للصرف</button><button data-f="done">صُرفت اليوم</button></div></div></div><div id="rxs" style="max-height:640px;overflow:auto"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="package"></i>المخزون</h3><span class="meta" id="sm"></span></div><div style="overflow:auto;max-height:640px"><table class="table"><thead><tr><th>الدواء</th><th>الكمية</th><th>الصلاحية</th><th>السعر</th></tr></thead><tbody id="stock"></tbody></table></div></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+let flt = 'open';
+let S = UI.load('hosp.pharm.stock', () => HD.DRUGS.map(x => Object.assign({}, x)));
+const drug = n => S.find(x => x.name === n) || { price: 10, stock: 99, min: 0, exp: 12 };
+function render() {
+  const d = AB.read(), open = d.rx.filter(r => r.status !== 'done'), done = d.rx.filter(r => r.status === 'done' && AB.todayKey(r.doneAt || r.at) === AB.todayKey());
+  const low = S.filter(x => x.stock < x.min), exp = S.filter(x => x.exp <= 3);
+  UI.kpis($('kpis'), [['file-text', 't-accent', 'وصفات للصرف', open.length, `${open.filter(r => r.status === 'ready').length} جاهزة للاستلام`], ['pill', 't-green', 'صُرفت اليوم', done.length + AB.pad(64), 'منها 12 توصيل للبيت'], ['package-x', 't-red', 'نواقص', low.length, low.map(x => x.name.split(' ')[0]).slice(0, 2).join('، ') || 'ما فيش'], ['calendar-x', 't-amber', 'قرب تنتهي', exp.length, 'خلال 3 أشهر']]);
+  const L = flt === 'open' ? open.sort((a, b) => a.at - b.at) : done;
+  $('rxs').innerHTML = L.map(r => { const p = AB.person(d, r.mrn), tot = r.items.reduce((s, i) => s + drug(i.drug).price * (i.qty || 1), 0);
+    return `<div class="rx"><div class="t"><span class="ico ${r.status === 'ready' ? 't-blue' : r.status === 'done' ? 't-green' : 't-amber'}"><i data-lucide="pill"></i></span><div><b>${p.name}</b><small style="display:block">${r.no} • ${HD.doc(r.doctor).name} • ${AB.ago(r.at)} • ${HD.ins(p.insurer).name}${r.delivery ? ' • <b style="color:var(--pink)">توصيل للبيت</b>' : ''}</small></div><span class="chip ${r.status === 'ready' ? 'blue' : r.status === 'done' ? 'green' : 'amber'}" style="margin-inline-start:auto">${{ new: 'جديدة', ready: 'جاهزة', done: 'صُرفت' }[r.status]}</span></div>
+      ${(p.allergies || []).length ? `<small style="color:var(--red);font-weight:600">حساسية: ${p.allergies.join('، ')}</small>` : ''}
+      ${r.items.map(i => { const s = drug(i.drug); return `<div class="it"><i data-lucide="${s.stock >= (i.qty || 1) ? 'check' : 'x'}" class="sm" style="color:var(--${s.stock >= (i.qty || 1) ? 'green' : 'red'})"></i><b style="font-weight:600">${i.drug}</b><span class="muted">${i.dose}</span><span class="q">× ${i.qty || 1} • ${UI.money(s.price * (i.qty || 1))}</span></div>`; }).join('')}
+      ${r.status !== 'done' ? `<div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">${UI.money(tot)}</b>${r.status === 'new' ? `<button class="btn sm" style="margin-inline-start:auto" data-ready="${r.id}"><i data-lucide="package-check"></i>جهّزها</button>` : '<span style="margin-inline-start:auto"></span>'}<button class="btn sm primary" data-give="${r.id}"><i data-lucide="hand-heart"></i>صرف</button><button class="btn sm icon" data-lbl="${r.id}" title="ملصقات الجرعات"><i data-lucide="printer"></i></button></div>` : ''}</div>`; }).join('') || '<div class="empty"><i data-lucide="inbox"></i>ما فيش وصفات</div>';
+  $('sm').textContent = `${S.length} صنف`;
+  $('stock').innerHTML = S.slice().sort((a, b) => (a.stock / a.min) - (b.stock / b.min)).map(x => { const pct = Math.min(100, x.stock / (x.min * 3) * 100), c = x.stock < x.min ? 'var(--red)' : x.stock < x.min * 1.5 ? 'var(--amber)' : 'var(--green)';
+    return `<tr><td><b style="font-weight:600">${x.name}</b><small style="display:block;color:var(--text3);font-size:12px">${x.form}</small></td><td><div style="display:flex;align-items:center;gap:8px"><b style="min-width:34px">${x.stock}</b><div class="bar lvl"><i style="width:${pct}%;background:${c}"></i></div></div></td><td>${x.exp <= 3 ? `<span class="chip ${x.exp <= 1 ? 'red' : 'amber'}">${x.exp} ${x.exp === 1 ? 'شهر' : 'أشهر'}</span>` : `<span class="muted">${x.exp} شهر</span>`}</td><td>${UI.money(x.price)}</td></tr>`; }).join('');
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-f],[data-ready],[data-give],[data-lbl],#po,#xls'); if (!t) return;
+  if (t.dataset.f) { flt = t.dataset.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
+  if (t.dataset.ready) { AB.update(d => { const r = d.rx.find(x => x.id === t.dataset.ready); r.status = 'ready'; AB.log(d, 'package-check', `الصيدلية جهزت ${r.no} — ${AB.patName(d, r.mrn)} وصله إشعار`, 'pharmacy'); }); return UI.toast('المريض وصله إشعار إن دواه جاهز'); }
+  if (t.dataset.give) { AB.update(d => { const r = d.rx.find(x => x.id === t.dataset.give); r.status = 'done'; r.doneAt = Date.now(); r.items.forEach(i => { const s = drug(i.drug); s.stock = Math.max(0, s.stock - (i.qty || 1)); AB.charge(d, r.mrn, 'دواء: ' + i.drug, s.price * (i.qty || 1), 'pharmacy'); }); AB.log(d, 'pill', `صرف ${r.no} — ${AB.patName(d, r.mrn)}`, 'pharmacy'); }); UI.save('hosp.pharm.stock', S); return UI.toast('انصرفت — المخزون اتحدث والمبلغ في فاتورة المريض'); }
+  if (t.dataset.lbl) { const d = AB.read(), r = d.rx.find(x => x.id === t.dataset.lbl); return PDF.doc({ small: true, file: 'ملصقات-' + r.no + '.pdf', title: 'تعليمات الدواء', no: r.no, party: [['المريض', AB.patName(d, r.mrn)], ['الطبيب', HD.doc(r.doctor).full]], table: { head: ['الدواء', 'الجرعة', 'المدة'], rows: r.items.map(i => [i.drug, i.dose, i.days + ' يوم']) }, notes: 'تذكير مواعيد الدواء يوصلك على تطبيق المستشفى' }); }
+  if (t.id === 'po') { const low = S.filter(x => x.stock < x.min * 1.5); low.forEach(x => { x.stock += x.min * 3; }); UI.save('hosp.pharm.stock', S); AB.update(d => AB.log(d, 'truck', `أمر شراء لـ ${low.length} أصناف من المورد — مستودع الأدوية الوطني`, 'pharmacy')); render(); return UI.toast(`أمر الشراء انبعت للمورد (${low.length} أصناف) — وفي العرض دخلت المخزن على طول`); }
+  if (t.id === 'xls') return PDF.xlsx('جرد-الصيدلية.xlsx', [{ name: 'المخزون', rows: [['الدواء', 'الشكل', 'الكمية', 'الحد الأدنى', 'الصلاحية (شهر)', 'السعر']].concat(S.map(x => [x.name, x.form, x.stock, x.min, x.exp, x.price])) }]);
+});
+AB.on(render); render();
+</script>
+</body>
+</html>

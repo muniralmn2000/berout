@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عارض الأشعة PACS — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+body{background:#0b1220}
+.px{display:grid;grid-template-columns:290px 1fr 330px;height:100vh;color:#e2e8f0}
+.wl{background:#0f172a;border-inline-end:1px solid #1e293b;display:flex;flex-direction:column;min-height:0}
+.wl h1{font-size:16px;font-weight:700;padding:16px 16px 4px;display:flex;align-items:center;gap:8px}
+.wl .sub{font-size:12px;color:#64748b;padding:0 16px 10px}
+.wl .ls{overflow-y:auto;flex:1}
+.it{display:flex;gap:10px;padding:11px 16px;cursor:pointer;border-top:1px solid #1e293b;align-items:center}
+.it:hover{background:#111c33}.it.on{background:#1d5fb4}
+.it b{font-size:13.5px;font-weight:600;display:block}
+.it small{font-size:12px;color:#94a3b8;display:block}
+.it.on small{color:#d6e6f8}
+.th{width:44px;height:44px;border-radius:8px;background:#000;flex-shrink:0;overflow:hidden}
+.th canvas{width:100%;height:100%}
+.vw{display:flex;flex-direction:column;min-width:0;background:#000}
+.tb{display:flex;gap:6px;padding:10px;background:#0f172a;border-bottom:1px solid #1e293b;flex-wrap:wrap;align-items:center}
+.tb button{height:34px;padding:0 11px;border-radius:9px;background:#1e293b;color:#cbd5e1;display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
+.tb button.on{background:#1d5fb4;color:#fff}
+.tb label{font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:6px}
+.tb input[type=range]{width:90px;accent-color:#5b9bd5}
+.st{flex:1;position:relative;overflow:hidden;display:grid;place-items:center;cursor:crosshair}
+.st .pane{position:relative;height:100%;aspect-ratio:1;max-width:100%}
+.st.two{grid-template-columns:1fr 1fr;gap:2px}
+.st canvas{width:100%;height:100%;display:block}
+.ov{position:absolute;font:500 12px/1.6 'IBM Plex Sans Arabic',monospace;color:#facc15;pointer-events:none;text-shadow:0 1px 2px #000}
+.ov.tl{top:10px;right:12px}.ov.tr{top:10px;left:12px;text-align:left}.ov.bl{bottom:10px;right:12px}.ov.br{bottom:10px;left:12px;text-align:left}
+.rp{background:#f8fafc;color:var(--text);display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+.rp .card{border-radius:0;box-shadow:none;border-bottom:1px solid var(--line)}
+.wait{color:#64748b;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:14px}
+@media (max-width:1100px){.px{grid-template-columns:1fr;height:auto}.st{height:70vh}}
+</style>
+</head>
+<body>
+<div class="px">
+  <aside class="wl"><h1><a href="index.html" title="كل التطبيقات"><i data-lucide="grid-2x2"></i></a>عارض الأشعة PACS</h1><div class="sub">الصور تتفتح من أي شاشة في المستشفى • DICOM</div>
+    <div style="padding:0 12px 10px"><div class="seg" id="flt" style="background:#1e293b;width:100%"><button class="on" data-f="all" style="flex:1">الكل</button><button data-f="ready" style="flex:1">جاهز</button><button data-f="pending" style="flex:1">ينتظر تقرير</button></div></div>
+    <div class="ls" id="ls"></div></aside>
+  <section class="vw">
+    <div class="tb" id="tb">
+      <button data-tool="pan" class="on"><i data-lucide="move" class="sm"></i>تحريك</button>
+      <button data-tool="measure"><i data-lucide="ruler" class="sm"></i>قياس</button>
+      <button data-act="zin"><i data-lucide="zoom-in" class="sm"></i></button><button data-act="zout"><i data-lucide="zoom-out" class="sm"></i></button>
+      <button data-act="inv"><i data-lucide="contrast" class="sm"></i>عكس</button>
+      <button data-act="cmp"><i data-lucide="columns-2" class="sm"></i>مقارنة بالسابقة</button>
+      <button data-act="reset"><i data-lucide="rotate-ccw" class="sm"></i></button>
+      <label>إضاءة<input type="range" id="br" min="50" max="160" value="100"></label>
+      <label>تباين<input type="range" id="ct" min="50" max="200" value="100"></label>
+      <label id="slL">المقطع<input type="range" id="sl" min="1" max="40" value="20"><b id="slN" style="color:#e2e8f0">20</b></label>
+    </div>
+    <div class="st" id="st"></div>
+  </section>
+  <aside class="rp" id="rp"></aside>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let sel = null, flt = 'all', tool = 'pan', V = { z: 1, x: 0, y: 0, inv: false, cmp: false, sl: 20 }, M = [];
+const MULTI = { ct: 40, mri: 24, echo: 30, us: 20 };
+
+/* ===== توليد صور أشعة شكلها حقيقي (للعرض بس) ===== */
+function rng(seed) { let r = seed % 233280 || 7; return () => (r = (r * 9301 + 49297) % 233280) / 233280; }
+function noise(g, n, a, seed) { const R = rng(seed); for (let i = 0; i < n; i++) { g.fillStyle = `rgba(255,255,255,${R() * a})`; g.fillRect(R() * 512, R() * 512, 1.5, 1.5); } }
+function blob(g, x, y, rx, ry, c, blur) { g.save(); g.filter = `blur(${blur || 0}px)`; g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); g.restore(); }
+function draw(cv, kind, seed, slice, prev) {
+  const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); const s = (slice || 20) / 20, R = rng(seed + slice * 13);
+  if (kind === 'cxr') {
+    const tg = g.createRadialGradient(256, 290, 60, 256, 290, 260); tg.addColorStop(0, '#6a6a6a'); tg.addColorStop(.75, '#4a4a4a'); tg.addColorStop(1, '#000');
+    g.fillStyle = tg; g.beginPath(); g.ellipse(256, 300, 235, 270, 0, 0, 7); g.fill();
+    const lung = (sx, w, top, bot) => { g.save(); g.filter = 'blur(9px)'; g.fillStyle = '#121212'; g.beginPath(); g.moveTo(256 + sx * 26, top + 10); g.bezierCurveTo(256 + sx * (w * .6), top - 20, 256 + sx * (w + 20), top + 120, 256 + sx * (w + 10), bot); g.quadraticCurveTo(256 + sx * (w * .5), bot - 40, 256 + sx * 30, bot - 10); g.closePath(); g.fill(); g.restore(); };
+    lung(-1, 150, 95, 420); lung(1, 140, 100, 440);
+    g.save(); g.filter = 'blur(1.5px)'; g.lineWidth = 6; g.strokeStyle = 'rgba(210,210,210,.28)';
+    for (let i = 0; i < 9; i++) { const y = 125 + i * 33; [-1, 1].forEach(sx => { g.beginPath(); g.moveTo(256 + sx * 18, y); g.quadraticCurveTo(256 + sx * 150, y - 34, 256 + sx * (165 - i * 2), y + 36); g.stroke(); }); }
+    g.restore();
+    blob(g, 256, 280, 30, 210, '#8c8c8c', 7); blob(g, 256, 280, 9, 215, '#b5b5b5', 2);
+    blob(g, 292, 352, 92, 74, '#959595', 12);
+    blob(g, 170, 470, 125, 48, '#7a7a7a', 8); blob(g, 342, 482, 120, 46, '#7a7a7a', 8);
+    g.save(); g.lineWidth = 10; g.strokeStyle = 'rgba(225,225,225,.7)'; g.filter = 'blur(2px)'; [-1, 1].forEach(sx => { g.beginPath(); g.moveTo(256 + sx * 28, 112); g.quadraticCurveTo(256 + sx * 100, 120, 256 + sx * 175, 92); g.stroke(); }); g.restore();
+    if (prev) blob(g, 160, 380, 34, 26, 'rgba(170,170,170,.5)', 10);
+  } else if (kind === 'ct' || kind === 'mri' && seed % 2) {
+    const r = 170 * Math.sin(Math.PI * (.25 + s * .37)); blob(g, 256, 256, r + 14, r * 1.2 + 14, '#e8e8e8', 1); blob(g, 256, 256, r, r * 1.2, '#7a7a7a', 2);
+    for (let i = 0; i < 60; i++) blob(g, 256 + (R() - .5) * r * 1.4, 256 + (R() - .5) * r * 1.8, 12, 4, 'rgba(160,160,160,.25)', 3);
+    blob(g, 236, 250, 14 * s, 40 * s, '#1a1a1a', 3); blob(g, 276, 250, 14 * s, 40 * s, '#1a1a1a', 3); blob(g, 256, 256, 3, r * 1.15, '#555', 1);
+  } else if (kind === 'mri') {
+    blob(g, 256, 256, 160, 250, '#3a3a3a', 20);
+    for (let i = 0; i < 8; i++) { const y = 30 + i * 60; g.fillStyle = '#9a9a9a'; g.beginPath(); g.roundRect(196, y, 80, 46, 10); g.fill(); g.fillStyle = i === 6 ? '#555' : '#d8d8d8'; g.fillRect(200, y + 48, 72, 10); }
+    g.fillStyle = '#e8e8e8'; g.fillRect(296, 0, 26, 512); blob(g, 309, 256, 7, 256, '#777', 2); if (!prev) blob(g, 284, 422, 16, 8, '#cfcfcf', 2);
+  } else if (kind === 'us' || kind === 'echo') {
+    g.save(); g.beginPath(); g.moveTo(256, 40); g.arc(256, 40, 440, Math.PI * .3, Math.PI * .7); g.closePath(); g.clip();
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${R() * .35})`; g.fillRect(R() * 512, 40 + R() * 470, 2 + R() * 3, 1.5); }
+    if (kind === 'us') { blob(g, 220, 300, 60 * s + 20, 38, '#050505', 6); blob(g, 330, 250, 90, 70, 'rgba(120,120,120,.35)', 18); }
+    else { const b = .8 + .2 * Math.sin(slice / 3); blob(g, 220, 250, 50 * b, 80 * b, '#050505', 6); blob(g, 300, 260, 40 * b, 70 * b, '#050505', 6); blob(g, 230, 380, 45, 40, '#050505', 6); blob(g, 300, 380, 40, 38, '#050505', 6); }
+    g.restore();
+  } else if (kind === 'mammo') {
+    g.fillStyle = '#4a4a4a'; g.beginPath(); g.moveTo(512, 40); g.bezierCurveTo(200, 60, 80, 300, 200, 470); g.lineTo(512, 480); g.fill();
+    for (let i = 0; i < 90; i++) blob(g, 300 + R() * 200, 120 + R() * 320, 8 + R() * 20, 3, 'rgba(220,220,220,.25)', 4);
+  } else {
+    blob(g, 256, 256, 120, 250, '#3c3c3c', 25); g.fillStyle = '#d9d9d9'; g.beginPath(); g.roundRect(196, 20, 40, 470, 18); g.fill(); g.beginPath(); g.roundRect(276, 40, 32, 450, 14); g.fill();
+    g.fillStyle = '#888'; g.fillRect(204, 30, 24, 450); g.fillRect(282, 50, 20, 430); blob(g, 256, 30, 70, 30, '#cfcfcf', 4);
+  }
+  noise(g, 2600, .12, seed);
+}
+const PREVTXT = { cxr: 'مقارنة: الارتشاح البسيط في القاعدة اليمنى في الصورة السابقة اختفى', mri: 'مقارنة: الانزلاق الغضروفي ما زادش عن الفحص السابق', default: 'مقارنة: لا يوجد تغيير ملحوظ عن الفحص السابق' };
+
+function list(d) { return d.orders.filter(o => o.kind === 'rad').map(o => ({ o, p: AB.person(d, o.mrn), T: HD.test(o.test) })).sort((a, b) => b.o.at - a.o.at); }
+function seedOf(o) { return [...o.id].reduce((s, c) => s + c.charCodeAt(0), 0); }
+function render() {
+  const d = AB.read(), L = list(d).filter(x => flt === 'all' || (flt === 'ready' ? x.o.status === 'ready' : ['collected', 'processing'].includes(x.o.status)));
+  if (!sel || !d.orders.find(o => o.id === sel)) sel = (L.find(x => x.o.status === 'ready') || L[0] || {}).o?.id;
+  $('ls').innerHTML = L.map(({ o, p, T }) => `<div class="it ${o.id === sel ? 'on' : ''}" data-o="${o.id}"><div class="th"><canvas width="512" height="512" data-th="${o.id}"></canvas></div><div style="min-width:0"><b>${T.name}</b><small>${UI.esc(p.name)} • ${o.no}</small><small>${AB.dateLabel(o.at)} ${AB.fmt(o.at)} • ${({ ordered: 'لسه ما تصورش', collected: 'جاري التصوير', processing: 'ينتظر التقرير', ready: 'التقرير جاهز' })[o.status]}</small></div>${o.urgent ? '<span class="chip red" style="height:20px;margin-inline-start:auto">عاجل</span>' : ''}</div>`).join('') || '<div class="empty">ما فيش صور</div>';
+  document.querySelectorAll('[data-th]').forEach(c => { const o = d.orders.find(x => x.id === c.dataset.th); if (o.status !== 'ordered') draw(c, o.test, seedOf(o), 20); });
+  viewer(d); report(d); UI.icons();
+}
+function viewer(d) {
+  const o = d.orders.find(x => x.id === sel), st = $('st');
+  $('slL').style.display = o && MULTI[o.test] ? '' : 'none';
+  if (!o) { st.innerHTML = '<div class="wait"><i data-lucide="scan"></i>اختار فحص من القائمة</div>'; return; }
+  if (o.status === 'ordered') { st.innerHTML = '<div class="wait"><i data-lucide="hourglass"></i>المريض لسه ما تصورش — الصور تطلع هنا أول ما يخلص الجهاز</div>'; return; }
+  const p = AB.person(d, o.mrn), T = HD.test(o.test), n = MULTI[o.test];
+  $('sl').max = n || 1;
+  const pane = (prev) => `<div class="pane"><canvas width="512" height="512" class="${prev ? 'prev' : 'main'}"></canvas><svg class="ms" viewBox="0 0 512 512" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></svg>
+    <div class="ov tl">${UI.esc(p.name)}<br>ID ${p.mrn}<br>${p.age} Y • ${p.sex === 'أنثى' ? 'F' : 'M'}</div>
+    <div class="ov tr">${HOSP.en}<br>${T.name}<br>${prev ? 'السابق — قبل 8 شهور' : PDF.date(o.at)}</div>
+    <div class="ov bl">${n ? `IM ${V.sl}/${n}<br>` : ''}Zoom ${Math.round(V.z * 100)}%</div><div class="ov br">W ${$('ct').value * 4} L ${$('br').value * 2}<br>${o.no}</div></div>`;
+  st.className = 'st' + (V.cmp ? ' two' : ''); st.innerHTML = pane(false) + (V.cmp ? pane(true) : '');
+  st.querySelectorAll('canvas').forEach(c => { draw(c, o.test, seedOf(o) + (c.classList.contains('prev') ? 99 : 0), V.sl, c.classList.contains('prev')); apply(c); });
+  drawM();
+}
+function apply(c) { c.style.filter = `brightness(${$('br').value / 100}) contrast(${$('ct').value / 100})${V.inv ? ' invert(1)' : ''}`; c.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.z})`; const s = c.nextElementSibling; s.style.transform = c.style.transform; }
+function drawM() { document.querySelectorAll('.ms').forEach(s => { s.innerHTML = M.map(m => m.b ? `<line x1="${m.a[0]}" y1="${m.a[1]}" x2="${m.b[0]}" y2="${m.b[1]}" stroke="#5b9bd5" stroke-width="2"/><circle cx="${m.a[0]}" cy="${m.a[1]}" r="4" fill="#5b9bd5"/><circle cx="${m.b[0]}" cy="${m.b[1]}" r="4" fill="#5b9bd5"/><text x="${(m.a[0] + m.b[0]) / 2 + 8}" y="${(m.a[1] + m.b[1]) / 2 - 8}" fill="#5b9bd5" font-size="16" font-weight="700">${(Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) * .42).toFixed(1)} mm</text>` : `<circle cx="${m.a[0]}" cy="${m.a[1]}" r="4" fill="#5b9bd5"/>`).join(''); }); }
+function report(d) {
+  const o = d.orders.find(x => x.id === sel); if (!o) { $('rp').innerHTML = ''; return; }
+  const p = AB.person(d, o.mrn), T = HD.test(o.test), done = o.status === 'ready';
+  const prevs = d.orders.filter(x => x.mrn === o.mrn && x.kind === 'rad' && x.id !== o.id);
+  $('rp').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="user"></i>${UI.esc(p.name)}</h3><a class="chip accent end" href="records.html?mrn=${p.mrn}">الملف</a></div><div class="card-b" style="font-size:13px;line-height:1.9;color:var(--text2)">${T.name} • ${o.no}<br>الطبيب الطالب: ${HD.doc(o.doctor).full}<br>${(p.allergies || []).length ? `<span class="chip red">حساسية: ${p.allergies.join('، ')}</span>` : ''}${p.allergies && p.allergies.includes('يود') ? '<div style="color:var(--red);font-weight:600;margin-top:6px">تنبيه: حساسية يود — ممنوع الصبغة</div>' : ''}</div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="file-pen-line"></i>تقرير الأخصائي</h3>${done ? '<span class="chip green end">معتمد</span>' : '<span class="chip amber end">مسودة</span>'}</div><div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+      <textarea class="input" id="rtx" style="min-height:150px" ${done ? 'readonly' : ''}>${UI.esc(done ? o.result.text : (o.status === 'ordered' ? '' : 'الفحص: ' + T.name + '\nالنتيجة: '))}${V.cmp && done ? '\n' + (PREVTXT[o.test] || PREVTXT.default) : ''}</textarea>
+      ${!done && o.status !== 'ordered' ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${['طبيعي', 'لا يوجد كسر', 'لا يوجد ارتشاح', 'يحتاج متابعة بعد 6 شهور'].map(x => `<button class="chip" data-tpl="${x}">+ ${x}</button>`).join('')}</div><button class="btn primary" data-sign><i data-lucide="signature"></i>اعتمد التقرير — يوصل للطبيب والمريض</button>` : ''}
+      ${done ? `<button class="btn" data-pdf><i data-lucide="file-down"></i>التقرير PDF</button><button class="btn" onclick="UI.toast('رابط الصور انبعت للمريض على الواتساب — صالح 30 يوم')"><i data-lucide="share-2"></i>أرسل الصور للمريض</button>` : ''}</div></div>
+    <div class="card"><div class="card-h"><h3><i data-lucide="history"></i>فحوصات سابقة</h3></div>${prevs.map(x => `<div class="row" data-o="${x.id}" style="cursor:pointer"><span class="ico t-violet"><i data-lucide="scan" class="sm"></i></span><div><b>${HD.test(x.test).name}</b><small>${AB.dateLabel(x.at)}</small></div></div>`).join('') || '<div class="row"><small>صورة صدر سابقة — قبل 8 شهور (أرشيف)</small></div>'}</div>`;
+}
+let drag = null;
+$('st').addEventListener('pointerdown', e => { const c = e.target.closest('.pane'); if (!c) return; if (tool === 'measure') { const r = c.querySelector('canvas').getBoundingClientRect(), pt = [(e.clientX - r.left) / r.width * 512, (e.clientY - r.top) / r.height * 512]; const last = M[M.length - 1]; if (last && !last.b) last.b = pt; else M.push({ a: pt }); return drawM(); } drag = [e.clientX - V.x, e.clientY - V.y]; });
+addEventListener('pointermove', e => { if (!drag) return; V.x = e.clientX - drag[0]; V.y = e.clientY - drag[1]; document.querySelectorAll('#st canvas').forEach(apply); });
+addEventListener('pointerup', () => { drag = null; });
+$('st').addEventListener('wheel', e => { e.preventDefault(); const d = AB.read(), o = d.orders.find(x => x.id === sel); if (o && MULTI[o.test] && !e.ctrlKey) { V.sl = Math.min(MULTI[o.test], Math.max(1, V.sl + Math.sign(e.deltaY))); $('sl').value = V.sl; $('slN').textContent = V.sl; return viewer(d); } V.z = Math.min(4, Math.max(.5, V.z - Math.sign(e.deltaY) * .1)); viewer(d); }, { passive: false });
+document.addEventListener('input', e => { if (e.target.id === 'sl') { V.sl = +e.target.value; $('slN').textContent = V.sl; viewer(AB.read()); } if (e.target.id === 'br' || e.target.id === 'ct') document.querySelectorAll('#st canvas').forEach(apply); });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-o],[data-tool],[data-act],[data-f],[data-tpl],[data-sign],[data-pdf]'); if (!t) return; const ds = t.dataset;
+  if (ds.o) { sel = ds.o; V = { z: 1, x: 0, y: 0, inv: false, cmp: false, sl: 20 }; M = []; $('sl').value = 20; $('slN').textContent = 20; return render(); }
+  if (ds.f) { flt = ds.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
+  if (ds.tool) { tool = ds.tool; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  if (ds.act === 'zin') V.z = Math.min(4, V.z + .25); if (ds.act === 'zout') V.z = Math.max(.5, V.z - .25);
+  if (ds.act === 'inv') V.inv = !V.inv; if (ds.act === 'cmp') { V.cmp = !V.cmp; t.classList.toggle('on', V.cmp); report(AB.read()); UI.icons(); }
+  if (ds.act === 'reset') { V = { z: 1, x: 0, y: 0, inv: false, cmp: V.cmp, sl: V.sl }; M = []; $('br').value = 100; $('ct').value = 100; }
+  if (ds.act) return viewer(AB.read());
+  if (ds.tpl) { $('rtx').value += ds.tpl + '. '; return; }
+  if ('sign' in ds) { const txt = $('rtx').value.replace(/^الفحص:.*\n?/, '').replace(/^النتيجة:\s*/m, '').trim(); if (!txt) return UI.toast('اكتب نتيجة التقرير أول'); AB.update(d => { const o = d.orders.find(x => x.id === sel); o.status = 'ready'; o.ready = Date.now(); o.result = { text: txt, flag: /طبيعي|سليم|لا يوجد/.test(txt) ? 'ok' : 'warn' }; AB.log(d, 'scan', `تقرير أشعة معتمد: ${HD.test(o.test).name} — ${AB.patName(d, o.mrn)}`, 'lab'); }); return UI.toast('التقرير اعتمد — وصل للطبيب وتطبيق المريض'); }
+  if ('pdf' in ds) { const d = AB.read(), o = d.orders.find(x => x.id === sel), p = AB.person(d, o.mrn), T = HD.test(o.test); return PDF.doc({ file: o.no + '.pdf', title: 'تقرير أشعة', no: o.no, party: [['المريض', p.name], ['رقم الملف', o.mrn], ['الفحص', T.name], ['التاريخ', PDF.date(o.ready)]], html: `<p style="font-size:14px;line-height:2.1">${UI.esc(o.result.text)}</p>`, sigs: [{ label: 'أخصائي الأشعة', name: 'د. حمزة' }, { label: 'ختم المستشفى', name: HOSP.name }], qr: 'HSP-PACS:' + o.id }); }
+});
+// نعاودوا الرسم بس لما طلبات الأشعة تتغير (باش التقرير اللي تكتب فيه ما يتمسحش)
+let sig = ''; AB.on(d => { const s = d.orders.filter(o => o.kind === 'rad').map(o => o.id + o.status).join(); if (s !== sig) { sig = s; render(); } }); render();
+</script>
+</body>
+</html>

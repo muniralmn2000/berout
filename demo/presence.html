@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الحضور بالموقع — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.tb{width:100%;border-collapse:collapse;font-size:13px}.tb td,.tb th{padding:9px 10px;border-bottom:1px solid #eef2f7;text-align:right;vertical-align:middle}.tb th{color:#6b7d99;font-weight:600;font-size:12px;background:#f7fafd;position:sticky;top:0}
+.tb tr:hover td{background:#fafcff}
+.st{display:inline-block;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600}
+.s-in{background:#e7f7ee;color:#0e7c4a}.s-late{background:#fff4e0;color:#9a5b00}.s-absent{background:#fdecec;color:#b42318}.s-off,.s-none{background:#f1f5fa;color:#8a9bb5}.s-extra{background:#eaf2fc;color:#1d5fb4}.s-notyet-late{background:#fff4e0;color:#9a5b00}.s-out{background:#eef2f7;color:#465a78}
+.fm{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 16px}.fm label{font-size:13px;font-weight:600;color:#33476a;display:block;margin-bottom:5px}.fm .full{grid-column:1/-1}.fm .input{width:100%}
+.ltr{direction:ltr;text-align:left}
+.sf{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.sf .it{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px #e6edf5}.sf img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#eef2f7;display:block;cursor:zoom-in}
+.sf .it div{padding:10px 12px;font-size:12.5px;line-height:1.7}.sf .it b{color:#0a1f44;font-size:13.5px}
+.bad-t{color:#b42318}.ok-t{color:#0e7c4a}
+.days{display:flex;gap:4px;flex-wrap:wrap}.days label{display:flex;align-items:center;gap:4px;font-size:12.5px;background:#f7fafd;border-radius:8px;padding:4px 8px;cursor:pointer}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.big-img{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:300;cursor:zoom-out}.big-img.open{display:grid}.big-img img{max-width:92vw;max-height:88vh;border-radius:16px}
+.pwlist{font:600 13px monospace;direction:ltr;text-align:left}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الحضور والانصراف بالموقع</h1><p>الموظف يسجّل من موبايله: الموقع داخل المستشفى + شبكة المستشفى + جهازه المعتمد + سيلفي. والتأخير والغياب والإضافي ينزلوا في الرواتب وحدهم.</p></div>
+      <div class="end"><div class="seg" id="tab">
+        <button data-v="now" class="on">الآن</button><button data-v="log">سجل موظف</button><button data-v="att">المحاولات والسيلفي</button><button data-v="dev">الأجهزة <em id="pd"></em></button><button data-v="sch">الدوام</button><button data-v="req">طلبات الموظفين <em id="rqc"></em></button><button data-v="acc">حسابات الموظفين</button><button data-v="set">الإعدادات</button>
+      </div></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div id="view"></div>
+  </main>
+</div>
+<div class="big-img" id="big"><img id="bigI" alt=""></div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+let V = 'now', B = null, C = null, LOGS = null, Q = { staff: '', month: Date.now() }, AF = '', EV = [];
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const ST = { in: 'حاضر', late: 'متأخر', absent: 'غياب', off: 'إجازة أسبوعية', none: 'ما سجلش', extra: 'يوم إضافي', 'notyet-late': 'ما سجلش — متأخر', out: 'انصرف' };
+const hm = t => t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
+const api = async (u, b) => { const r = await fetch('/api/presence/hr/' + u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
+const stOf = r => !r ? 'none' : r.in && r.out && r.st !== 'late' ? 'out' : r.st;
+async function load() {
+  B = await api('board');
+  if (!C) C = await api('settings');
+  const en = B.staff.filter(s => s.enrolled), c = k => en.filter(s => s.rep && s.rep.st === k).length, inNow = en.filter(s => s.rep && s.rep.in && !s.rep.out).length;
+  UI.kpis($('kpis'), [
+    ['user-check', 't-green', 'حاضرين الآن', inNow, `من ${en.length} موظف مسجّل`],
+    ['clock-alert', 't-amber', 'متأخرين اليوم', c('late') + c('notyet-late'), 'بعد السماح'],
+    ['user-x', 't-red', 'غياب اليوم', c('absent'), 'خلصت ورديتهم بدون تسجيل'],
+    ['shield-alert', B.rejectedToday ? 't-red' : 't-blue', 'محاولات مرفوضة', B.rejectedToday, 'اليوم'],
+  ]);
+  $('pd').textContent = B.pendingDevices || ''; $('rqc').textContent = B.openRequests || ''; render();
+}
+async function render() {
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
+  const en = B.staff.filter(s => s.enrolled);
+  if (V === 'now') {
+    if (!en.length) { $('view').innerHTML = `<div class="card"><div class="card-b" style="text-align:center;padding:40px;font-size:15px;line-height:2">ما فيش موظفين مسجّلين في الحضور بالموقع لسه.<br><button class="btn primary" data-v2="acc" style="margin-top:10px"><i data-lucide="users"></i>اعمل حسابات الموظفين</button></div></div>`; return UI.icons(); }
+    const order = { absent: 0, 'notyet-late': 1, late: 2, in: 3, out: 4, extra: 5, none: 6, off: 7 };
+    const list = en.slice().sort((a, b) => (order[stOf(a.rep)] ?? 9) - (order[stOf(b.rep)] ?? 9));
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="users"></i>الموظفين اليوم</h3><div class="tools end"><select class="input" id="fst" style="height:38px"><option value="">الكل</option>${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${AF === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn" data-x="pdfDay"><i data-lucide="file-text"></i>PDF</button><button class="btn" data-x="xlDay"><i data-lucide="sheet"></i>Excel</button></div></div>
+      <div style="overflow:auto;max-height:70vh"><table class="tb"><tr><th>الموظف</th><th>القسم</th><th>الوردية</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>مبكر</th><th>إضافي</th><th></th></tr>
+      ${list.filter(s => !AF || stOf(s.rep) === AF).map(s => { const r = s.rep || {}, k = stOf(r); return `<tr><td><b>${esc(s.name)}</b><br><small style="color:#8a9bb5">${s.id}</small></td><td>${esc(s.dept)}</td><td>${esc(s.sched.name)} ${s.sched.start}–${s.sched.end}</td><td><span class="st s-${k}">${ST[k] || k}</span></td><td>${hm(r.in)}</td><td>${hm(r.out)}</td><td>${r.st === 'late' ? r.late + ' د' : '—'}</td><td>${r.early ? r.early + ' د' : '—'}</td><td>${r.ot ? r.ot + ' د' : '—'}</td><td><button class="btn sm" data-log="${s.id}">السجل</button></td></tr>`; }).join('')}</table></div></div>`;
+  } else if (V === 'log') {
+    if (!Q.staff && en.length) Q.staff = en[0].id;
+    const mo = new Date(+Q.month), opts = [0, 1, 2, 3].map(i => new Date(new Date().getFullYear(), new Date().getMonth() - i, 15).getTime());
+    LOGS = Q.staff ? await api('month?staff=' + Q.staff + '&t=' + Q.month) : null;
+    const S = B.staff.find(s => s.id === Q.staff);
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="calendar-days"></i>سجل موظف</h3><div class="tools end"><select class="input" id="lst" style="height:38px">${en.map(s => `<option value="${s.id}" ${s.id === Q.staff ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select><select class="input" id="lmo" style="height:38px">${opts.map(t => `<option value="${t}" ${new Date(t).getMonth() === mo.getMonth() ? 'selected' : ''}>${HR_M(t)}</option>`).join('')}</select><button class="btn" data-x="pdfLog"><i data-lucide="file-text"></i>PDF</button><button class="btn" data-x="xlLog"><i data-lucide="sheet"></i>Excel</button></div></div>
+      ${LOGS ? `<div class="card-b"><div class="kpis" style="margin:0 0 12px">${[['حضور', LOGS.present, 't-green'], ['أيام تأخير', LOGS.lateDays + ' (' + LOGS.lateMin + ' د)', 't-amber'], ['غياب', LOGS.absent, 't-red'], ['خروج مبكر', LOGS.earlyMin + ' د', 't-amber'], ['إضافي', Math.round(LOGS.otMin / 60 * 10) / 10 + ' ساعة', 't-blue']].map(([l, v, t]) => `<div class="kpi"><div class="t">${l}<i class="${t}"><i data-lucide="calendar"></i></i></div><b>${v}</b></div>`).join('')}</div>
+      <div style="overflow:auto"><table class="tb"><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>مبكر</th><th>إضافي</th></tr>${LOGS.days.slice().reverse().map(d => { const x = new Date(d.t); return `<tr><td>${DAYS[x.getDay()]} ${x.getDate()}/${x.getMonth() + 1}</td><td><span class="st s-${d.st}">${ST[d.st] || d.st}</span></td><td>${hm(d.in)}</td><td>${hm(d.out)}</td><td>${d.st === 'late' ? d.late + ' د' : '—'}</td><td>${d.early ? d.early + ' د' : '—'}</td><td>${d.ot ? d.ot + ' د' : '—'}</td></tr>`; }).join('')}</table></div></div>` : '<div class="card-b">اختار موظف</div>'}</div>`;
+    $('lst') && ($('lst').onchange = e => { Q.staff = e.target.value; render(); }); $('lmo') && ($('lmo').onchange = e => { Q.month = +e.target.value; render(); });
+  } else if (V === 'att') {
+    EV = await api('events?from=' + (Date.now() - 3 * 864e5) + (AF === 'rej' ? '&ok=0' : ''));
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="camera"></i>كل المحاولات — آخر 3 أيام (مع السيلفي)</h3><div class="tools end"><select class="input" id="fat" style="height:38px"><option value="">الكل</option><option value="rej" ${AF === 'rej' ? 'selected' : ''}>المرفوضة بس</option></select></div></div>
+      <div class="card-b"><div class="sf">${EV.map(e => `<div class="it">${e.hasSelfie ? `<img loading="lazy" src="/api/presence/hr/selfie?id=${e.id}" data-big="${e.id}" alt="">` : '<div style="aspect-ratio:3/4;display:grid;place-items:center;background:#f1f5fa;color:#8a9bb5">بدون صورة</div>'}<div><b>${esc(e.name)}</b><br>${e.kind === 'in' ? 'حضور' : 'انصراف'} — ${new Date(e.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}<br>${e.ok ? '<span class="ok-t">✓ مقبول</span>' : `<span class="bad-t">✗ ${esc(e.reasons)}</span>`}<br><small style="color:#8a9bb5">دقة ${e.acc ? Math.round(e.acc) + ' م' : '—'} • بُعد ${e.dist != null ? Math.round(e.dist) + ' م' : '—'} • ${esc(e.ip)}</small></div></div>`).join('') || '<p style="color:#8a9bb5">ما فيش محاولات</p>'}</div></div></div>`;
+  } else if (V === 'dev') {
+    const D = await api('devices');
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="smartphone"></i>أجهزة الموظفين</h3></div><div style="overflow:auto"><table class="tb"><tr><th>الموظف</th><th>الجهاز</th><th>الحالة</th><th>تاريخ الطلب</th><th>آخر استخدام</th><th>القرار</th><th></th></tr>
+      ${D.map(d => `<tr style="${d.status === 'pending' ? 'background:#fffbf0' : ''}"><td><b>${esc(d.name || '')}</b><br><small style="color:#8a9bb5">${esc(d.staff_id)}</small></td><td style="max-width:260px;font-size:12px;color:#5d7090">${esc((d.ua || '').replace(/Mozilla\/5.0 /, '').slice(0, 90))}</td><td><span class="st ${d.status === 'approved' ? 's-in' : d.status === 'pending' ? 's-late' : 's-absent'}">${{ approved: 'معتمد', pending: 'ينتظر الموافقة', rejected: 'مرفوض' }[d.status]}</span></td><td>${new Date(d.created).toLocaleString('en-GB')}</td><td>${d.last ? AB.ago(d.last) : '—'}</td><td style="font-size:12px">${esc(d.decided_by || '')}</td>
+        <td>${d.status !== 'approved' ? `<button class="btn ok sm" data-dev="${d.id}" data-s="approved">اعتماد</button>` : ''}${d.status !== 'rejected' ? `<button class="btn danger sm" data-dev="${d.id}" data-s="rejected">رفض</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#8a9bb5">ما فيش أجهزة لسه — أول ما الموظف يسجّل من موبايله، جهازه يتربط بحسابه</td></tr>'}</table></div>
+      <div class="card-b" style="font-size:13px;color:#5d7090">أول جهاز يسجّل منه الموظف يتربط وحده. لو بدّل موبايله أو حاول يسجّل من موبايل ثاني، يطلع هنا طلب جديد ولازم تعتمده.</div></div>`;
+  } else if (V === 'sch') {
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="calendar-clock"></i>جداول الدوام والمناوبات</h3><div class="tools end"><span style="font-size:13px">للمحددين:</span><select class="input" id="bsh" style="height:38px">${C.shifts.map(s => `<option value="${s.id}">${esc(s.name)} ${s.start}–${s.end}</option>`).join('')}</select><button class="btn primary" data-x="bulk">تطبيق</button></div></div>
+      <div style="overflow:auto;max-height:70vh"><table class="tb"><tr><th><input type="checkbox" id="all"></th><th>الموظف</th><th>القسم</th><th>الوردية</th><th>أيام الدوام</th><th></th></tr>${B.staff.map(s => `<tr><td><input type="checkbox" class="pick" value="${s.id}"></td><td><b>${esc(s.name)}</b>${s.enrolled ? '' : ' <small style="color:#8a9bb5">(ما عندهش حساب)</small>'}</td><td>${esc(s.dept)}</td>
+        <td><select class="input" data-sh="${s.id}" style="height:36px">${C.shifts.map(x => `<option value="${x.id}" ${x.id === s.sched.shift ? 'selected' : ''}>${esc(x.name)} ${x.start}–${x.end}</option>`).join('')}</select></td>
+        <td><div class="days">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" data-day="${s.id}" value="${d}" ${s.sched.days.includes(d) ? 'checked' : ''}>${DAYS[d].replace('ال', '')}</label>`).join('')}</div></td><td><button class="btn sm ok" data-save="${s.id}">حفظ</button></td></tr>`).join('')}</table></div></div>`;
+  } else if (V === 'req') {
+    const RQ = await api('requests' + (AF === 'open' ? '?open=1' : '')); window.__RQ = RQ;
+    const SC = { new: 's-none', review: 's-late', approved: 's-in', done: 's-in', rejected: 's-absent' };
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="inbox"></i>طلبات وشكاوي الموظفين (من تطبيق الموظف)</h3><div class="tools end"><select class="input" id="frq" style="height:38px"><option value="">الكل</option><option value="open" ${AF === 'open' ? 'selected' : ''}>المفتوحة بس</option></select></div></div>
+      <div style="overflow:auto"><table class="tb"><tr><th>التاريخ</th><th>الموظف</th><th>النوع</th><th>الموضوع والتفاصيل</th><th>الحالة</th><th>الرد</th><th></th></tr>${RQ.map(r => `<tr style="${r.status === 'new' ? 'background:#f5f9ff' : ''}"><td style="white-space:nowrap">${new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td><b>${esc(r.name)}</b><br><small style="color:#8a9bb5">${esc(r.dept)}</small></td><td>${esc(r.typeName)}</td>
+        <td style="max-width:340px"><b>${esc(r.subject)}</b>${r.d_from ? '<br><small>من ' + r.d_from + ' لين ' + r.d_to + '</small>' : ''}${r.amount ? '<br><small>المبلغ: ' + UI.money(r.amount) + '</small>' : ''}<br><small style="color:#5d7090">${esc(r.text)}</small></td>
+        <td><span class="st ${SC[r.status] || 's-none'}">${esc(r.statusName)}</span></td><td style="max-width:220px;font-size:12.5px">${esc(r.reply || '—')}${r.replied_by ? '<br><small style="color:#8a9bb5">' + esc(r.replied_by) + '</small>' : ''}</td><td><button class="btn sm primary" data-ans="${r.id}">رد</button></td></tr>`).join('') || '<tr><td colspan="7" style="color:#8a9bb5">ما فيش طلبات لسه</td></tr>'}</table></div></div>`;
+  } else if (V === 'acc') {
+    const A = await fetch('/api/presence/hr/accounts').then(r => r.json()), have = new Set(A.map(a => a.staff_id));
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="key-round"></i>حسابات الموظفين (للتسجيل من الموبايل)</h3><div class="tools end"><button class="btn primary" data-x="mkAll"><i data-lucide="user-plus"></i>اعمل حسابات لكل الموظفين اللي ما عندهمش (${B.staff.length - have.size})</button></div></div>
+      <div class="card-b" style="font-size:13.5px;color:#5d7090;line-height:1.9">كل موظف يدخل باسم مستخدم = رقمه الوظيفي (مثلاً <b class="ltr" style="display:inline-block">e012</b>) وكلمة مرور مؤقتة، وأول ما يدخل يختار كلمة مرور خاصة بيه. الحساب يشوف صفحة التسجيل وسجله هو بس.</div>
+      <div style="overflow:auto;max-height:60vh"><table class="tb"><tr><th>الموظف</th><th>اسم المستخدم</th><th>الحالة</th><th>آخر دخول</th><th></th></tr>${B.staff.map(s => { const a = A.find(x => x.staff_id === s.id); return `<tr><td><b>${esc(s.name)}</b><br><small style="color:#8a9bb5">${esc(s.dept)}</small></td><td class="ltr">${a ? esc(a.username) : '—'}</td><td>${a ? (a.must_change ? '<span class="st s-late">كلمة مرور مؤقتة</span>' : '<span class="st s-in">مفعّل</span>') : '<span class="st s-none">ما عندهش حساب</span>'}</td><td>${a && a.last_login ? AB.ago(a.last_login) : '—'}</td><td>${a ? `<button class="btn sm" data-reset="${s.id}">كلمة مرور جديدة</button>` : `<button class="btn sm primary" data-mk="${s.id}">اعمل حساب</button>`}</td></tr>`; }).join('')}</table></div></div>`;
+  } else if (V === 'set') {
+    C = await api('settings');
+    $('view').innerHTML = `<section class="grid2"><div class="card"><div class="card-h"><h3><i data-lucide="map-pin"></i>موقع المستشفى</h3></div><div class="card-b"><div class="fm">
+        <div><label>خط العرض (Latitude)</label><input class="input ltr" id="lat" value="${C.lat ?? ''}" placeholder="32.88"></div><div><label>خط الطول (Longitude)</label><input class="input ltr" id="lng" value="${C.lng ?? ''}" placeholder="13.19"></div>
+        <div><label>نصف القطر المسموح (متر)</label><input class="input" type="number" id="radius" value="${C.radius}"></div><div><label>أسوأ دقة مقبولة للموقع (متر)</label><input class="input" type="number" id="maxAcc" value="${C.maxAcc}"></div>
+        <div class="full"><button class="btn" id="here"><i data-lucide="crosshair"></i>استخدم موقعي الحالي (وانت واقف وسط المستشفى)</button> <span id="hereR" style="font-size:12.5px;color:#5d7090"></span></div></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="wifi"></i>شبكة المستشفى</h3></div><div class="card-b"><div class="fm">
+        <div class="full"><label>عناوين الشبكة المسموحة (سطر لكل عنوان — يقبل نطاق مثل 192.168.1.0/24 أو IP عام)</label><textarea class="input ltr" id="ips" rows="4" style="height:auto;padding:10px;font-family:monospace">${esc(C.ips.join('\n'))}</textarea></div>
+        <div class="full" style="font-size:13px;color:#5d7090">عنوانك انت توا: <b class="ltr" style="display:inline-block">${esc(C.myIp)}</b> <button class="btn sm" id="addIp">أضف شبكتي الحالية</button></div>
+        <div class="full"><label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="trust" ${C.trustProxy ? 'checked' : ''}>السيرفر خلف Proxy (في السحابة) — خذ العنوان من X-Forwarded-For</label></div></div></div></div></section>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h3><i data-lucide="clock"></i>الدوام والحساب</h3></div><div class="card-b"><div class="fm">
+        <div><label>دقايق السماح قبل التأخير</label><input class="input" type="number" id="grace" value="${C.grace}"></div><div><label>سماح الخروج المبكر (دقايق)</label><input class="input" type="number" id="earlyGrace" value="${C.earlyGrace}"></div>
+        <div><label>أقل إضافي يتحسب (دقايق)</label><input class="input" type="number" id="otMin" value="${C.otMin}"></div><div><label>مدة حفظ صور السيلفي (أيام)</label><input class="input" type="number" id="selfieDays" value="${C.selfieDays}"></div>
+        <div class="full"><label>الورديات (سطر لكل وردية: الرمز | الاسم | البداية | النهاية)</label><textarea class="input ltr" id="shifts" rows="4" style="height:auto;padding:10px;font-family:monospace">${esc(C.shifts.map(s => [s.id, s.name, s.start, s.end].join(' | ')).join('\n'))}</textarea></div>
+        <div><label>الوردية الافتراضية</label><select class="input" id="defShift">${C.shifts.map(s => `<option value="${s.id}" ${s.id === C.defShift ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+        <div class="full"><label>أيام الدوام الافتراضية</label><div class="days">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" class="dd" value="${d}" ${C.defDays.includes(d) ? 'checked' : ''}>${DAYS[d]}</label>`).join('')}</div></div></div>
+        <button class="btn ok" id="saveSet" style="margin-top:14px"><i data-lucide="save"></i>حفظ الإعدادات</button></div></div>`;
+  }
+  UI.icons();
+}
+const HR_M = t => ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'][new Date(t).getMonth()] + ' ' + new Date(t).getFullYear();
+function showPws(list, title) {
+  UI.modal('key-round', 't-amber', title, list.length + ' حساب — اطبعها ووزّعها باليد', `<p style="font-size:13px;color:#b42318;margin-bottom:8px">كلمات المرور هذي ما تطلعش مرة ثانية — اطبع PDF قبل ما تسكّر.</p><div style="max-height:50vh;overflow:auto"><table class="tb"><tr><th>الموظف</th><th>اسم المستخدم</th><th>كلمة المرور</th></tr>${list.map(a => `<tr><td>${esc(a.name)}</td><td class="pwlist">${esc(a.username)}</td><td class="pwlist">${esc(a.pw)}</td></tr>`).join('')}</table></div>`,
+    '<button class="btn ok" id="pwPdf"><i data-lucide="printer"></i>اطبع PDF</button><button class="btn" data-x>سكّر</button>');
+  $('pwPdf').onclick = () => PDF.doc({ file: 'حسابات-الموظفين.pdf', title: 'حسابات تسجيل الحضور', subtitle: 'سلّم كل موظف حسابه باليد — يغيّر كلمة المرور أول ما يدخل', no: 'ACC-' + new Date().toISOString().slice(0, 10), party: [['الرابط', location.origin + '/checkin.html']], table: { head: ['الموظف', 'القسم', 'اسم المستخدم', 'كلمة المرور المؤقتة'], rows: list.map(a => [a.name, a.dept || '', a.username, a.pw]) } });
+}
+function dayRows() { return B.staff.filter(s => s.enrolled).map(s => { const r = s.rep || {}; return [s.id, s.name, s.dept, s.sched.name, ST[stOf(r)] || '', hm(r.in), hm(r.out), r.st === 'late' ? r.late : 0, r.early || 0, r.ot || 0]; }); }
+const DH = ['الرقم', 'الموظف', 'القسم', 'الوردية', 'الحالة', 'حضور', 'انصراف', 'تأخير (د)', 'مبكر (د)', 'إضافي (د)'];
+document.addEventListener('click', async e => {
+  const im = e.target.closest('[data-big]'); if (im) { $('bigI').src = im.src; return $('big').classList.add('open'); }
+  if (e.target.closest('#big')) return $('big').classList.remove('open');
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.v || b.dataset.v2) { V = b.dataset.v || b.dataset.v2; AF = ''; return render(); }
+    if (b.dataset.log) { Q.staff = b.dataset.log; V = 'log'; return render(); }
+    if (b.dataset.ans) {
+      const r = window.__RQ.find(x => x.id == b.dataset.ans);
+      UI.modal('message-square-reply', 't-blue', 'رد على ' + r.typeName, r.name + ' — ' + r.subject,
+        '<p style="font-size:13.5px;color:#465a78;line-height:1.8;margin-bottom:10px">' + esc(r.text || '') + '</p><label style="font-size:13px;font-weight:600">الحالة</label><select class="input" id="ansS" style="width:100%">' + [['review', 'قيد المراجعة'], ['approved', 'مقبول'], ['rejected', 'مرفوض'], ['done', 'تم']].map(([k, v]) => '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select><label style="font-size:13px;font-weight:600;display:block;margin-top:10px">الرد (يوصل للموظف في تطبيقه)</label><textarea class="input" id="ansT" rows="4" style="width:100%;height:auto;padding:10px">' + esc(r.reply || '') + '</textarea>',
+        '<button class="btn ok" id="ansOk">إرسال الرد</button><button class="btn" data-x>إلغاء</button>');
+      $('ansOk').onclick = async () => { await api('requests', { id: r.id, status: $('ansS').value, reply: $('ansT').value }); UI.close(); UI.toast('✓ انبعت الرد للموظف'); load(); };
+      return;
+    }
+    if (b.dataset.dev) { await api('devices', { id: +b.dataset.dev, status: b.dataset.s }); UI.toast(b.dataset.s === 'approved' ? '✓ اتعتمد الجهاز' : 'اترفض الجهاز'); return load(); }
+    if (b.dataset.save) { const id = b.dataset.save, days = [...document.querySelectorAll(`[data-day="${id}"]:checked`)].map(x => +x.value); await api('sched', { id, shift: document.querySelector(`[data-sh="${id}"]`).value, days }); UI.toast('✓ اتحفظ الدوام'); return load(); }
+    if (b.dataset.x === 'bulk') { const ids = [...document.querySelectorAll('.pick:checked')].map(x => x.value); if (!ids.length) return UI.toast('اختار موظفين'); await api('sched', { ids, shift: $('bsh').value }); UI.toast('✓ اتطبق على ' + ids.length + ' موظف'); return load(); }
+    if (b.dataset.mk || b.dataset.x === 'mkAll') { if (b.dataset.x === 'mkAll' && !confirm('نعملوا حسابات لكل الموظفين اللي ما عندهمش؟')) return; const r = await api('accounts', { ids: b.dataset.mk ? [b.dataset.mk] : null }); if (r.created.length) showPws(r.created.map(a => Object.assign(a, { dept: (B.staff.find(s => s.id === a.id) || {}).dept })), 'حسابات جديدة'); else UI.toast('كل الموظفين عندهم حسابات'); return load(); }
+    if (b.dataset.reset) { if (!confirm('كلمة مرور مؤقتة جديدة؟ القديمة توقف.')) return; const r = await api('accounts', { reset: b.dataset.reset }); showPws([r.reset], 'كلمة مرور جديدة'); return; }
+    if (b.dataset.x === 'pdfDay') return PDF.doc({ file: 'الحضور-' + new Date().toISOString().slice(0, 10) + '.pdf', title: 'كشف الحضور اليومي', subtitle: new Date().toLocaleDateString('en-GB'), no: 'ATT-' + new Date().toISOString().slice(0, 10), table: { head: DH.slice(1), rows: dayRows().map(r => r.slice(1)) } });
+    if (b.dataset.x === 'xlDay') return PDF.xlsx('الحضور-' + new Date().toISOString().slice(0, 10) + '.xlsx', [{ name: 'اليوم', rows: [DH, ...dayRows()] }]);
+    if (b.dataset.x === 'pdfLog' || b.dataset.x === 'xlLog') { const S = B.staff.find(s => s.id === Q.staff), rows = LOGS.days.map(d => { const x = new Date(d.t); return [DAYS[x.getDay()] + ' ' + x.getDate() + '/' + (x.getMonth() + 1), ST[d.st] || d.st, hm(d.in), hm(d.out), d.st === 'late' ? d.late : 0, d.early || 0, d.ot || 0]; }), head = ['اليوم', 'الحالة', 'حضور', 'انصراف', 'تأخير (د)', 'مبكر (د)', 'إضافي (د)'];
+      return b.dataset.x === 'pdfLog' ? PDF.doc({ file: 'سجل-' + S.name + '.pdf', title: 'سجل الحضور الشهري', subtitle: HR_M(Q.month), no: S.id, party: [['الموظف', S.name], ['القسم', S.dept], ['حضور', LOGS.present + ' يوم'], ['غياب', LOGS.absent + ' يوم'], ['تأخير', LOGS.lateMin + ' دقيقة'], ['إضافي', Math.round(LOGS.otMin / 60 * 10) / 10 + ' ساعة']], table: { head, rows } }) : PDF.xlsx('سجل-' + S.name + '.xlsx', [{ name: S.name, rows: [head, ...rows] }]); }
+    if (b.id === 'here') { $('hereR').textContent = '⏳ نحددوا…'; navigator.geolocation.getCurrentPosition(p => { $('lat').value = p.coords.latitude.toFixed(6); $('lng').value = p.coords.longitude.toFixed(6); $('hereR').textContent = `✓ دقة ${Math.round(p.coords.accuracy)} متر — اضغط حفظ`; }, er => { $('hereR').textContent = 'ما قدرناش — ' + (window.isSecureContext ? 'اسمح بالموقع' : 'افتح الرابط الآمن https'); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); return; }
+    if (b.id === 'addIp') { const ip = C.myIp, net = /^\d+\.\d+\.\d+\.\d+$/.test(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) ? ip.split('.').slice(0, 3).join('.') + '.0/24' : ip; if (!$('ips').value.split('\n').includes(net)) $('ips').value = ($('ips').value.trim() + '\n' + net).trim(); return UI.toast('انضاف ' + net + ' — اضغط حفظ'); }
+    if (b.id === 'saveSet') {
+      const shifts = $('shifts').value.split('\n').map(l => l.split('|').map(s => s.trim())).filter(x => x.length >= 4).map(([id, name, start, end]) => ({ id, name, start, end }));
+      C = await api('settings', { lat: $('lat').value, lng: $('lng').value, radius: $('radius').value, maxAcc: $('maxAcc').value, ips: $('ips').value.split('\n'), trustProxy: $('trust').checked, grace: $('grace').value, earlyGrace: $('earlyGrace').value, otMin: $('otMin').value, selfieDays: $('selfieDays').value, shifts, defShift: $('defShift').value, defDays: [...document.querySelectorAll('.dd:checked')].map(x => +x.value) });
+      UI.toast('✓ اتحفظت الإعدادات'); return load();
+    }
+  } catch (err) { UI.toast('⚠ ' + err.message); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'fst' || e.target.id === 'fat' || e.target.id === 'frq') { AF = e.target.value; render(); } if (e.target.id === 'all') document.querySelectorAll('.pick').forEach(x => x.checked = e.target.checked); });
+load(); setInterval(() => { if ((V === 'now') && !document.querySelector('#modal.open')) load(); }, 30000);
+</script>
+</body>
+</html>

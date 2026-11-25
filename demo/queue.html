@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-audience="guest">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شاشة الانتظار — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#062a35;color:#fff;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+svg.lucide{width:22px;height:22px;stroke-width:1.8}
+header{display:flex;align-items:center;gap:16px;padding:22px 36px}
+header .lm{width:52px;height:52px;border-radius:15px;background:#1d5fb4;display:grid;place-items:center}
+header b{font-size:24px;display:block}
+header small{opacity:.6;font-size:14px}
+header .clk{margin-inline-start:auto;text-align:left}
+header .clk b{font-size:40px;font-weight:700;letter-spacing:.02em}
+main{flex:1;display:grid;grid-template-columns:1.05fr 1.4fr;gap:24px;padding:0 36px 24px;min-height:0}
+.now{background:linear-gradient(160deg,#1d5fb4,#102c5e);border-radius:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;position:relative;overflow:hidden;text-align:center}
+.now::before{content:'';position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.12),transparent 65%);top:-160px;left:-160px}
+.now .l{font-size:22px;opacity:.85}
+.now .n{font-size:clamp(80px,11vw,170px);font-weight:800;line-height:1;letter-spacing:.03em;direction:ltr}
+.now .r{font-size:30px;font-weight:600;display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.14);padding:10px 24px;border-radius:18px}
+.now .r svg{width:30px;height:30px}
+.now .d{font-size:20px;opacity:.8}
+.now.flash{animation:fl 1s 3}
+@keyframes fl{50%{background:linear-gradient(160deg,#f59e0b,#b45309)}}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start;overflow:hidden}
+.c{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:16px 20px;display:flex;align-items:center;gap:16px}
+.c .no{font-size:38px;font-weight:800;min-width:150px;color:#8ec0f0;letter-spacing:.02em;direction:ltr;text-align:right}
+.c b{font-size:19px;display:block}
+.c small{font-size:14.5px;opacity:.6}
+.c .w{margin-inline-start:auto;text-align:center;font-size:13px;opacity:.7}
+.c .w b{font-size:24px;opacity:1}
+.c.hot{border-color:#fbbf24;background:rgba(251,191,36,.12)}
+footer{background:#041e26;height:54px;overflow:hidden;white-space:nowrap;font-size:19px;position:relative}
+footer .tag{position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;background:#1d5fb4;padding:0 22px;font-weight:600;z-index:2;box-shadow:-20px 0 30px #041e26}
+footer .mv{position:absolute;right:0;top:0;line-height:54px;animation:mq 70s linear infinite}
+@keyframes mq{from{transform:translateX(-100vw)}to{transform:translateX(100%)}}
+.snd{position:fixed;inset:0;background:rgba(4,30,38,.85);display:grid;place-items:center;z-index:50;cursor:pointer}
+.snd div{background:#fff;color:#0f172a;border-radius:20px;padding:24px 34px;font-size:18px;font-weight:600;display:flex;gap:12px;align-items:center}
+</style>
+</head>
+<body>
+<header><span class="lm"><svg viewBox="0 0 40 40" width="30" height="30" fill="none"><path d="M16 8h8v8h8v8h-8v8h-8v-8H8v-8h8z" stroke="#fff" stroke-width="2.8" stroke-linejoin="round"/></svg></span><div><b id="hn"></b><small>العيادات الخارجية — الدور الأرضي</small></div><div class="clk"><b id="clk"></b><small id="dt" style="display:block"></small></div></header>
+<main><section class="now" id="now"></section><section class="grid" id="grid"></section></main>
+<footer><span class="tag">نصائح صحية</span><span class="mv">احجز موعدك من تطبيق المستشفى وادخل بدون طابور • اشرب 8 أكواب مويه يومياً • الرجاء وضع الهاتف على الصامت داخل العيادات • نتائج التحاليل توصلك على التطبيق والواتساب • خط الطوارئ والإسعاف 1415 متاح 24 ساعة • المشي نص ساعة يومياً يحمي القلب ويضبط السكر • التطعيم ضد الإنفلونزا متوفر في عيادة الباطنة</span></footer>
+<div class="snd" id="snd"><div><i data-lucide="volume-2"></i>اضغط لتشغيل الصوت والنداء</div></div>
+<script>
+const $ = id => document.getElementById(id);
+$('hn').textContent = HOSP.name; UI.clock($('clk')); $('dt').textContent = new Date().toLocaleDateString('ar-LY', { weekday: 'long', day: 'numeric', month: 'long' });
+let lastId = null, sound = false;
+$('snd').onclick = () => { sound = true; $('snd').remove(); UI.say('مرحباً بكم في ' + HOSP.name); };
+function render() {
+  const d = AB.read(), today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey());
+  const a = d.announce.filter(x => AB.todayKey(x.at) === AB.todayKey()).slice(-1)[0];
+  $('now').innerHTML = a ? `<div class="l">الرقم</div><div class="n">${a.no}</div><div class="r"><i data-lucide="door-open"></i>غرفة ${a.room}</div><div class="d">${a.doctor} — ${a.dept}</div>` : '<div class="l">أهلاً وسهلاً</div><div class="d">الأرقام تطلع هنا أول بأول</div>';
+  const docs = HD.DOCTORS.filter(D => today.some(b => b.doctor === D.id));
+  $('grid').innerHTML = docs.slice(0, 10).map(D => { const c = today.find(b => b.doctor === D.id && b.status === 'in'), w = today.filter(b => b.doctor === D.id && b.status === 'waiting').length;
+    return `<div class="c ${a && c && c.ticket === a.no && Date.now() - a.at < 20000 ? 'hot' : ''}"><span class="no">${c ? c.ticket : '—'}</span><div><b>${D.name}</b><small>${HD.dept(D.dept).name} • غرفة ${D.room}</small></div><div class="w"><b>${w}</b><br>ينتظروا</div></div>`; }).join('');
+  if (a && a.id !== lastId) { if (lastId !== null) { $('now').classList.remove('flash'); void $('now').offsetWidth; $('now').classList.add('flash'); if (sound) { UI.beep(988); setTimeout(() => UI.say(`الرقم ${a.no.split('-')[0]} ${+a.no.split('-')[1]}، تفضل لغرفة ${a.room}`), 600); } } lastId = a.id; }
+  UI.icons();
+}
+AB.on(render); setInterval(render, 5000); render();
+</script>
+</body>
+</html>
