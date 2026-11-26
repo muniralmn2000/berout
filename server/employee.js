@@ -22,10 +22,11 @@ module.exports = function (ctx) {
   const staff = id => (HD.STAFF || []).find(s => s.id === id);
   function payslip(id) {
     const S = staff(id); if (!S) return null;
-    const d = { att: getKv('att') || {}, payroll: getKv('payroll') || {}, attReal: getKv('attReal') };
+    // seeded: في التشغيل الفعلي المحرك يحسب من البيانات الحقيقية بس (نفس شاشة الرواتب)
+    const d = { att: getKv('att') || {}, payroll: getKv('payroll') || {}, attReal: getKv('attReal'), seeded: getKv('seeded') };
     const p = engine().pay(S, d), M = p.M;
     return { month: engine().monthName(), base: S.base, earn: p.earn, ded: p.ded, gross: p.gross, dsum: p.dsum, net: p.net, bank: S.bank || '', iban: S.iban || '',
-      days: { present: M.present, absent: M.absent, late: M.lateDays, lateMin: M.lateMin, earlyMin: M.earlyMin || 0, ot: M.ot, leave: M.leave, real: !!M.real } };
+      days: { present: M.present, absent: M.absent, late: M.lateDays, lateMin: M.lateMin, earlyMin: M.earlyMin || 0, ot: M.ot, leave: M.leave, excused: M.excused || 0, nodata: M.nodata || 0, real: !!M.real } };
   }
   function profile(id) {
     const S = staff(id); if (!S) return null;
@@ -55,6 +56,13 @@ module.exports = function (ctx) {
     const st = STATUS[b.status] ? b.status : r.status;
     db.prepare('UPDATE emp_requests SET status=?, reply=?, replied_by=?, replied_at=? WHERE id=?').run(st, clean(b.reply, 1000) || r.reply, by.name || by.username, Date.now(), r.id);
     audit(by, 'emp-request', 'hr', `${TYPES[r.type]} #${r.id} ← ${STATUS[st]}`);
+    // طلب إجازة اتقبل (أو اتلغى/اترفض بعد القبول): أيامه تنزل "إجازة" في الحضور والرواتب بدل غياب — أو تتشال
+    const OK = ['approved', 'done'];
+    if (r.type === 'leave' && OK.includes(st) !== OK.includes(r.status)) {
+      const S = staff(r.staff_id) || {};
+      try { const P = ctx.PRES || require('./presence.js').current; if (P) { P.refresh([r.staff_id]); P.publishDuty(); } } catch (e) { console.error('leave refresh', e.message); }
+      log(OK.includes(st) ? 'calendar-check' : 'calendar-x', OK.includes(st) ? `إجازة معتمدة: ${S.name || r.staff_id} من ${r.d_from} لين ${r.d_to} — ما تتحسبش غياب` : `إلغاء إجازة: ${S.name || r.staff_id} (${r.d_from} — ${r.d_to})`, 'hr');
+    }
     return { ok: true };
   }
   /* رصيد الإجازات السنوية: المستحق من الإعدادات (افتراضي 30 يوم) — المأخوذ = الإجازات المقبولة هذا العام */

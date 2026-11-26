@@ -43,12 +43,35 @@ module.exports = function (ctx) {
     return today;
   }
 
-  /* ===== تقرير يوم لموظف ===== */
-  function dayReport(id, d0, now = Date.now()) {
+  /* بصمات أجهزة ZKTeco وملفات الاستيراد (جدول att_raw — integrations.js يربط كل بصمة بالموظف في staff_id) */
+  let rawQ = null;
+  const rawPunches = (id, a, b) => { try { rawQ = rawQ || db.prepare('SELECT at FROM att_raw WHERE staff_id=? AND done=1 AND at BETWEEN ? AND ? ORDER BY at'); return rawQ.all(id, a, b).map(r => r.at); } catch (e) { return []; } };
+  /* الإجازات المعتمدة (طلبات الموظفين اللي وافقت عليها شؤون العاملين) — المصدر جدول emp_requests، فالرفض أو الإلغاء يشيلها وحده */
+  const ymd = t => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const leaveRow = r => ({ id: r.id, from: r.d_from, to: r.d_to, why: r.subject && r.subject !== 'طلب إجازة' ? r.subject : 'إجازة معتمدة', paid: true });
+  const LEAVE_SQL = "SELECT id, staff_id, subject, d_from, d_to FROM emp_requests WHERE type='leave' AND status IN ('approved','done') AND d_from IS NOT NULL AND d_to IS NOT NULL AND d_to >= ?";
+  const leavesOf = (id, since = '0000') => { try { return db.prepare(LEAVE_SQL + ' AND staff_id=? ORDER BY d_from').all(since, id).map(leaveRow); } catch (e) { return []; } };
+  function allLeaves(since) { const out = {}; try { for (const r of db.prepare(LEAVE_SQL + ' ORDER BY d_from').all(since)) (out[r.staff_id] = out[r.staff_id] || []).push(leaveRow(r)); } catch (e) {} return out; }
+  const leaveOn = (list, t) => { const k = ymd(t); return (list || []).find(x => x.from <= k && k <= x.to) || null; };
+  const isEnrolled = id => !!db.prepare('SELECT 1 FROM users WHERE staff_id=? AND active=1').get(id);
+
+  /* ===== تقرير يوم لموظف =====
+     o.fp = موظف بالبصمة بس (ما عندهش حساب حضور بالموقع): اليوم اللي ما بصمش فيه يطلع 'nodata' مش غياب
+     o.leaves = إجازاته المعتمدة (لو ما تبعتتش تنقرا من قاعدة البيانات) */
+  function dayReport(id, d0, now = Date.now(), o = {}) {
     const sc = sched(id), w = shiftWin(sc, d0), wd = new Date(d0).getDay(), scheduled = sc.days.includes(wd);
+    const fp = o.fp != null ? o.fp : !isEnrolled(id);
     const ev = db.prepare('SELECT kind, at FROM presence_events WHERE staff_id=? AND ok=1 AND at BETWEEN ? AND ? ORDER BY at').all(id, w.from, w.to);
-    const ins = ev.filter(e => e.kind === 'in'), inT = ins.length ? ins[0].at : null, outs = ev.filter(e => e.kind === 'out' && (!inT || e.at > inT)), outT = outs.length ? outs[outs.length - 1].at : null;
+    const raw = rawPunches(id, w.from, w.to);
+    // أول دخول وآخر خروج في اليوم — من الموقع أو من جهاز البصمة (بصمة الجهاز خلال نص ساعة من الدخول ما تتحسبش خروج)
+    const ins = ev.filter(e => e.kind === 'in'); let inT = ins.length ? ins[0].at : null;
+    if (raw.length && (!inT || raw[0] < inT)) inT = raw[0];
+    const outs = ev.filter(e => e.kind === 'out' && (!inT || e.at > inT)).map(e => e.at).concat(inT ? raw.filter(t => t - inT > 30 * 60000) : []);
+    const outT = outs.length ? Math.max(...outs) : null;
     const r = { t: d0, key: dayKey(d0), scheduled, shift: sc.name, start: sc.start, end: sc.end, in: inT, out: outT, late: 0, early: 0, ot: 0, st: 'none' };
+    if (raw.length) r.via = ev.length ? 'موقع + بصمة' : 'جهاز البصمة';
+    const lv = !inT && scheduled ? leaveOn(o.leaves || leavesOf(id), d0) : null;
+    if (lv) { r.st = 'leave'; r.why = lv.why; return r; } // إجازة معتمدة — ما يتحسبش غياب
     if (!inT && w.e < enrolledAt(id)) return r; // قبل ما يتسجّل في الحضور بالموقع — ما يتحسبش غياب
     if (!scheduled && !inT) { r.st = 'off'; return r; }
     if (inT) {
@@ -56,27 +79,51 @@ module.exports = function (ctx) {
       r.st = r.late > sc.grace ? 'late' : 'in';
       if (outT) { const c = cfg(); if (outT < w.e - c.earlyGrace * 60000) r.early = Math.round((w.e - outT) / 60000); const ot = Math.round((outT - w.e) / 60000); if (ot >= c.otMin) r.ot = ot; }
       if (!scheduled) { r.st = 'extra'; r.late = 0; r.early = 0; r.ot = outT ? Math.round((outT - inT) / 60000) : 0; }
-    } else if (now > w.e) r.st = 'absent';
-    else if (now > w.s + sc.grace * 60000) r.st = 'notyet-late';
+    } else if (now > w.e) r.st = fp ? 'nodata' : 'absent';
+    else if (now > w.s + sc.grace * 60000) r.st = fp ? 'none' : 'notyet-late';
     return r;
   }
   // المسجّلين في الحضور بالموقع = الموظفين اللي عندهم حساب
   const enrolled = () => db.prepare("SELECT staff_id FROM users WHERE staff_id IS NOT NULL AND active=1").all().map(r => r.staff_id);
   const enrolledAt = id => { const r = db.prepare('SELECT MIN(created) c FROM users WHERE staff_id=?').get(id); return r && r.c ? r.c : 0; };
   /* ملخص الشهر لكل الموظفين المسجلين ← يتحفظ في المخزن باش شاشة الرواتب والحضور تقراه */
-  function monthSummary(id, now = Date.now()) {
+  function monthSummary(id, now = Date.now(), en) {
     const x = new Date(now), first = new Date(x.getFullYear(), x.getMonth(), 1).getTime(), days = [];
-    for (let t = first; t <= dayStart(now); t += 864e5) { const t0 = dayStart(t + 36e5); days.push(dayReport(id, t0, now)); }
-    const sum = (k, f) => days.reduce((s, d) => s + (f ? f(d) : d[k] || 0), 0);
-    return { days: days.map(d => ({ t: d.t, st: d.st, late: d.late, early: d.early, ot: d.ot, in: d.in, out: d.out })), lateMin: sum('late', d => d.st === 'late' ? d.late : 0), earlyMin: sum('early'), otMin: sum('ot'),
-      absent: days.filter(d => d.st === 'absent').length, present: days.filter(d => ['in', 'late', 'extra'].includes(d.st)).length, lateDays: days.filter(d => d.st === 'late').length };
+    const o = { fp: !(en || new Set(enrolled())).has(id), leaves: leavesOf(id, ymd(first)) };
+    for (let t = first; t <= dayStart(now); t += 864e5) { const t0 = dayStart(t + 36e5); days.push(dayReport(id, t0, now, o)); }
+    const sum = (k, f) => days.reduce((s, d) => s + (f ? f(d) : d[k] || 0), 0), sc = sched(id), night = hm(sc.end) <= hm(sc.start);
+    const present = days.filter(d => ['in', 'late', 'extra'].includes(d.st)).length;
+    return { days: days.map(d => { const v = { t: d.t, st: d.st, late: d.late, early: d.early, ot: d.ot, in: d.in, out: d.out, scheduled: d.scheduled }; if (d.why) v.why = d.why; return v; }), lateMin: sum('late', d => d.st === 'late' ? d.late : 0), earlyMin: sum('early'), otMin: sum('ot'),
+      absent: days.filter(d => d.st === 'absent').length, present, lateDays: days.filter(d => d.st === 'late').length,
+      leave: days.filter(d => d.st === 'leave').length, nodata: days.filter(d => d.st === 'nodata').length, nights: night ? present : 0, fp: o.fp };
+  }
+  // اللي عندهم سجل حقيقي هذا الشهر = المسجلين في الحضور بالموقع + اللي وصلت بصماتهم من أجهزة البصمة أو ملف الاستيراد
+  function tracked(first) {
+    const s = new Set(enrolled());
+    try { for (const r of db.prepare('SELECT DISTINCT staff_id FROM att_raw WHERE staff_id IS NOT NULL AND done=1 AND at >= ?').all(first)) s.add(r.staff_id); } catch (e) {}
+    return s;
   }
   function refresh(ids) {
-    const now = Date.now(), m = new Date(now), key = m.getFullYear() + '-' + (m.getMonth() + 1);
-    const cur = getKv('attReal'); const out = cur && cur.month === key ? cur : { month: key, staff: {} };
-    (ids || enrolled()).forEach(id => { out.staff[id] = monthSummary(id, now); });
-    Object.keys(out.staff).forEach(id => { if (!enrolled().includes(id)) delete out.staff[id]; });
+    const now = Date.now(), m = new Date(now), key = m.getFullYear() + '-' + (m.getMonth() + 1), first = new Date(m.getFullYear(), m.getMonth(), 1).getTime();
+    const cur = getKv('attReal'); const out = cur && cur.month === key && cur.staff ? cur : { month: key, staff: {} };
+    if (out !== cur) ids = null; // شهر جديد — نعاودوا الحساب للكل
+    const T = tracked(first), en = new Set(enrolled());
+    (ids || [...T]).forEach(id => { if (T.has(id)) out.staff[id] = monthSummary(id, now, en); else delete out.staff[id]; });
+    Object.keys(out.staff).forEach(id => { if (!T.has(id)) delete out.staff[id]; });
+    out.leaves = allLeaves(ymd(first)); // { E012: [{ id, from, to, why, paid }] } — شاشة الرواتب والحضور تقراها (js/hr.js)
     out.updated = now; setKv('attReal', out);
+    syncLeaveAtt(out.leaves, now);
+  }
+  // لوحة الحضور اليومية (att): اللي في إجازة معتمدة اليوم ومش مسجل حاجة يطلع "إجازة" — ويتشال لو الإجازة اتلغت
+  function syncLeaveAtt(leaves, now = Date.now()) {
+    const att = getKv('att') || {}, k = dayKey(now), d0 = dayStart(now); let ch = false;
+    for (const S of HD.STAFF || []) {
+      const a = att[S.id], lv0 = leaveOn(leaves[S.id], d0), lv = lv0 && sched(S.id).days.includes(new Date(d0).getDay()) ? lv0 : null;
+      if (lv && (!a || a.day !== k)) { att[S.id] = { day: k, status: 'leave', why: lv.why, auto: 1 }; ch = true; }
+      else if (lv && a.auto && a.status === 'leave' && a.why !== lv.why) { a.why = lv.why; ch = true; }
+      else if (!lv && a && a.auto && a.status === 'leave') { delete att[S.id]; ch = true; }
+    }
+    if (ch) setKv('att', att);
   }
   /* ===== لوحة "الطاقم الموجود الآن" — تنبعت لكل الشاشات (الاستقبال، الأقسام، الإدارة، حجز المريض) =====
      المصدر: البصمة من التطبيق للموظفين المسجلين، وغير هكي سجل الحضور اليومي (أجهزة البصمة والـ QR) */
@@ -87,7 +134,7 @@ module.exports = function (ctx) {
       if (en.has(S.id)) {
         const sc = sched(S.id), r = dayReport(S.id, currentDay(sc, now), now);
         inT = r.in; outT = r.out; late = r.st === 'late' ? r.late : 0;
-        st = r.in ? (r.out ? 'out' : 'in') : r.st === 'off' ? 'off' : r.st === 'absent' ? 'absent' : 'none';
+        st = r.in ? (r.out ? 'out' : 'in') : r.st === 'off' ? 'off' : r.st === 'absent' ? 'absent' : r.st === 'leave' ? 'leave' : 'none';
       } else {
         const a = att[S.id];
         if (a && a.day === today) { inT = a.in || null; outT = a.out || null; late = a.late || 0; st = a.status === 'out' ? 'out' : a.status === 'in' || a.status === 'late' ? 'in' : a.status === 'absent' ? 'absent' : a.status === 'leave' ? 'leave' : 'none'; }
@@ -232,5 +279,8 @@ module.exports = function (ctx) {
     const [y, m, dd] = String(d).split('-').map(Number), d0 = new Date(y, m - 1, dd).getTime(), now = Date.now();
     return enrolled().map(id => { const S = staff(id) || {}, sc = sched(id); return Object.assign({ id, name: S.name || id, dept: S.dept || '', shiftName: sc.name }, dayReport(id, d0, now)); });
   }
-  return { publishDuty, dayAll, cfg, saveCfg, punch, me, board, events, selfiePath, devices, decide, setSched, sched, makeAccounts, resetEmp, accounts, monthOf, clientIp, refresh };
+  const api = { publishDuty, dayAll, cfg, saveCfg, punch, me, board, events, selfiePath, devices, decide, setSched, sched, makeAccounts, resetEmp, accounts, monthOf, clientIp, refresh, leavesOf };
+  // employee.js و integrations.js يوصلوا للنسخة الشغالة من هنا (require('./presence.js').current) باش يحدّثوا سجل الحضور
+  module.exports.current = api;
+  return api;
 };

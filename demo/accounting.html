@@ -31,14 +31,14 @@
   <aside class="side" id="side"></aside>
   <main class="page">
     <header class="ph"><div><h1>المحاسبة والأرباح</h1><p>كل فاتورة وكل مصروف يتقيد في الحسابات وحده — الأرباح لكل قسم، ونسب الأطباء، والتدفق النقدي</p></div>
-      <div class="end"><div class="seg"><button class="on">نوفمبر</button><button onclick="UI.toast('أكتوبر: دخل 2.65 مليون • صافي ربح 930 ألف')">أكتوبر</button><button onclick="UI.toast('السنة لحد توا: دخل 26.2 مليون • صافي ربح 8.4 مليون')">السنة</button></div><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>Excel</button><button class="btn primary" id="pdf"><i data-lucide="file-down"></i>قائمة الدخل PDF</button></div></header>
+      <div class="end"><div class="seg" id="per"></div><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>Excel</button><button class="btn primary" id="pdf"><i data-lucide="file-down"></i>قائمة الدخل PDF</button></div></header>
     <section class="kpis" id="kpis"></section>
     <section class="g-21" style="margin-bottom:16px">
       <div class="card"><div class="card-h"><h3><i data-lucide="chart-column"></i>الدخل والمصاريف — آخر 12 شهر</h3><span class="meta">بالألف دينار</span></div><div class="card-b" id="trend"></div></div>
-      <div class="card"><div class="card-h"><h3><i data-lucide="file-text"></i>قائمة الدخل — نوفمبر</h3></div><div id="pl"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="file-text"></i>قائمة الدخل — <span id="pln"></span></h3></div><div id="pl"></div></div>
     </section>
     <section class="grid2">
-      <div class="card"><div class="card-h"><h3><i data-lucide="building-2"></i>الدخل حسب القسم</h3></div><div class="card-b" id="depts"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="building-2"></i>الدخل حسب الخدمة</h3></div><div class="card-b" id="depts"></div></div>
       <div class="card"><div class="card-h"><h3><i data-lucide="stethoscope"></i>نسب الأطباء المستحقة</h3><span class="meta">تتصرف يوم 1</span></div><div style="overflow:auto;max-height:380px"><table class="table"><thead><tr><th>الطبيب</th><th>الكشوفات</th><th>الإيراد</th><th>النسبة</th><th>المستحق</th></tr></thead><tbody id="docs"></tbody></table></div></div>
     </section>
     <section class="card" style="margin-top:16px"><div class="card-h"><h3><i data-lucide="book-open"></i>القيود اليومية — لحظياً</h3><span class="live" style="margin-inline-start:auto">مباشر</span></div><div id="jr"></div></section>
@@ -46,32 +46,73 @@
 </div>
 <script>
 const $ = id => document.getElementById(id);
-UI.sidebar($('side'));
-const REV = [['العيادات الخارجية', 486200], ['الطوارئ', 214500], ['التنويم والإقامة', 692800], ['العمليات', 548300], ['المختبر', 168400], ['الأشعة', 231700], ['الصيدلية', 302600], ['الولادة', 186900]];
-const EXP = [['الرواتب والأجور', 812000], ['نسب الأطباء', 298400], ['الأدوية والمستلزمات', 341600], ['الكهرباء والمولدات والوقود', 64200], ['الصيانة والأجهزة', 48700], ['الإيجار والخدمات', 55000], ['التسويق', 21500], ['أخرى', 37900]];
-const M = ['ديس', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر'];
-const R12 = [1820, 1910, 1880, 2050, 1990, 2140, 2210, 2080, 2260, 2350, 2650, 2830], E12 = [1440, 1480, 1460, 1530, 1510, 1590, 1620, 1580, 1650, 1690, 1720, 1679];
+UI.sidebar($('side')); AB.need(['invoices', 'je', 'payv']); // الأرصدة والتقارير تحتاج التاريخ المالي كامل (الشاشات الثانية تاخذ الحديث بس)
+const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+// أنواع الخدمات في الفواتير (نفس اللي يحطها AB.charge) ← بنود الإيرادات
+const KIND = { visit: 'العيادات الخارجية', er: 'الطوارئ', stay: 'التنويم والإقامة', lab: 'المختبر', rad: 'الأشعة', pharmacy: 'الصيدلية', dialysis: 'غسيل الكلى', checkup: 'باقات الفحص', home: 'خدمات البيت', blood: 'بنك الدم', other: 'خدمات أخرى' };
+const EXPC = ['الرواتب والأجور', 'نسب ومستحقات الأطباء', 'الأدوية والمستلزمات', 'مصروفات تشغيلية'];
+// تصنيف المصروف من اسم الحساب المدين في القيد (-1 = مش مصروف: خزينة، مصرف، ذمم…)
+const expCat = s => /رواتب|أجور/.test(s) ? 0 : /أطباء|طبيب/.test(s) ? 1 : /أدوية|مستلزمات/.test(s) ? 2 : /مصروف|كهرباء|صيانة|إيجار|نظافة|وقود/.test(s) ? 3 : -1;
+// أرقام العرض التجريبي فقط — AB.pad يرجعها صفر في التشغيل الفعلي، وتتجمع فوق الأرقام الحقيقية
+const DEMO_REV = { visit: 486200, er: 214500, stay: 1241100, lab: 168400, rad: 231700, pharmacy: 302600, dialysis: 98600, checkup: 88300 }, DEMO_EXP = [812000, 298400, 341600, 227300];
+const DEMO_R12 = [1820, 1910, 1880, 2050, 1990, 2140, 2210, 2080, 2260, 2350, 2650, 2830], DEMO_E12 = [1440, 1480, 1460, 1530, 1510, 1590, 1620, 1580, 1650, 1690, 1720, 1679];
+let per = 'm', C = null;
+const mStart = k => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(1); x.setMonth(x.getMonth() + k); return x.getTime(); };
+const mName = k => MN[new Date(mStart(k)).getMonth()];
+const PER = { m: () => [mStart(0), mStart(1), [0], mName(0)], pm: () => [mStart(-1), mStart(0), [1], mName(-1)], y: () => [new Date(new Date().getFullYear(), 0, 1).getTime(), mStart(1), Array.from({ length: Math.min(12, new Date().getMonth() + 1) }, (_, i) => i), 'السنة لحد توا'], pm2: () => [mStart(-2), mStart(-1), [2], mName(-2)] };
+// كل الأرقام من المخزن: الفواتير المدفوعة (حسب يوم الدفع)، والقيود، وأذونات الصرف المدفوعة اللي ما عندهاش قيد
+function agg(d, from, to) {
+  const inR = t => t >= from && t < to, rev = {}, exp = [0, 0, 0, 0], doc = {}; let oth = 0;
+  d.invoices.filter(i => i.status === 'paid' && inR(i.paidAt || i.at)).forEach(i => (i.items || []).forEach(x => {
+    const k = KIND[x.kind] ? x.kind : 'other', a = +x.amt || 0; rev[k] = (rev[k] || 0) + a;
+    if (x.kind === 'visit') { const D = HD.DOCTORS.find(D => D.pct && (String(x.name).endsWith('— ' + D.name) || String(x.name).includes('— ' + D.name + ' ('))); if (D) { const o = doc[D.id] = doc[D.id] || { n: 0, r: 0 }; o.n++; o.r += a; } }
+  }));
+  const J = d.je.filter(j => inR(j.at));
+  J.forEach(j => { const a = +j.amt || 0; if (j.cr === 'إيرادات أخرى') oth += a; const c = expCat(j.dr || ''); if (c >= 0) exp[c] += a; });
+  const posted = new Set(d.je.map(j => j.src).filter(Boolean)), salJe = J.some(j => expCat(j.dr || '') === 0);
+  d.payv.filter(p => p.status === 'paid' && inR(p.paidAt || p.at) && !posted.has(p.no) && !(p.kind === 'payroll' && salJe)).forEach(p => { const c = p.kind === 'payroll' ? 0 : expCat((p.to || '') + ' ' + (p.desc || '')); exp[c < 0 ? 3 : c] += +p.amt || 0; });
+  return { rev, oth, exp, doc };
+}
+function calc(d, p) {
+  const [from, to, back, label] = PER[p](), A = agg(d, from, to), fR = back.reduce((s, b) => s + DEMO_R12[11 - b], 0) / DEMO_R12[11], sum = o => Object.values(o).reduce((s, v) => s + v, 0);
+  const kR = back.reduce((s, b) => s + DEMO_R12[11 - b], 0) * 1000 / sum(DEMO_REV), kE = back.reduce((s, b) => s + DEMO_E12[11 - b], 0) * 1000 / sum(DEMO_EXP);
+  const REV = Object.keys(KIND).map(k => [KIND[k], (A.rev[k] || 0) + AB.pad(Math.round((DEMO_REV[k] || 0) * kR))]).concat([['إيرادات أخرى', A.oth]]).filter(r => r[1] > 0);
+  const EXP = EXPC.map((n, i) => [n, A.exp[i] + AB.pad(Math.round(DEMO_EXP[i] * kE))]);
+  const rev = REV.reduce((s, r) => s + r[1], 0), exp = EXP.reduce((s, r) => s + r[1], 0);
+  return { REV, EXP, rev, exp, net: rev - exp, doc: A.doc, fR, label };
+}
+function series(d) {
+  return Array.from({ length: 12 }, (_, i) => { const b = 11 - i, A = agg(d, mStart(-b), mStart(-b + 1)), r = Object.values(A.rev).reduce((s, v) => s + v, 0) + A.oth, e = A.exp.reduce((s, v) => s + v, 0);
+    return { m: mName(-b), r: r + AB.pad(DEMO_R12[i] * 1000), e: e + AB.pad(DEMO_E12[i] * 1000) }; });
+}
+const k1 = v => (v / 1000).toLocaleString('en-US', { maximumFractionDigits: v && v < 10000 ? 1 : 0 });
 function render() {
   const d = AB.read(), paidToday = d.invoices.filter(i => i.status === 'paid' && AB.todayKey(i.paidAt || i.at) === AB.todayKey());
   const live = paidToday.reduce((s, i) => s + AB.invTotal(i), 0);
-  const rev = REV.reduce((s, r) => s + r[1], 0) + live, exp = EXP.reduce((s, r) => s + r[1], 0), net = rev - exp;
-  UI.kpis($('kpis'), [['trending-up', 't-green', 'إيراد الشهر', UI.money(rev), '+6.8% عن أكتوبر'], ['trending-down', 't-red', 'المصاريف', UI.money(exp), '61% منها رواتب ونسب'], ['piggy-bank', 't-accent', 'صافي الربح', UI.money(net), `هامش ${Math.round(net / rev * 100)}%`], ['zap', 't-amber', 'دخل اليوم لحد توا', UI.money(live + AB.pad(41300)), `${paidToday.length + AB.pad(212)} عملية`]]);
-  const W = 720, H = 200, mx = 3000, bw = W / 12;
-  $('trend').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H + 26}">${[0, 1000, 2000].map(v => `<line x1="0" x2="${W}" y1="${H - v / mx * H}" y2="${H - v / mx * H}" stroke="#eef2f6"/><text x="${W}" y="${H - v / mx * H - 4}" font-size="10" fill="#94a3b8" text-anchor="end">${v}</text>`).join('')}
-    ${R12.map((v, i) => `<rect x="${i * bw + bw * .18}" y="${H - v / mx * H}" width="${bw * .32}" height="${v / mx * H}" rx="4" fill="#1d5fb4"/><rect x="${i * bw + bw * .52}" y="${H - E12[i] / mx * H}" width="${bw * .32}" height="${E12[i] / mx * H}" rx="4" fill="#cbd5e1"/><text x="${i * bw + bw / 2}" y="${H + 18}" font-size="11" fill="#64748b" text-anchor="middle">${M[i]}</text>`).join('')}
-    <path d="M${R12.map((v, i) => `${i * bw + bw / 2} ${H - (v - E12[i]) / mx * H}`).join(' L')}" fill="none" stroke="#16a34a" stroke-width="2.5"/></svg>
+  C = calc(d, per); const { REV, EXP, rev, exp, net } = C, prv = per === 'y' ? null : calc(d, per === 'm' ? 'pm' : 'pm2');
+  const cmp = prv && prv.rev ? `${rev >= prv.rev ? '+' : ''}${(Math.round((rev - prv.rev) / prv.rev * 1000) / 10)}% عن ${prv.label}` : per === 'y' ? 'من أول السنة' : 'ما فيش شهر سابق للمقارنة';
+  $('per').innerHTML = [['m', mName(0)], ['pm', mName(-1)], ['y', 'السنة']].map(([k, n]) => `<button data-per="${k}" class="${k === per ? 'on' : ''}">${n}</button>`).join('');
+  $('pln').textContent = C.label;
+  UI.kpis($('kpis'), [['trending-up', 't-green', per === 'y' ? 'إيراد السنة' : 'إيراد الشهر', UI.money(rev), cmp], ['trending-down', 't-red', 'المصاريف', UI.money(exp), `${exp ? Math.round((EXP[0][1] + EXP[1][1]) / exp * 100) : 0}% منها رواتب ونسب`], ['piggy-bank', 't-accent', 'صافي الربح', UI.money(net), `هامش ${rev ? Math.round(net / rev * 100) : 0}%`], ['zap', 't-amber', 'دخل اليوم لحد توا', UI.money(live + AB.pad(41300)), `${paidToday.length + AB.pad(212)} عملية`]]);
+  const S = series(d), W = 720, H = 200, bw = W / 12, mx = Math.max(1000, ...S.map(s => Math.max(s.r, s.e))) * 1.1, Y = v => H - Math.max(0, Math.min(v, mx)) / mx * H;
+  $('trend').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H + 26}">${[0, mx / 3, mx * 2 / 3].map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef2f6"/><text x="${W}" y="${Y(v) - 4}" font-size="10" fill="#94a3b8" text-anchor="end">${k1(v)}</text>`).join('')}
+    ${S.map((s, i) => `<rect x="${i * bw + bw * .18}" y="${Y(s.r)}" width="${bw * .32}" height="${H - Y(s.r)}" rx="4" fill="#1d5fb4"><title>${s.m}: ${UI.money(s.r)}</title></rect><rect x="${i * bw + bw * .52}" y="${Y(s.e)}" width="${bw * .32}" height="${H - Y(s.e)}" rx="4" fill="#cbd5e1"><title>${s.m}: ${UI.money(s.e)}</title></rect><text x="${i * bw + bw / 2}" y="${H + 18}" font-size="11" fill="#64748b" text-anchor="middle">${s.m}</text>`).join('')}
+    <path d="M${S.map((s, i) => `${i * bw + bw / 2} ${Y(s.r - s.e)}`).join(' L')}" fill="none" stroke="#16a34a" stroke-width="2.5"/></svg>
     <div style="display:flex;gap:16px;font-size:12px;color:var(--text2)"><span><i class="dot" style="background:#1d5fb4"></i> الإيراد</span><span><i class="dot" style="background:#cbd5e1"></i> المصاريف</span><span><i class="dot" style="background:#16a34a"></i> صافي الربح</span></div>`;
-  $('pl').innerHTML = REV.map(([n, v]) => `<div class="pl"><span>${n}</span><span>${UI.money(v)}</span></div>`).join('') + `<div class="pl"><span>إيرادات اليوم (لحظي)</span><span>${UI.money(live)}</span></div><div class="pl s"><span>إجمالي الإيرادات</span><span>${UI.money(rev)}</span></div>` + EXP.map(([n, v]) => `<div class="pl"><span>${n}</span><span style="color:var(--red)">(${UI.money(v)})</span></div>`).join('') + `<div class="pl s"><span>إجمالي المصاريف</span><span style="color:var(--red)">(${UI.money(exp)})</span></div><div class="pl g"><span>صافي الربح</span><span>${UI.money(net)}</span></div>`;
-  const mxr = Math.max(...REV.map(r => r[1]));
-  $('depts').innerHTML = REV.slice().sort((a, b) => b[1] - a[1]).map(([n, v]) => `<div class="hb"><span>${n}</span><div class="t"><i style="width:${v / mxr * 100}%"></i></div><b>${Math.round(v / 1000)} ألف</b></div>`).join('');
-  $('docs').innerHTML = HD.DOCTORS.filter(x => x.pct).map((D, i) => { const n = 60 + (i * 37) % 140, r = n * D.fee; return `<tr><td><b style="font-weight:600">${D.name}</b><small style="display:block;color:var(--text3);font-size:12px">${HD.dept(D.dept).name}</small></td><td>${n}</td><td>${UI.money(r)}</td><td>${D.pct}%</td><td><b>${UI.money(r * D.pct / 100)}</b></td></tr>`; }).join('');
-  const J = d.events.filter(e => ['billing', 'pharmacy', 'booking', 'clinic', 'lab'].includes(e.tag)).slice(-8).reverse();
-  $('jr').innerHTML = J.map(e => `<div class="jr"><span class="ico t-gray" style="width:30px;height:30px"><i data-lucide="${e.icon || 'dot'}" class="sm"></i></span><span style="flex:1">${UI.esc(e.text)}</span><small class="muted">${AB.fmt(e.at)}</small></div>`).join('') || '<div class="empty">ما فيش قيود لتوا</div>';
+  $('pl').innerHTML = (REV.map(([n, v]) => `<div class="pl"><span>${n}</span><span>${UI.money(v)}</span></div>`).join('') || '<div class="pl"><span class="muted">ما فيش فواتير مدفوعة في الفترة</span><span>0 د.ل</span></div>') + `<div class="pl s"><span>إجمالي الإيرادات</span><span>${UI.money(rev)}</span></div>` + EXP.map(([n, v]) => `<div class="pl"><span>${n}</span><span style="color:var(--red)">(${UI.money(v)})</span></div>`).join('') + `<div class="pl s"><span>إجمالي المصاريف</span><span style="color:var(--red)">(${UI.money(exp)})</span></div><div class="pl g" style="${net < 0 ? 'background:var(--red-bg);color:var(--red)' : ''}"><span>${net < 0 ? 'صافي الخسارة' : 'صافي الربح'}</span><span>${UI.money(net)}</span></div>`;
+  const mxr = Math.max(1, ...REV.map(r => r[1]));
+  $('depts').innerHTML = REV.slice().sort((a, b) => b[1] - a[1]).map(([n, v]) => `<div class="hb"><span>${n}</span><div class="t"><i style="width:${v / mxr * 100}%"></i></div><b>${v >= 1000 ? Math.round(v / 1000) + ' ألف' : UI.money(v)}</b></div>`).join('') || '<div class="empty">ما فيش دخل مسجّل في الفترة</div>';
+  $('docs').innerHTML = HD.DOCTORS.filter(x => x.pct).map((D, i) => { const o = C.doc[D.id] || { n: 0, r: 0 }, dn = AB.pad(Math.round((60 + (i * 37) % 140) * C.fR)), n = o.n + dn, r = o.r + dn * D.fee; return `<tr><td><b style="font-weight:600">${D.name}</b><small style="display:block;color:var(--text3);font-size:12px">${HD.dept(D.dept).name}</small></td><td>${n}</td><td>${UI.money(r)}</td><td>${D.pct}%</td><td><b>${UI.money(r * D.pct / 100)}</b></td></tr>`; }).join('');
+  const J = d.je.slice(-8).reverse();
+  $('jr').innerHTML = J.map(j => `<div class="jr"><span class="ico t-gray" style="width:30px;height:30px"><i data-lucide="book-open" class="sm"></i></span><span style="flex:1">${UI.esc(j.desc)}<small class="muted" style="display:block">من حـ/ ${UI.esc(j.dr)} ← إلى حـ/ ${UI.esc(j.cr)}${j.src ? ' • ' + UI.esc(j.src) : ''}</small></span><b>${UI.money(j.amt)}</b><small class="muted">${AB.fmt(j.at)}</small></div>`).join('') || '<div class="empty">ما فيش قيود لتوا</div>';
   UI.icons();
 }
 document.addEventListener('click', e => {
-  if (e.target.closest('#xls')) return PDF.xlsx('الحسابات-نوفمبر.xlsx', [{ name: 'قائمة الدخل', rows: [['البند', 'المبلغ']].concat(REV, [['إجمالي الإيرادات', REV.reduce((s, r) => s + r[1], 0)]], EXP.map(([n, v]) => [n, -v])) }, { name: 'آخر 12 شهر', rows: [['الشهر', 'الإيراد', 'المصاريف', 'الربح']].concat(M.map((m, i) => [m, R12[i] * 1000, E12[i] * 1000, (R12[i] - E12[i]) * 1000])) }]);
-  if (e.target.closest('#pdf')) { const rev = REV.reduce((s, r) => s + r[1], 0), exp = EXP.reduce((s, r) => s + r[1], 0); return PDF.doc({ file: 'قائمة-الدخل-نوفمبر.pdf', title: 'قائمة الدخل', subtitle: 'شهر نوفمبر 2026', no: 'PL-2026-11', htmlTop: `<div class="kp"><div>الإيرادات<b>${UI.money(rev)}</b></div><div>المصاريف<b>${UI.money(exp)}</b></div><div>صافي الربح<b>${UI.money(rev - exp)}</b></div></div>`, tables: [{ title: 'الإيرادات', head: ['القسم', 'المبلغ'], rows: REV.map(([n, v]) => [n, UI.money(v)]), foot: [['الإجمالي', UI.money(rev)]] }, { title: 'المصاريف', head: ['البند', 'المبلغ'], rows: EXP.map(([n, v]) => [n, UI.money(v)]), foot: [['الإجمالي', UI.money(exp)]] }], sigs: [{ label: 'المدير المالي', name: 'عبدالله' }, { label: 'المدير العام', name: 'د. فتحي' }] }); }
+  const pb = e.target.closest('[data-per]'); if (pb) { per = pb.dataset.per; return render(); }
+  if (!C) return;
+  const ttl = C.label, fn = per === 'y' ? 'السنة' : C.label;
+  if (e.target.closest('#xls')) { const S = series(AB.read()); return PDF.xlsx('الحسابات-' + fn + '.xlsx', [{ name: 'قائمة الدخل', rows: [['البند', 'المبلغ']].concat(C.REV, [['إجمالي الإيرادات', C.rev]], C.EXP.map(([n, v]) => [n, -v]), [['إجمالي المصاريف', -C.exp], ['صافي الربح', C.net]]) }, { name: 'آخر 12 شهر', rows: [['الشهر', 'الإيراد', 'المصاريف', 'الربح']].concat(S.map(s => [s.m, s.r, s.e, s.r - s.e])) }]); }
+  if (e.target.closest('#pdf')) { const y = new Date().getFullYear(); return PDF.doc({ file: 'قائمة-الدخل-' + fn + '.pdf', title: 'قائمة الدخل', subtitle: per === 'y' ? 'من أول سنة ' + y + ' لحد توا' : 'شهر ' + ttl + ' ' + new Date(PER[per]()[0]).getFullYear(), no: 'PL-' + y + '-' + (per === 'y' ? 'Y' : String(new Date(PER[per]()[0]).getMonth() + 1).padStart(2, '0')), htmlTop: `<div class="kp"><div>الإيرادات<b>${UI.money(C.rev)}</b></div><div>المصاريف<b>${UI.money(C.exp)}</b></div><div>صافي الربح<b>${UI.money(C.net)}</b></div></div>`, tables: [{ title: 'الإيرادات', head: ['البند', 'المبلغ'], rows: C.REV.map(([n, v]) => [n, UI.money(v)]), foot: [['الإجمالي', UI.money(C.rev)]] }, { title: 'المصاريف', head: ['البند', 'المبلغ'], rows: C.EXP.map(([n, v]) => [n, UI.money(v)]), foot: [['الإجمالي', UI.money(C.exp)]] }], sigs: [{ label: 'المدير المالي', name: 'عبدالله' }, { label: 'المدير العام', name: 'د. فتحي' }] }); }
 });
 AB.on(render); render();
 </script>

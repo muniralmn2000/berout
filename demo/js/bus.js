@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const KEY = 'hosp.bus.v1';
-  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai'];
+  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth'];
   let mem = null;
   const norm = d => {
     d = d && typeof d === 'object' ? d : {};
@@ -20,7 +20,30 @@
   const ser = v => JSON.stringify(v);
   const hasIds = v => Array.isArray(v) && v.every(it => it && typeof it === 'object' && it.id != null);
   let ver = 0, snap = {}, queue = [], sending = false;
-  function snapKey(k, v) { if (LISTS.includes(k) && hasIds(v)) { const m = new Map(); v.forEach(it => m.set(String(it.id), ser(it))); snap[k] = m; } else snap[k] = v === undefined ? undefined : ser(v); }
+  let HOT = { days: 60, final: [] }; const ADOPT = new Map(), NEEDED = new Set(); // البيانات الحية والتاريخ (تحت: hist / need)
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  // نسخة من آخر حالة متزامنة: القوائم عنصر عنصر، والكائنات (الأسرّة، الحضور، الرواتب…) حقل حقل لمستويين
+  function snapKey(k, v) {
+    if (LISTS.includes(k) && hasIds(v)) { const m = new Map(); v.forEach(it => m.set(String(it.id), ser(it))); snap[k] = m; }
+    else if (isObj(v)) { const o = { obj: true, sub: new Map(), nest: new Map() }; for (const [sk, sv] of Object.entries(v)) { o.sub.set(sk, ser(sv)); if (isObj(sv)) { const n = new Map(); for (const [k2, v2] of Object.entries(sv)) n.set(k2, ser(v2)); o.nest.set(sk, n); } } snap[k] = o; }
+    else snap[k] = v === undefined ? undefined : ser(v);
+  }
+  /* حماية من حقن الكود (نفس قاعدة السيرفر): نص فيه وسم HTML ما يتحفظش كوسم */
+  const SAFE = s => s.replace(/<(?=[A-Za-z\/!?])/g, '‹').replace(/"/g, '”');
+  function clean(v) {
+    if (typeof v === 'string') return SAFE(v);
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = clean(v[i]); return v; }
+    if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = clean(v[k]); return v; }
+    return v;
+  }
+  const setPath = (root, p, val) => { let x = root; for (const k of p.slice(0, -1)) { if (!isObj(x[k])) x[k] = {}; x = x[k]; } x[p[p.length - 1]] = val; };
+  function cleanOps(d, ops) {
+    for (const o of ops) {
+      if (o.op === 'put' || o.op === 'list') clean(o.v);
+      else if (o.op === 'set') { if (typeof o.v === 'string') { o.v = SAFE(o.v); d[o.c] = o.v; } else clean(o.v); }
+      else if (o.op === 'merge') for (const ch of o.v) { if (typeof ch.v === 'string') { ch.v = SAFE(ch.v); if (isObj(d[o.c])) setPath(d[o.c], ch.p, ch.v); } else clean(ch.v); }
+    }
+  }
   function snapAll() { snap = {}; for (const k in mem) snapKey(k, mem[k]); }
   // التشغيل الفعلي: المرضى التجريبيين (من data.js) يختفوا — المرضى الحقيقيين بس اللي يتسجلوا في الاستقبال
   function liveMode() { if (mem && mem.seeded === 'live' && window.HD && HD.PATIENTS && HD.PATIENTS.length) HD.PATIENTS.splice(0); }
@@ -30,7 +53,7 @@
     try { x.send(); } catch (e) { mem = norm(null); setTimeout(() => net(false), 0); return; }
     if (x.status === 401) { location.replace('/login.html?next=' + encodeURIComponent(location.pathname + location.search)); throw new Error('login'); }
     if (x.status === 403) { location.replace('/account.html'); throw new Error('password'); }
-    const r = JSON.parse(x.responseText); window.ME = r.me; ver = r.ver; mem = norm(r.state); snapAll(); liveMode();
+    const r = JSON.parse(x.responseText); window.ME = r.me; ver = r.ver; if (r.hot) HOT = r.hot; mem = norm(r.state); snapAll(); liveMode();
   }
   function diff(d) {
     const ops = [];
@@ -41,7 +64,19 @@
         for (const it of v) { const id = String(it.id), s = ser(it); seen.add(id); if (old.get(id) !== s) ops.push({ c: k, op: 'put', id, v: it }); }
         for (const id of old.keys()) if (!seen.has(id)) ops.push({ c: k, op: 'del', id });
       } else if (LISTS.includes(k)) { if (old instanceof Map || ser(v || []) !== old) ops.push({ c: k, op: 'list', v: v || [] }); }
-      else { const s = v === undefined ? undefined : ser(v); if (s !== old) ops.push({ c: k, op: 'set', v: v === undefined ? null : v }); }
+      else if (isObj(v) && old && old.obj) { // تعديل جزئي: الحقول اللي تغيّرت بس (جهازين يعدلوا سريرين مختلفين في نفس الوقت ← الاثنين يتحفظوا)
+        const ch = [];
+        for (const sk of new Set([...Object.keys(v), ...old.sub.keys()])) {
+          const nv = v[sk];
+          if (nv === undefined) { if (old.sub.has(sk)) ch.push({ p: [sk], d: 1 }); continue; }
+          if (ser(nv) === old.sub.get(sk)) continue;
+          const on = old.nest.get(sk);
+          if (isObj(nv) && on) { for (const k2 of new Set([...Object.keys(nv), ...on.keys()])) { const v2 = nv[k2]; if (v2 === undefined) { if (on.has(k2)) ch.push({ p: [sk, k2], d: 1 }); } else if (ser(v2) !== on.get(k2)) ch.push({ p: [sk, k2], v: v2 }); } }
+          else ch.push({ p: [sk], v: nv });
+        }
+        if (ch.length) ops.push({ c: k, op: 'merge', v: ch });
+      }
+      else { const s = v === undefined ? undefined : ser(v); if (s !== (old && old.obj ? '\u0000obj' : old)) ops.push({ c: k, op: 'set', v: v === undefined ? null : v }); }
     }
     return ops;
   }
@@ -49,6 +84,7 @@
     for (const o of ops) {
       if (o.op === 'set') { if (o.v == null) delete mem[o.c]; else mem[o.c] = o.v; }
       else if (o.op === 'list') mem[o.c] = o.v || [];
+      else if (o.op === 'merge') { const r = isObj(mem[o.c]) ? mem[o.c] : (mem[o.c] = {}); for (const ch of o.v || []) { if (ch.d) { let x = r; for (const k of ch.p.slice(0, -1)) { if (!isObj(x[k])) { x = null; break; } x = x[k]; } if (x) delete x[ch.p[ch.p.length - 1]]; } else setPath(r, ch.p, ch.v); } }
       else { const a = Array.isArray(mem[o.c]) ? mem[o.c] : (mem[o.c] = []); const i = a.findIndex(x => x && String(x.id) === String(o.id)); if (o.op === 'del') { if (i >= 0) a.splice(i, 1); } else if (i >= 0) a[i] = o.v; else a.push(o.v); }
     }
     mem = norm(mem); new Set(ops.map(o => o.c)).forEach(k => snapKey(k, mem[k]));
@@ -60,14 +96,18 @@
       if (r.status === 401) { location.replace('/login.html'); return; }
       if (r.status === 409) { queue.shift(); await resync(); }
       else if (!r.ok) throw new Error('http ' + r.status);
-      else { queue.shift(); const j = await r.json(); ver = Math.max(ver, j.ver); net(true); if (j.dropped) { console.warn('السيرفر رفض ' + j.dropped + ' تغيير خارج صلاحية الحساب'); await resync(); } }
+      else {
+        queue.shift(); const j = await r.json(); ver = Math.max(ver, j.ver); net(true);
+        if (j.fix && j.fix.length) { applyOps(j.fix); emit(); } // السيرفر عطى رقم مستند ثاني (الرقم المقترح كان مستخدم)
+        if (j.dropped) { const w = (j.why || []).join(' • ') || 'تغيير خارج صلاحية الحساب'; console.warn('السيرفر رفض ' + j.dropped + ' تغيير: ' + w); try { if (window.UI && UI.toast) UI.toast('⛔ ما اتحفظش: ' + w); } catch (e) {} await resync(); }
+      }
     } catch (e) { sending = false; net(false); return setTimeout(flush, 3000); }
     sending = false; if (queue.length) flush();
   }
   async function resync() {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' }); if (!r.ok) return;
-      const j = await r.json(); ver = j.ver; window.ME = j.me; mem = norm(j.state); snapAll(); liveMode();
+      const j = await r.json(), old = mem; ver = j.ver; window.ME = j.me; if (j.hot) HOT = j.hot; mem = norm(j.state); snapAll(); liveMode(); reAdopt(old);
       queue.forEach(p => applyOps(p.ops)); emit();
     } catch (e) {}
   }
@@ -84,12 +124,38 @@
     if (ok) { if (b) b.remove(); return; }
     if (!b && document.body) { b = document.createElement('div'); b.id = 'netbar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#b42318;color:#fff;text-align:center;font:600 13px "IBM Plex Sans Arabic",sans-serif;padding:7px'; b.textContent = 'انقطع الاتصال بالسيرفر — شغلك محفوظ على الجهاز وينبعت أول ما يرجع الاتصال'; document.body.appendChild(b); }
   }
+  /* ===== التاريخ: الشاشة تاخذ البيانات الحية بس (آخر شهرين + المفتوح) — القديم محفوظ كامل في السيرفر ويتجاب بالبحث والصفحات =====
+     السجل القديم اللي يتجاب للشاشة "يتبنّى" في المخزن، فأي زر على السجل (إيصال، تسوية، تعديل) يشتغل عادي ويتحفظ */
+  const isHot = it => !it || it.at == null || it.at >= Date.now() - HOT.days * 864e5 || (it.status != null && !HOT.final.includes(it.status));
+  function adopt(c, items) {
+    if (!SERVER || !mem) return 0; const a = Array.isArray(mem[c]) ? mem[c] : (mem[c] = []), ids = new Set(a.map(x => String(x && x.id))), S = ADOPT.get(c) || new Set(); ADOPT.set(c, S); let n = 0;
+    for (const it0 of items || []) { if (!it0 || it0.id == null) continue; const it = Object.assign({}, it0); delete it._c; const id = String(it.id); S.add(id); if (ids.has(id)) continue; a.push(it); ids.add(id); n++; if (snap[c] instanceof Map) snap[c].set(id, ser(it)); else snapKey(c, a); }
+    return n;
+  }
+  function reAdopt(old) { if (!old) return; for (const [c, S] of ADOPT) adopt(c, (old[c] || []).filter(x => x && S.has(String(x.id)))); }
+  // بحث في التاريخ: { c: 'invoices' أو 'bookings,orders', q, mrns, mrn: 1 (بالملف بالضبط), from, to, eq: {status:'paid'}, ne: {...}, offset, limit, scope: 'old'|'all' }
+  async function hist(p) {
+    if (!SERVER) return { total: 0, items: [] };
+    const q = new URLSearchParams(); for (const [k, v] of Object.entries(p || {})) if (k !== 'adopt' && v != null && v !== '' && !(Array.isArray(v) && !v.length)) q.set(k, Array.isArray(v) ? v.join(',') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+    const r = await fetch('/api/hist?' + q, { cache: 'no-store' }), j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ');
+    if (p.adopt !== false) { const by = {}; j.items.forEach(it => { const c = it._c || p.c; (by[c] = by[c] || []).push(it); }); Object.entries(by).forEach(([c, L]) => adopt(c, L)); }
+    return j;
+  }
+  // شاشات الحسابات والتقارير: تحتاج التاريخ كامل لقوائم معينة (أرصدة، سنة كاملة) — يتحمل مرة وحدة للشاشة هذي بس
+  async function need(colls, extra) {
+    if (!SERVER) return; const todo = [].concat(colls).filter(c => !NEEDED.has(c)); if (!todo.length) return; todo.forEach(c => NEEDED.add(c));
+    for (const c of todo) { let off = 0; for (;;) { const j = await hist(Object.assign({ c, limit: 2000, offset: off, soft: 1 }, extra || {})); off += j.items.length; if (!j.items.length || off >= j.total) break; } }
+    emit();
+  }
+  // الملف الطبي: كل تاريخ المريض (زيارات، تحاليل، وصفات، فواتير، تنويم…) مهما كان قديم
+  const PAT_COLLS = ['bookings', 'orders', 'rx', 'invoices', 'adm', 'er', 'mar', 'tele', 'dialysis', 'vax', 'blood', 'refills', 'fu', 'refs', 'homecare', 'checkups', 'pt', 'arch', 'sos', 'care', 'feedback'];
+  async function patientHistory(mrn) { if (!SERVER || !mrn) return; await hist({ c: PAT_COLLS.join(','), mrns: [mrn], mrn: 1, limit: 2000, soft: 1 }); emit(); }
   function read() { return SERVER ? structuredClone(mem) : (() => { try { return norm(JSON.parse(localStorage.getItem(KEY))); } catch { return mem; } })(); }
   function write(d, opt) {
-    for (const k of LISTS) d[k] = (d[k] || []).slice(-500);
-    if (!SERVER) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { } mem = d; return emit(); }
-    const ops = diff(d); mem = d; new Set(ops.map(o => o.c)).forEach(k => snapKey(k, mem[k]));
-    if (ops.length) { const p = { cid: CID, ops }; if (opt && opt.ifVer !== undefined) p.ifVer = opt.ifVer; queue.push(p); flush(); }
+    // على السيرفر ما فيش أي قص: كل فاتورة وقيد وحجز يبقى محفوظ (القص القديم كان يمسح أقدم السجلات من قاعدة البيانات)
+    if (!SERVER) { for (const k of LISTS) d[k] = (d[k] || []).slice(-500); try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { } mem = d; return emit(); }
+    const ops = diff(d); cleanOps(d, ops); mem = d; new Set(ops.map(o => o.c)).forEach(k => snapKey(k, mem[k]));
+    if (ops.length) { const p = { cid: CID, ops }; if (opt && opt.ifVer !== undefined) p.ifVer = opt.ifVer; if (opt && opt.seed) p.seed = 1; queue.push(p); flush(); }
     emit();
   }
   function update(fn) { const d = read(); const r = fn(d); write(d); return r; }
@@ -111,14 +177,37 @@
   const person = (d, mrn) => Object.assign({}, HD.pat(mrn) || (d.guests || {})[mrn] || { mrn, name: 'مريض', age: '', sex: '', insurer: 'cash', allergies: [], chronic: [] }, (d.pedit || {})[mrn] || {});
 
   /* ===== الفواتير: فاتورة مفتوحة وحدة لكل مريض في اليوم وتتجمع فيها كل الخدمات ===== */
+  // رقم المستند التالي (INV-2731، JE-5240…): الجهاز يقترح أكبر رقم + 1، والسيرفر يتأكد إنه ما تكررش ويصلحه لو جهازين اقترحوا نفس الرقم
+  const nextNo = (list, prefix, base) => { let max = base; for (const x of list || []) { const s = String((x && (x.no || x.id)) || ''); if (s.startsWith(prefix)) { const n = +s.slice(prefix.length); if (Number.isFinite(n) && n > max) max = n; } } return prefix + (max + 1); };
+  const invNo = i => i.no || i.id;
+  // رقم ملف مريض جديد: الرقم اللي بعد أكبر رقم (كان عشوائي من 4 أرقام ← مريضين ياخذوا نفس الرقم وواحد يمسح الثاني). السيرفر يرفض لو اتسجل رقم مستخدم لمريض ثاني
+  const newMrn = (d, pre) => { pre = pre || ''; let max = pre ? 1000 : 100700; for (const k of Object.keys(d.guests || {}).concat((HD.PATIENTS || []).map(p => p.mrn))) { if (pre ? String(k).startsWith(pre) : /^d+$/.test(k)) { const n = +String(k).slice(pre.length); if (Number.isFinite(n) && n > max) max = n; } } return pre + (max + 1); }; // الفواتير القديمة رقمها في id، الجديدة في no
   function charge(d, mrn, name, amt, kind) {
     let inv = d.invoices.find(i => i.mrn === mrn && i.status === 'open' && todayKey(i.at) === todayKey());
-    if (!inv) { const n = 2600 + d.invoices.length + 1; inv = { id: 'INV-' + n, mrn, at: Date.now(), items: [], status: 'open', insurer: person(d, mrn).insurer || 'cash' }; d.invoices.push(inv); }
+    if (!inv) { inv = { id: uid('INV'), no: nextNo(d.invoices, 'INV-', 2600), mrn, at: Date.now(), items: [], status: 'open', insurer: person(d, mrn).insurer || 'cash' }; d.invoices.push(inv); }
     inv.items.push({ name, amt, kind: kind || 'other', at: Date.now() });
     return inv;
   }
   const invTotal = i => i.items.reduce((s, x) => s + x.amt, 0);
   const invSplit = i => { const I = HD.ins(i.insurer), t = invTotal(i), c = Math.round(t * I.cover / 100); return { total: t, insurer: c, patient: t - c, I }; };
+  /* ===== الدفع: مكان واحد لكل الشاشات — الخزينة بس تأكد الدفع (السيرفر يرفض غيرها)، والقيود المحاسبية تتسجل وحدها =====
+     حصة المريض ← الخزينة أو المصرف • حصة التأمين ← ذمم شركات التأمين (فلوس للمستشفى عند الشركة) • المقابل ← إيرادات الخدمات الطبية */
+  function pay(d, id, via, by) {
+    const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid') return i;
+    const s = invSplit(i), cash = /كاش|نقد/.test(via || 'كاش'), no = invNo(i);
+    i.status = 'paid'; i.paidVia = via || 'كاش'; i.paidAt = Date.now(); i.paidBy = by || (window.ME && ME.name) || ''; delete i.payReq;
+    if (s.patient) jentry(d, { desc: 'تحصيل فاتورة ' + no + ' — ' + patName(d, i.mrn), dr: cash ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', cr: 'إيرادات الخدمات الطبية', amt: s.patient, src: no });
+    if (s.insurer) jentry(d, { desc: 'حصة ' + s.I.name + ' من فاتورة ' + no + ' — ' + patName(d, i.mrn), dr: 'ذمم شركات التأمين', cr: 'إيرادات الخدمات الطبية', amt: s.insurer, src: no, insurer: i.insurer });
+    log(d, 'banknote', `الخزينة: ${no} اندفعت ${i.paidVia} — ${s.patient} د.ل${s.insurer ? ` (+ ${s.insurer} د.ل على ${s.I.name})` : ''}`, 'billing');
+    return i;
+  }
+  // الكشك وتطبيق المريض: ما يأكدوش دفع (ما فيش جهاز دفع مربوط) — يبعتوا طلب، والخزينة تأكده
+  function payRequest(d, id, via, src) {
+    const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid') return i;
+    i.payReq = { via: via || 'بطاقة مصرفية', src: src || '', at: Date.now() };
+    log(d, 'credit-card', `طلب دفع ${invNo(i)} (${i.payReq.via}) من ${i.payReq.src} — ${patName(d, i.mrn)} — بانتظار تأكيد الخزينة`, 'billing');
+    return i;
+  }
 
   /* ===== الحجوزات والطابور ===== */
   function book(d, o) {
@@ -169,7 +258,7 @@
   };
   const RADRES = { cxr: 'الرئتين سليمة، لا يوجد ارتشاح، القلب حجمه طبيعي', us: 'الكبد والكلى والمرارة سليمة، لا توجد حصوات', echo: 'وظيفة القلب 58%، الصمامات سليمة', ct: 'لا يوجد نزيف أو كتل، الفحص طبيعي', mri: 'انزلاق غضروفي بسيط L4-L5 بدون ضغط على الأعصاب', mammo: 'BI-RADS 1 — طبيعي', xbone: 'لا يوجد كسر، تورم بسيط في الأنسجة', dexa: 'T-score −1.4 — هشاشة بسيطة' };
   function result(o) { if (o.kind === 'rad') return { text: RADRES[o.test] || 'طبيعي', flag: o.test === 'mri' ? 'warn' : 'ok' }; const [text, flag] = (RES[o.test] || (() => ['طبيعي', 'ok']))(); return { text, flag }; }
-  function prescribe(d, mrn, doctor, items) { const r = { id: uid('R'), no: 'RX-' + (7300 + d.rx.length), mrn, doctor, items, at: Date.now(), status: 'new' }; d.rx.push(r); return r; }
+  function prescribe(d, mrn, doctor, items) { const r = { id: uid('R'), no: nextNo(d.rx, 'RX-', 7299), mrn, doctor, items, at: Date.now(), status: 'new' }; d.rx.push(r); return r; }
 
   /* ===== الإسعاف وزر الطوارئ ===== */
   const SPEED = 30;                              // بكسل على الخريطة = دقيقة حقيقية تقريباً
@@ -203,7 +292,7 @@
   }
   function sos(d, o) {
     const A = o.area && HD.AREAS.find(a => a[0] === o.area);
-    const s = { id: uid('S'), no: 'EM-' + (900 + d.sos.length + 1), mrn: o.mrn || null, name: o.name || patName(d, o.mrn), phone: o.phone || (HD.pat(o.mrn) || {}).phone || '', kind: o.kind || 'sos', reason: o.reason || 'زر الطوارئ', area: A ? A[0] + ' (اختارها المريض)' : 'جاري تحديد الموقع…', areaPicked: !!A, x: A ? A[1] : HD.HOSP_POS[0], y: A ? A[2] : HD.HOSP_POS[1], at: Date.now(), status: 'new', source: o.source || 'app', people: o.people || 1, notes: o.notes || '', geoSt: 'wait' };
+    const s = { id: uid('S'), no: nextNo(d.sos, 'EM-', 900), mrn: o.mrn || null, name: o.name || patName(d, o.mrn), phone: o.phone || (HD.pat(o.mrn) || {}).phone || '', kind: o.kind || 'sos', reason: o.reason || 'زر الطوارئ', area: A ? A[0] + ' (اختارها المريض)' : 'جاري تحديد الموقع…', areaPicked: !!A, x: A ? A[1] : HD.HOSP_POS[0], y: A ? A[2] : HD.HOSP_POS[1], at: Date.now(), status: 'new', source: o.source || 'app', people: o.people || 1, notes: o.notes || '', geoSt: 'wait' };
     if (o.geo !== undefined) geoSet(d, s, o.geo);
     d.sos.push(s);
     log(d, 'siren', `${s.kind === 'sos' ? 'زر طوارئ' : 'طلب إسعاف'} من ${s.name} — ${s.area}: ${s.reason}`, 'sos');
@@ -269,38 +358,53 @@
   const SOS_ST = { new: ['جديد — ينتظر سيارة', 'red'], assigned: ['السيارة اتحددت', 'amber'], enroute: ['السيارة في الطريق', 'amber'], onscene: ['المسعفين وصلوا', 'blue'], transport: ['في الطريق للمستشفى', 'violet'], arrived: ['وصل الطوارئ', 'green'], cancel: ['ملغي', ''] };
 
   /* ===== التنويم والأسرّة ===== */
-  function admit(d, mrn, bed, o) { d.beds[bed] = { mrn, since: Date.now(), dx: (o && o.dx) || '', doctor: (o && o.doctor) || 'D01', status: 'occ', diet: (o && o.diet) || 'عادي' }; log(d, 'bed-double', `تنويم ${patName(d, mrn)} — ${HD.bedLabel(bed)}`, 'ward'); }
+  /* ===== التنويم: كل دخول يفتح سجل دائم (ADM-…) في الأرشيف — الخروج يقفله بالتاريخ والمدة والنتيجة، وتنظيف السرير ما يمسحش حاجة ===== */
+  const wardOf = bed => (HD.WARDS || []).find(w => String(bed).startsWith(w.id + '-')) || { id: String(bed).split('-')[0], name: String(bed).split('-')[0] };
+  function admOpen(d, mrn, bed, o) {
+    const W = wardOf(bed), a = { id: uid('AD'), no: nextNo(d.adm, 'ADM-', 1000), mrn, bed, ward: W.id, wardName: W.name, at: (o && o.at) || Date.now(), dx: (o && o.dx) || '', doctor: (o && o.doctor) || 'D01', from: (o && o.from) || '', status: 'in', moves: [], by: (window.ME && ME.name) || '' };
+    d.adm.push(a); return a;
+  }
+  function admit(d, mrn, bed, o) { const a = admOpen(d, mrn, bed, o); d.beds[bed] = { mrn, since: Date.now(), dx: (o && o.dx) || '', doctor: (o && o.doctor) || 'D01', status: 'occ', diet: (o && o.diet) || 'عادي', adm: a.id }; log(d, 'bed-double', `تنويم ${patName(d, mrn)} — ${HD.bedLabel(bed)} • ${a.no}`, 'ward'); return a; }
+  const admFor = (d, bed) => { const x = d.beds[bed]; if (!x || !x.mrn) return null; return d.adm.find(a => a.id === x.adm) || d.adm.find(a => a.mrn === x.mrn && a.status === 'in') || (x.adm = admOpen(d, x.mrn, bed, { at: x.since, dx: x.dx, doctor: x.doctor }).id, d.adm.find(a => a.id === x.adm)); };
+  function discharge(d, bed, o) {
+    const x = d.beds[bed]; if (!x || !x.mrn) return null; const a = admFor(d, bed), out = Date.now();
+    Object.assign(a, { status: 'discharged', out, days: Math.max(1, Math.ceil((out - a.at) / 864e5)), outcome: (o && o.outcome) || 'خروج بتحسن', dxOut: (o && o.dx) || x.dx || a.dx, outBy: (window.ME && ME.name) || '' });
+    d.beds[bed] = { status: 'clean', since: out };
+    log(d, 'log-out', `خروج ${patName(d, x.mrn)} من ${HD.bedLabel(bed)} — ${a.no} (${a.days} يوم) في الأرشيف، السرير للتنظيف`, 'ward');
+    return a;
+  }
+  function transfer(d, from, to) { const a = admFor(d, from); d.beds[to] = d.beds[from]; d.beds[from] = { status: 'clean', since: Date.now() }; if (a) { const W = wardOf(to); a.moves = (a.moves || []).concat({ at: Date.now(), from, to }); a.bed = to; a.ward = W.id; a.wardName = W.name; } return a; }
   function nurseCall(d, bed, type) { const b = d.beds[bed]; const c = { id: uid('N'), bed, mrn: b && b.mrn, type, at: Date.now(), status: 'new' }; d.nurse.push(c); log(d, 'bell-ring', `نداء ${({ call: 'تمريض', pain: 'ألم', help: 'مساعدة', urgent: 'عاجل' })[type] || type} — ${HD.bedLabel(bed)}`, 'nurse'); return c; }
 
   /* ===== بنك الدم، الشكاوي، الأعطال، الحوادث ===== */
   function bloodReq(d, o) {
-    const r = { id: uid('BL'), no: 'BR-' + (400 + d.blood.length + 1), mrn: o.mrn, name: o.name || patName(d, o.mrn), group: o.group || (person(d, o.mrn).blood) || 'O+', comp: o.comp || 'RBC', units: o.units || 2, from: o.from || 'الطوارئ', urgent: !!o.urgent, at: Date.now(), status: 'new' };
+    const r = { id: uid('BL'), no: nextNo(d.blood, 'BR-', 400), mrn: o.mrn, name: o.name || patName(d, o.mrn), group: o.group || (person(d, o.mrn).blood) || 'O+', comp: o.comp || 'RBC', units: o.units || 2, from: o.from || 'الطوارئ', urgent: !!o.urgent, at: Date.now(), status: 'new' };
     d.blood.push(r); log(d, 'droplet', `طلب دم ${r.urgent ? 'عاجل ' : ''}من ${r.from}: ${r.units} وحدة ${r.group} — ${r.name}`, 'blood'); return r;
   }
   const FB_SLA = { 1: 4, 2: 24, 3: 72 };  // ساعات الحل حسب الأولوية
   function feedback(d, o) {
     const stars = o.stars || 0, prio = o.prio || (stars && stars <= 2 ? 1 : stars === 3 ? 2 : stars ? 3 : 2);
-    const f = { id: uid('F'), no: 'CX-' + (300 + d.feedback.length + 1), mrn: o.mrn || null, name: o.name || (o.mrn ? patName(d, o.mrn) : 'زائر'), source: o.source || 'app', stars, text: o.text || '', cat: o.cat || 'عام', dept: o.dept || 'خدمة المرضى', prio, kind: o.kind || (stars >= 4 ? 'praise' : 'complaint'), at: Date.now(), status: stars >= 4 ? 'closed' : 'new' };
+    const f = { id: uid('F'), no: nextNo(d.feedback, 'CX-', 300), mrn: o.mrn || null, name: o.name || (o.mrn ? patName(d, o.mrn) : 'زائر'), source: o.source || 'app', stars, text: o.text || '', cat: o.cat || 'عام', dept: o.dept || 'خدمة المرضى', prio, kind: o.kind || (stars >= 4 ? 'praise' : 'complaint'), at: Date.now(), status: stars >= 4 ? 'closed' : 'new' };
     d.feedback.push(f);
     if (f.kind !== 'praise') log(d, 'inbox', `شكوى جديدة (${f.source === 'app' ? 'التطبيق' : f.source === 'room' ? 'تابلت الغرفة' : f.source === 'whatsapp' ? 'الواتساب' : f.source}): ${f.cat} — ${f.name}`, 'feedback');
     return f;
   }
   function fault(d, o) {
-    const f = { id: uid('FX'), no: 'WO-' + (700 + d.faults.length + 1), device: o.device, text: o.text, prio: o.prio || 2, by: o.by || 'القسم', at: Date.now(), status: 'new' };
+    const f = { id: uid('FX'), no: nextNo(d.faults, 'WO-', 700), device: o.device, text: o.text, prio: o.prio || 2, by: o.by || 'القسم', at: Date.now(), status: 'new' };
     d.faults.push(f); const D = HD.DEVICES.find(x => x.id === o.device);
     log(d, 'wrench', `بلاغ عطل ${f.no}: ${D ? D.name + ' (' + D.dept + ')' : o.device} — ${f.text}`, 'devices'); return f;
   }
-  function incident(d, o) { const i = Object.assign({ id: uid('IN'), no: 'IR-' + (120 + d.incidents.length + 1), at: Date.now(), status: 'new', sev: 2 }, o); d.incidents.push(i); log(d, 'shield-alert', `بلاغ حادثة جودة ${i.no}: ${i.kind} — ${i.where}`, 'quality'); return i; }
+  function incident(d, o) { const i = Object.assign({ id: uid('IN'), no: nextNo(d.incidents, 'IR-', 120), at: Date.now(), status: 'new', sev: 2 }, o); d.incidents.push(i); log(d, 'shield-alert', `بلاغ حادثة جودة ${i.no}: ${i.kind} — ${i.where}`, 'quality'); return i; }
 
   /* ===== الاستشارات عن بعد والرعاية المنزلية ===== */
   function tele(d, o) {
-    const D = HD.doc(o.doctor), t = { id: uid('TV'), no: 'TV-' + (200 + d.tele.length + 1), mrn: o.mrn, doctor: o.doctor, complaint: o.complaint || 'استشارة', at: o.at || Date.now(), status: 'waiting', fee: Math.round(D.fee * .8) };
+    const D = HD.doc(o.doctor), t = { id: uid('TV'), no: nextNo(d.tele, 'TV-', 200), mrn: o.mrn, doctor: o.doctor, complaint: o.complaint || 'استشارة', at: o.at || Date.now(), status: 'waiting', fee: Math.round(D.fee * .8) };
     d.tele.push(t); charge(d, o.mrn, `استشارة فيديو — ${D.name}`, t.fee, 'visit');
     log(d, 'video', `استشارة فيديو جديدة: ${patName(d, o.mrn)} مع ${D.name} — ${t.complaint}`, 'tele'); return t;
   }
   function homeReq(d, o) {
     const A = HD.AREAS.find(a => a[0] === o.area) || HD.AREAS[0], S = HD.HOME_SVC[o.kind] || HD.HOME_SVC.visit;
-    const h = { id: uid('HC'), no: 'HC-' + (500 + d.homecare.length + 1), mrn: o.mrn, kind: o.kind, area: A[0], x: A[1] + 8, y: A[2] - 6, tests: o.tests || [], notes: o.notes || '', when: o.when || 'توا', at: Date.now(), status: 'new', price: S[1] };
+    const h = { id: uid('HC'), no: nextNo(d.homecare, 'HC-', 500), mrn: o.mrn, kind: o.kind, area: A[0], x: A[1] + 8, y: A[2] - 6, tests: o.tests || [], notes: o.notes || '', when: o.when || 'توا', at: Date.now(), status: 'new', price: S[1] };
     d.homecare.push(h); log(d, 'house-plus', `طلب رعاية منزلية: ${S[0]} — ${patName(d, o.mrn)} (${h.area})`, 'home'); return h;
   }
   function homeAdvance(d, id, to, team) {
@@ -332,7 +436,7 @@
   const areaXY = n => { const A = HD.AREAS.find(a => a[0] === n) || HD.AREAS[0]; return [A[1], A[2]]; };
   function careBook(d, o) {
     const S = HD.careSvc(o.svc), P = HD.carePro(o.pro), days = o.days || 1, price = S.price * days - (days >= 7 ? Math.round(S.price * days * .15) : days >= 3 ? Math.round(S.price * days * .08) : 0);
-    const c = { id: uid('CR'), no: 'CR-' + (3100 + d.care.length + 1), code: String(Math.floor(100000 + Math.random() * 899999)), mrn: o.mrn, name: o.name || patName(d, o.mrn), phone: o.phone || (person(d, o.mrn).phone || ''), svc: o.svc, pro: o.pro, area: o.area, when: o.when || 'توا', slot: o.slot || '', days, done: 0, price, notes: o.notes || '', at: Date.now(), status: 'confirmed', visits: [] };
+    const c = { id: uid('CR'), no: nextNo(d.care, 'CR-', 3100), code: String(Math.floor(100000 + Math.random() * 899999)), mrn: o.mrn, name: o.name || patName(d, o.mrn), phone: o.phone || (person(d, o.mrn).phone || ''), svc: o.svc, pro: o.pro, area: o.area, when: o.when || 'توا', slot: o.slot || '', days, done: 0, price, notes: o.notes || '', at: Date.now(), status: 'confirmed', visits: [] };
     d.care.push(c); charge(d, o.mrn, `${S.name} — ${days} ${S.unit}${days > 1 ? ' (باقة)' : ''}`, price, 'home');
     log(d, S.ic, `حجز خدمة بيت ${c.no}: ${S.name} — ${c.name} مع ${P.name} (${c.area} • ${c.when})`, 'care');
     wa(d, { to: c.phone, name: c.name, kind: 'booking', text: `تم تأكيد حجزك ✅\n${S.name} مع ${P.name}\nالموعد: ${c.when}${c.slot ? ' الساعة ' + c.slot : ''}\nالعنوان: ${c.area}\nالمبلغ: ${price} د.ل\nوري كود الـ QR للممرضة لما توصل باش تتأكد من هويتها.`, qr: 'HSP-CARE:' + c.no + ':' + c.code });
@@ -377,7 +481,7 @@
   }
   function fuPlan(d, o) {
     const T = FU_TPL[o.tpl], start = o.start || Date.now(), D = HD.doc(o.doctor || T.doctor), p = person(d, o.mrn);
-    const f = { id: uid('FU'), no: 'FU-' + (600 + d.fu.length + 1), mrn: o.mrn, tpl: o.tpl, dx: o.dx || T.name, doctor: D.id, start, risk: 'low', alert: null, steps: T.steps.map(([dd, kind, text]) => ({ d: dd, kind, text, at: start + dd * 864e5, status: 'due' })) };
+    const f = { id: uid('FU'), no: nextNo(d.fu, 'FU-', 600), mrn: o.mrn, tpl: o.tpl, dx: o.dx || T.name, doctor: D.id, start, risk: 'low', alert: null, steps: T.steps.map(([dd, kind, text]) => ({ d: dd, kind, text, at: start + dd * 864e5, status: 'due' })) };
     const ap = f.steps.find(x => x.kind === 'appt'), at = new Date(ap.at); at.setHours(D.hours[0] + 1, 0, 0, 0);
     const b = book(d, { mrn: o.mrn, doctor: D.id, at: at.getTime(), slot: fmt(at.getTime()), source: 'followup', paid: true }); f.booking = b.id; f.appt = at.getTime();
     d.fu.push(f);
@@ -406,7 +510,7 @@
 
   /* ===== الإحالات: تحويل المريض لمختبر أو صيدلية أو مستشفى أو طبيب شريك — والشريك يشوف اسمه وطلبه ===== */
   function refer(d, o) {
-    const P = HD.partner(o.to), p = person(d, o.mrn), r = { id: uid('RF'), no: 'RF-' + (900 + d.refs.length + 1), code: String(Math.floor(1000 + Math.random() * 9000)), mrn: o.mrn, to: o.to, kind: P.type, items: o.items || [], note: o.note || '', doctor: o.doctor || 'D01', urgent: !!o.urgent, at: Date.now(), status: 'sent' };
+    const P = HD.partner(o.to), p = person(d, o.mrn), r = { id: uid('RF'), no: nextNo(d.refs, 'RF-', 900), code: String(Math.floor(1000 + Math.random() * 9000)), mrn: o.mrn, to: o.to, kind: P.type, items: o.items || [], note: o.note || '', doctor: o.doctor || 'D01', urgent: !!o.urgent, at: Date.now(), status: 'sent' };
     d.refs.push(r);
     log(d, 'share-2', `إحالة ${r.no}: ${p.name} ← ${P.name}${r.items.length ? ' (' + r.items.map(t => (HD.test(t) || { name: t }).name).join('، ') + ')' : ''}`, 'refs');
     if (!o.quiet) wa(d, { to: p.phone, name: p.name, kind: 'booking', text: `تم تحويلك لـ ${P.name} (${P.area}) ✅\n${r.items.length ? 'المطلوب: ' + r.items.map(t => (HD.test(t) || { name: t }).name).join('، ') + '\n' : ''}${P.disc ? 'عندك خصم ' + P.disc + '% كمريض ' + HOSP.short + '\n' : ''}وريهم الكود، والنتيجة ترجع لملفك عندنا وحدها.`, qr: 'HSP-REF:' + r.no + ':' + r.code });
@@ -426,11 +530,11 @@
   /* ===== التسهيلات: ذوي الإعاقة وكبار السن والمرافقين ===== */
   const ASSIST = { wheel: ['كرسي متحرك عند الباب', 'accessibility', 't-blue'], escort: ['موظف يرافقك داخل المستشفى', 'footprints', 't-accent'], elder: ['أولوية كبار السن', 'person-standing', 't-amber'], sign: ['مترجم لغة إشارة (فيديو)', 'hand', 't-violet'], park: ['موقف ذوي الإعاقة', 'square-parking', 't-green'], bed: ['نقل بسرير متحرك', 'bed', 't-pink'] };
   function assist(d, o) {
-    const a = { id: uid('AS'), no: 'AS-' + (200 + d.assist.length + 1), kind: o.kind, mrn: o.mrn || null, name: o.name || (o.mrn ? patName(d, o.mrn) : 'زائر'), where: o.where || 'المدخل الرئيسي', to: o.to || '', notes: o.notes || '', source: o.source || 'app', at: Date.now(), status: 'new' };
+    const a = { id: uid('AS'), no: nextNo(d.assist, 'AS-', 200), kind: o.kind, mrn: o.mrn || null, name: o.name || (o.mrn ? patName(d, o.mrn) : 'زائر'), where: o.where || 'المدخل الرئيسي', to: o.to || '', notes: o.notes || '', source: o.source || 'app', at: Date.now(), status: 'new' };
     d.assist.push(a); log(d, ASSIST[a.kind][1], `طلب تسهيلات: ${ASSIST[a.kind][0]} — ${a.name} (${a.where})`, 'assist'); return a;
   }
   function companion(d, o) {
-    const c = { id: uid('CP'), no: 'CP-' + (100 + d.comp.length + 1), code: String(Math.floor(100000 + Math.random() * 899999)), name: o.name, phone: o.phone || '', rel: o.rel || 'مرافق', mrn: o.mrn, bed: o.bed || '', night: !!o.night, at: Date.now(), until: Date.now() + (o.days || 3) * 864e5 };
+    const c = { id: uid('CP'), no: nextNo(d.comp, 'CP-', 100), code: String(Math.floor(100000 + Math.random() * 899999)), name: o.name, phone: o.phone || '', rel: o.rel || 'مرافق', mrn: o.mrn, bed: o.bed || '', night: !!o.night, at: Date.now(), until: Date.now() + (o.days || 3) * 864e5 };
     d.comp.push(c); const p = person(d, o.mrn);
     wa(d, { to: c.phone, name: c.name, kind: 'booking', text: `تصريح مرافق ✅\nالمريض: ${p.name}${c.bed ? ' — ' + HD.bedLabel(c.bed) : ''}\nصالح لحد ${dateLabel(c.until)}${c.night ? ' • مبيت بالليل' : ''}\nوري الكود للأمن عند الدخول.`, qr: 'HSP-COMP:' + c.no + ':' + c.code });
     log(d, 'id-card', `تصريح مرافق ${c.no}: ${c.name} (${c.rel}) — ${p.name}`, 'assist'); return c;
@@ -438,7 +542,7 @@
 
   /* ===== صرف الأدوية المزمنة: المريض يطلب قبل ما يخلص الدواء، والمنظومة توفّره وتوصّله ===== */
   function refill(d, o) {
-    const p = person(d, o.mrn), r = { id: uid('RQ'), no: 'RQ-' + (450 + d.refills.length + 1), mrn: o.mrn, drug: o.drug, qty: o.qty || 1, via: o.via || 'whatsapp', deliver: o.deliver !== false, area: o.area || p.area || 'الفويهات', at: Date.now(), status: o.status || 'new', note: o.note || '' };
+    const p = person(d, o.mrn), r = { id: uid('RQ'), no: nextNo(d.refills, 'RQ-', 450), mrn: o.mrn, drug: o.drug, qty: o.qty || 1, via: o.via || 'whatsapp', deliver: o.deliver !== false, area: o.area || p.area || 'الفويهات', at: Date.now(), status: o.status || 'new', note: o.note || '' };
     d.refills.push(r); log(d, 'repeat', `طلب صرف دواء مزمن ${r.no}: ${r.drug} — ${p.name} (${({ whatsapp: 'الواتساب', app: 'التطبيق', call: 'الهاتف' })[r.via] || r.via})`, 'pharmacy');
     return r;
   }
@@ -482,12 +586,12 @@
 
   /* ===== العلاج الطبيعي: جلسات وتذكير قبل وبعد ===== */
   function ptSession(d, o) {
-    const p = person(d, o.mrn), x = { id: uid('PT'), no: 'PT-' + (300 + d.pt.length + 1), mrn: o.mrn, plan: o.plan, where: o.where || 'clinic', ther: o.ther || 'أخصائي مراد', at: o.at, n: o.n || 1, of: o.of || 10, status: o.status || 'sched', painB: o.painB, painA: o.painA, rom: o.rom };
+    const p = person(d, o.mrn), x = { id: uid('PT'), no: nextNo(d.pt, 'PT-', 300), mrn: o.mrn, plan: o.plan, where: o.where || 'clinic', ther: o.ther || 'أخصائي مراد', at: o.at, n: o.n || 1, of: o.of || 10, status: o.status || 'sched', painB: o.painB, painA: o.painA, rom: o.rom };
     d.pt.push(x); return x;
   }
 
   /* ===== القيود اليومية: كل عملية مالية تولّد قيد مدين ودائن ===== */
-  function jentry(d, o) { const j = { id: uid('JE'), no: 'JE-' + (5200 + d.je.length + 1), at: o.at || Date.now(), desc: o.desc, dr: o.dr, cr: o.cr, amt: Math.round(o.amt), by: o.by || 'المنظومة — أوتوماتيك', src: o.src || '' }; d.je.push(j); return j; }
+  function jentry(d, o) { const j = { id: uid('JE'), no: nextNo(d.je, 'JE-', 5200), at: o.at || Date.now(), desc: o.desc, dr: o.dr, cr: o.cr, amt: Math.round(o.amt), by: o.by || 'المنظومة — أوتوماتيك', src: o.src || '' }; if (o.insurer) j.insurer = o.insurer; d.je.push(j); return j; }
 
   /* ===== البصمة: دخول وخروج الموظفين بمسح بطاقة QR ===== */
   const SHIFT_START = 8;   // الدوام يبدا 8:00، والتأخير يتحسب بعد 10 دقايق سماح
@@ -588,6 +692,11 @@
     const docOf = { icu: 'D03', ccu: 'D03', med: 'D01', surg: 'D11', obg: 'D05', ped: 'D04', nicu: 'D04', vip: 'D01' };
     HD.WARDS.forEach(w => { for (let i = 1; i <= w.beds; i++) { const x = rnd(); if (x < .74) { const mrn = G(pick(names), Math.round(w.id === 'ped' ? 2 + rnd() * 10 : w.id === 'nicu' ? 0 : 25 + rnd() * 55), rnd() < .5 ? 'ذكر' : 'أنثى'); d.beds[`${w.id}-${i}`] = { mrn, since: now - Math.round(1 + rnd() * 6) * 864e5, dx: pick(dx[w.id]), doctor: docOf[w.id], status: 'occ', diet: pick(['عادي', 'سكري', 'قليل الملح', 'سوائل']) }; } else if (x < .8) d.beds[`${w.id}-${i}`] = { status: 'clean', since: now - Math.round(5 + rnd() * 55) * M }; else if (x < .84) d.beds[`${w.id}-${i}`] = { status: 'res' }; } });
     d.beds['vip-2'] = { mrn: '100593', since: now - 2 * 864e5, dx: 'متابعة سكري وقلب', doctor: 'D01', status: 'occ', diet: 'سكري' };
+    // سجل التنويم: المنومين توا + اللي خرجوا الأيام اللي فاتت (يبانوا في الأرشيف)
+    (HD.PATIENTS || []).slice(0, 12).forEach((P, i) => { const W = HD.WARDS[i % HD.WARDS.length], at = now - (6 + i * 4) * 864e5, days = 2 + (i % 5), a = admOpen(d, P.mrn, W.id + '-' + (1 + i % W.beds), { at, dx: pick(dx[W.id] || ['متابعة']), doctor: docOf[W.id], from: i % 3 ? 'العيادات' : 'الطوارئ' }); Object.assign(a, { status: 'discharged', out: at + days * 864e5, days, outcome: i % 7 === 3 ? 'تحويل لمستشفى آخر' : 'خروج بتحسن', dxOut: a.dx, outBy: 'محطة التمريض' }); });
+    Object.entries(d.beds).forEach(([bed, x]) => { if (x && x.mrn) x.adm = admOpen(d, x.mrn, bed, { at: x.since, dx: x.dx, doctor: x.doctor, from: 'الاستقبال' }).id; });
+    // طلبات الموافقة المسبقة للتأمين (عرض)
+    [['100544', 'رنين مغناطيسي — العمود الفقري', 650, 'wataniya', 'D06', 50, 'pending'], ['100318', 'قسطرة قلبية تشخيصية', 4800, 'oil', 'D03', 95, 'pending'], ['100585', 'استئصال مرارة بالمنظار', 6500, 'sahara', 'D11', 180, 'approved'], ['100433', 'أشعة مقطعية للبطن', 450, 'bank', 'D01', 20, 'pending'], ['100402', 'سونار حمل رباعي الأبعاد', 250, 'mutahida', 'D05', 300, 'rejected']].forEach(([mrn, svc, amt, ins, doc, ago, st], i) => d.preauth.push(Object.assign({ id: uid('PA'), no: 'PA-' + (301 + i), mrn, svc, amt, ins, doc, at: now - ago * M, st, status: st }, st === 'pending' ? {} : { done: now - ago * M + 35 * M, by: 'موظف التأمين' }, st === 'rejected' ? { why: 'الخدمة غير مشمولة في الوثيقة' } : {})));
     [['med-3', 'call', 4], ['surg-5', 'pain', 2]].forEach(([b, t, m]) => { if (d.beds[b] && d.beds[b].mrn) { const c = nurseCall(d, b, t); c.at = now - m * M; } });
     // مهمة إسعاف شغالة (باش الخريطة فيها حركة من أول ما تفتح)
     const s = sos(d, { name: 'عبدالسلام رجب', phone: '0913345521', kind: 'ambulance', reason: 'كبير في السن طاح في الحوش ومش قادر يوقف', area: 'الليثي', source: 'call' }); s.at = now - 40e3;
@@ -718,7 +827,7 @@
     [['it', 'طابعة الاستقبال ما تطبعش التذاكر', 'الاستقبال', 2, 'working'], ['it', 'كمبيوتر عيادة 104 بطيء', 'العيادات', 3, 'new'], ['it', 'إضافة صلاحية لموظف جديد في الخزينة', 'المالية', 2, 'new'], ['maint', 'تكييف غرفة العمليات 2 مش بارد', 'العمليات', 1, 'working'], ['maint', 'تسريب ماء في حمام الدور الثاني', 'الإيواء', 2, 'new'], ['maint', 'إضاءة الممر الشرقي طافية', 'الدور الثالث', 3, 'done']].forEach(([dept, t, where, pr, st], i) => d.tix.push({ id: uid('TK'), no: (dept === 'it' ? 'IT-' : 'MT-') + (410 + i), dept, title: t, where, prio: pr, status: st, at: now - (i * 40 + 15) * M, tech: st !== 'new' ? (dept === 'it' ? 'م. هشام (تقنية)' : 'م. عادل') : null }));
     // ===== الإدارة المالية: المدفوعات، القيود، المصارف، الفروقات =====
     [['مستودع الأدوية الوطني', 'فاتورة توريد أدوية — أكتوبر', 18400, 'paid'], ['شركة الكهرباء العامة', 'فاتورة كهرباء نوفمبر', 6200, 'paid'], ['شركة النظافة المتحدة', 'عقد النظافة الشهري', 9500, 'pending'], ['شركة الأكسجين الطبي', 'تعبئة خزانات الأكسجين', 4300, 'pending'], ['د. فرج العبيدي', 'مستحقات طبيب زائر — 14 عملية', 11200, 'pending']].forEach(([to, desc, amt, st], i) => d.payv.push({ id: uid('PV'), no: 'PV-' + (780 + i), to, desc, amt, status: st, at: now - (i * 90 + 30) * M, method: i % 2 ? 'شيك' : 'تحويل مصرفي' }));
-    d.invoices.filter(i => i.status === 'paid').forEach(i => jentry(d, { at: i.paidAt || i.at, desc: 'تحصيل فاتورة ' + i.id + ' — ' + patName(d, i.mrn), dr: i.paidVia === 'كاش' ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', cr: 'إيرادات الخدمات الطبية', amt: invTotal(i), src: i.id }));
+    d.invoices.filter(i => i.status === 'paid').forEach(i => jentry(d, { at: i.paidAt || i.at, desc: 'تحصيل فاتورة ' + invNo(i) + ' — ' + patName(d, i.mrn), dr: i.paidVia === 'كاش' ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', cr: 'إيرادات الخدمات الطبية', amt: invTotal(i), src: invNo(i) }));
     d.payv.filter(p => p.status === 'paid').forEach(p => jentry(d, { at: p.at, desc: p.desc + ' — ' + p.to, dr: p.to.includes('الأدوية') ? 'مخزون الأدوية' : 'مصروفات تشغيلية', cr: 'المصرف التجاري الوطني', amt: p.amt, src: p.no }));
     [['إيداع نقدي — خزينة المقبوضات', 14600, true], ['حوالة التأمين الوطني — مطالبات سبتمبر', 48200, true], ['شيك رقم 22104 — شركة الكهرباء', -6200, true], ['رسوم مصرفية', -45, false], ['حوالة واردة بدون بيان', 3300, false], ['تحويل مستودع الأدوية', -18400, true]].forEach(([desc, amt, match], i) => d.bank.push({ id: uid('BK'), desc, amt, match, at: now - (i * 5 + 1) * 36e5 }));
     [['فرق نقدي — خزينة المقبوضات وردية الصبح', -120, 'open', 'الخزينة الرئيسية'], ['حوالة 3,300 د.ل في المصرف بدون فاتورة مقابلة', 3300, 'review', 'قسم الحسابات'], ['فاتورة INV-2611 مدفوعة مرتين (كاش + بطاقة)', 85, 'closed', 'الخزينة الرئيسية']].forEach(([t, amt, st, owner], i) => d.diffs.push({ id: uid('DF'), no: 'DF-' + (60 + i), title: t, amt, status: st, owner, at: now - (i + 1) * 5 * 36e5 }));
@@ -733,12 +842,12 @@
     [['icu-2', 'MRSA — مزرعة جرح', 'contact', 'open', 3], ['med-7', 'إسهال C. diff', 'contact', 'open', 1], ['surg-4', 'التهاب جرح بعد العملية (SSI)', 'standard', 'review', 5], ['ped-3', 'إنفلونزا موسمية', 'droplet', 'closed', 8]].forEach(([bed, org, iso, st, dd], i) => d.hai.push({ id: uid('HA'), no: 'IC-' + (40 + i), bed, org, iso, status: st, at: now - dd * 864e5 }));
     d.events = d.events.slice(-30);
     log(d, 'sunrise', 'بداية اليوم — المنظومة جاهزة: العيادات والطوارئ والإسعاف والأقسام', 'system');
-    write(d, { ifVer: ver });
+    write(d, { ifVer: ver, seed: true }); // تجديد بيانات العرض اليومي (مش شغل حقيقي) — السيرفر يقبله من المدير بس، وما يشتغلش في التشغيل الفعلي
   }
 
   // أرقام العرض التجريبي: في التشغيل الفعلي (seeded = live) تصير صفر، والشاشات تعرض الأرقام الحقيقية بس
   const pad0 = n => (read().seeded === 'live' ? 0 : n);
-  window.AB = { pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
+  window.AB = { newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
   seed();
   addEventListener('DOMContentLoaded', () => renderAlert(read()));
   if (document.readyState !== 'loading') renderAlert(read());

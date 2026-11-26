@@ -45,7 +45,7 @@ table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}td,th{pa
 const Q = new URLSearchParams(location.search), RT = Q.get('rt'), $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const hm = t => t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
-const ST = { in: 'حاضر', late: 'متأخر', absent: 'غياب', off: 'إجازة أسبوعية', none: 'ما سجلش', extra: 'يوم إضافي', 'notyet-late': 'ما سجلش' };
+const ST = { leave: 'إجازة', nodata: 'ما فيش بيانات', in: 'حاضر', late: 'متأخر', absent: 'غياب', off: 'إجازة أسبوعية', none: 'ما سجلش', extra: 'يوم إضافي', 'notyet-late': 'ما سجلش' };
 const TY = { wait: 'انتظار طويل', desk: 'مكتب فاضي', forbidden: 'منطقة ممنوعة', down: 'كاميرا متوقفة', up: 'كاميرا رجعت' };
 const today = () => { const x = new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 let D = Q.get('d') || today(); $('d').value = D;

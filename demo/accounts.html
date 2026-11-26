@@ -32,7 +32,7 @@
 <div class="shell">
   <aside class="side" id="side"></aside>
   <main class="page" style="max-width:none">
-    <header class="ph"><div><h1>الحسابات والصلاحيات</h1><p>كل قسم له حساب خاص — وكل حساب يشوف شاشات قسمه بس. من هنا توقف حساب، ترجّع كلمة مرور، أو تعدّل الشاشات المسموحة.</p></div>
+    <header class="ph"><div><h1>المستخدمين والصلاحيات</h1><p>كل شخص بحسابه، وكل حساب يشوف الشاشات اللي تعطيها له بس. من هنا تنشئ مستخدم، تحدد قسمه وشاشاته، تربطه بطبيب، أو تعطيه صلاحية الحساب الأعلى.</p></div>
       <div class="end"><div class="seg" id="tab"><button data-v="acc" class="on">الحسابات</button><button data-v="log">سجل العمليات</button><button data-v="sys">النظام</button></div></div></header>
     <section class="kpis" id="kpis"></section>
     <div id="view"></div>
@@ -41,37 +41,50 @@
 <script>
 const $ = id => document.getElementById(id), esc = UI.esc;
 UI.sidebar($('side'));
+// الحسابات والصلاحيات: للحساب الأعلى (super) بس — هو اللي ينشئ المستخدمين ويحدد شن يشوف كل واحد
 if (!window.ME || !ME.admin) location.replace('denied.html');
-let V = 'acc', USERS = [], LOG = [], Q = '';
-// كل الشاشات اللي ممكن تنعطى لحساب (من القائمة الجانبية)
+let V = 'acc', USERS = [], LOG = [], UNITS = [], Q = '';
+// كل الشاشات اللي ممكن تنعطى لمستخدم: القائمة الجانبية + الأجهزة + أي شاشة في قوالب الأقسام
 const PAGES = [];
-UI.NAV.forEach(([t, items]) => items.forEach(([h, , l]) => { if (h !== 'index.html' && !PAGES.some(p => p[0] === h)) PAGES.push([h, l, t || 'عام']); }));
-[['queue.html', 'شاشة الانتظار'], ['kiosk.html', 'كشك الدخول'], ['nurse.html', 'تطبيق الممرضة'], ['room.html', 'تابلت الغرفة'], ['ambulance.html', 'تابلت الإسعاف'], ['lab.html?t=rad', 'الأشعة (طلبات)'], ['medrec.html?t=ph', 'الصيدلي السريري']].forEach(([h, l]) => { if (!PAGES.some(p => p[0] === h)) PAGES.push([h, l, 'أجهزة وشاشات']); });
+const addPage = (h, l, g) => { if (h && h !== '*' && h !== 'index.html' && !PAGES.some(p => p[0] === h)) PAGES.push([h, l || h, g || 'شاشات أخرى']); };
+UI.NAV.forEach(([t, items]) => items.forEach(([h, , l]) => addPage(h, l, t || 'عام')));
+[['queue.html', 'شاشة الانتظار'], ['kiosk.html', 'كشك الدخول'], ['nurse.html', 'تطبيق الممرضة'], ['room.html', 'تابلت الغرفة'], ['ambulance.html', 'تابلت الإسعاف'], ['lab.html?t=rad', 'الأشعة (طلبات)'], ['medrec.html?t=ph', 'الصيدلي السريري'], ['emp.html', 'تطبيق الموظف'], ['checkin.html', 'تسجيل الحضور بالموقع'], ['patient.html', 'تطبيق المريض'], ['care.html', 'رعاية في بيتك'], ['wards.html', 'الأقسام والأسرّة'], ['nursing.html', 'محطة التمريض']].forEach(([h, l]) => addPage(h, l, 'أجهزة وشاشات'));
 const label = h => (PAGES.find(p => p[0] === h) || [h, h])[1];
+const DOCS = HD.DOCTORS.filter(x => x.dept !== 'er' || true);
+const docName = id => { const D = HD.DOCTORS.find(x => x.id === id); return D ? D.name : id; };
+const unitName = k => (UNITS.find(u => u.unit === k) || {}).name || (k === 'it' ? 'تقنية المعلومات' : k === 'employee' ? 'موظف' : k || '—');
 const api = async (u, b) => { const r = await fetch(u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
 const ago = t => t ? AB.ago(t) : 'ما دخلش لسه';
-async function load() { USERS = await api('/api/admin/users'); if (V === 'log') LOG = await api('/api/admin/audit?n=400'); render(); }
+async function load() {
+  [USERS, UNITS] = await Promise.all([api('/api/admin/users'), UNITS.length ? UNITS : api('/api/admin/units')]);
+  UNITS.forEach(u => u.pages.forEach(h => addPage(h, null, 'شاشات أخرى'))); USERS.forEach(u => u.pages.forEach(h => addPage(h, null, 'شاشات أخرى')));
+
+  render();
+}
 function render() {
-  const on = USERS.filter(u => u.online).length, off = USERS.filter(u => !u.active).length, nw = USERS.filter(u => u.must_change).length;
+  const on = USERS.filter(u => u.online).length, off = USERS.filter(u => !u.active).length, nw = USERS.filter(u => u.must_change).length, sup = USERS.filter(u => u.admin && u.active).length, docs = USERS.filter(u => u.doctor_id).length;
   UI.kpis($('kpis'), [
-    ['users', 't-blue', 'الحسابات', USERS.length, 'حساب لكل قسم + مدير المنظومة'],
+    ['users', 't-blue', 'المستخدمين', USERS.length, `${sup} حساب أعلى • ${docs} طبيب بحسابه`],
     ['wifi', 't-green', 'متصلين توا', on, 'فاتحين المنظومة'],
     ['key-round', nw ? 't-amber' : 't-green', 'ما غيّروش كلمة المرور', nw, 'لسه بكلمة المرور المؤقتة'],
     ['ban', off ? 't-red' : 't-blue', 'حسابات موقوفة', off, 'ما يقدروش يدخلوا'],
   ]);
   document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
   if (V === 'acc') {
-    const list = USERS.filter(u => !Q || (u.name + u.username + u.grp).includes(Q));
-    const groups = [...new Set(list.map(u => u.grp || 'أخرى'))];
-    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="users"></i>حسابات الأقسام</h3><div class="end" style="display:flex;gap:8px"><input class="input" id="q" placeholder="ابحث باسم القسم…" value="${esc(Q)}" style="height:38px;width:200px"><button class="btn ok" data-new><i data-lucide="user-plus"></i>حساب جديد</button></div></div>
-      ${groups.map(g => `<div class="grp-t">${esc(g)}</div>` + list.filter(u => (u.grp || 'أخرى') === g).map(u => `<div class="acc"><div class="n"><span class="av2 ${u.online ? 'on' : ''}">${esc((u.name || '?').replace(/^(قسم|مكتب|موظفو|موظفة|موظف|إدارة|وحدة) /, '').trim().replace(/^ال/, '')[0])}</span><div style="min-width:0"><b>${esc(u.name)}</b><small>اسم المستخدم: <b style="direction:ltr;display:inline-block">${esc(u.username)}</b> • آخر دخول: ${ago(u.last_login)}</small>
-        <div class="tags">${u.admin ? '<span class="tg blu">مدير المنظومة — كل الشاشات</span>' : u.pages.includes('*') ? '<span class="tg blu">كل الشاشات</span>' : `<span class="tg">${u.pages.length} شاشة</span>`}${!u.active ? '<span class="tg red">موقوف</span>' : ''}${u.must_change ? '<span class="tg amb">كلمة مرور مؤقتة</span>' : ''}${u.online ? '<span class="tg grn">متصل توا</span>' : ''}</div></div></div>
-        <div class="acts">${u.admin ? '' : `<button class="btn" data-pages="${u.id}"><i data-lucide="layout-grid"></i>الشاشات</button>`}<button class="btn" data-reset="${u.id}"><i data-lucide="refresh-ccw"></i>كلمة مرور جديدة</button>${u.id === ME.id ? '' : `<button class="btn ${u.active ? 'bad' : 'ok'}" data-act="${u.id}"><i data-lucide="${u.active ? 'ban' : 'check'}"></i>${u.active ? 'إيقاف' : 'تفعيل'}</button>`}</div></div>`).join('')).join('')}</div>`;
+    const list = USERS.filter(u => !Q || (u.name + u.username + (u.grp || '') + unitName(u.unit)).includes(Q));
+    const groups = [...new Set(list.map(u => u.admin ? 'الحسابات العليا' : u.grp || 'أخرى'))];
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="users"></i>المستخدمين</h3><div class="end" style="display:flex;gap:8px"><input class="input" id="q" placeholder="ابحث بالاسم أو القسم…" value="${esc(Q)}" style="height:38px;width:200px"><button class="btn ok" data-new><i data-lucide="user-plus"></i>مستخدم جديد</button></div></div>
+      ${groups.map(g => `<div class="grp-t">${esc(g)}</div>` + list.filter(u => (u.admin ? 'الحسابات العليا' : u.grp || 'أخرى') === g).map(u => `<div class="acc"><div class="n"><span class="av2 ${u.online ? 'on' : ''}">${esc((u.name || '?').replace(/^(قسم|مكتب|موظفو|موظفة|موظف|إدارة|وحدة|د\.) /, '').trim().replace(/^ال/, '')[0] || '?')}</span><div style="min-width:0"><b>${esc(u.name)}</b><small>اسم المستخدم: <b style="direction:ltr;display:inline-block">${esc(u.username)}</b> • ${esc(unitName(u.unit))} • آخر دخول: ${ago(u.last_login)}</small>
+        <div class="tags">${u.admin ? '<span class="tg blu">حساب أعلى — كل الشاشات + إدارة المستخدمين</span>' : u.pages.includes('*') ? '<span class="tg blu">كل الشاشات</span>' : `<span class="tg">${u.pages.length} شاشة</span>`}${u.doctor_id ? `<span class="tg grn">طبيب: ${esc(docName(u.doctor_id))}</span>` : ''}${!u.active ? '<span class="tg red">موقوف</span>' : ''}${u.must_change ? '<span class="tg amb">كلمة مرور مؤقتة</span>' : ''}${u.online ? '<span class="tg grn">متصل توا</span>' : ''}</div></div></div>
+        <div class="acts"><button class="btn" data-edit="${u.id}"><i data-lucide="user-cog"></i>الصلاحيات</button><button class="btn" data-reset="${u.id}"><i data-lucide="refresh-ccw"></i>كلمة مرور جديدة</button>${u.id === ME.id ? '' : `<button class="btn ${u.active ? 'bad' : 'ok'}" data-act="${u.id}"><i data-lucide="${u.active ? 'ban' : 'check'}"></i>${u.active ? 'إيقاف' : 'تفعيل'}</button>`}</div></div>`).join('')).join('')}</div>`;
     const q = $('q'); q.oninput = () => { Q = q.value.trim(); render(); const n = $('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   } else if (V === 'log') {
-    const A = { login: 'دخول', logout: 'خروج', 'login-fail': '⚠ محاولة دخول فاشلة', password: 'غيّر كلمة المرور', write: 'تعديل بيانات', denied: '⛔ حاول يفتح شاشة مش من صلاحيته', 'denied-write': '⛔ حاول يعدّل بيانات مش من صلاحيته', 'reset-pw': 'كلمة مرور جديدة', 'user-on': 'تفعيل حساب', 'user-off': 'إيقاف حساب', pages: 'تعديل الشاشات', 'user-new': 'حساب جديد', backup: 'نسخة احتياطية', wipe: 'تصفير البيانات' };
-    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="scroll-text"></i>سجل العمليات — مين دار شنو ومتى</h3><button class="btn end" data-csv><i data-lucide="download"></i>Excel</button></div><div style="overflow:auto"><table class="log" style="width:100%;border-collapse:collapse"><tr><th>الوقت</th><th>الحساب</th><th>العملية</th><th>التفاصيل</th><th>الجهاز</th></tr>
-      ${LOG.map(l => `<tr style="${/fail|denied/.test(l.action) ? 'background:#fff7f7' : ''}"><td style="white-space:nowrap">${new Date(l.at).toLocaleString('en-GB')}</td><td><b>${esc(l.user)}</b></td><td>${esc(A[l.action] || l.action)}</td><td>${esc([l.coll, l.ref].filter(Boolean).join(' — '))}</td><td style="direction:ltr;text-align:right;color:#8a9bb5">${esc(l.ip)}</td></tr>`).join('')}</table></div></div>`;
+    const A = { login: 'دخول', logout: 'خروج', 'login-fail': '⚠ محاولة دخول فاشلة', password: 'غيّر كلمة المرور', write: 'تعديل بيانات', denied: '⛔ حاول يفتح شاشة مش من صلاحيته', 'denied-write': '⛔ حاول يعدّل بيانات مش من صلاحيته', 'denied-rule': '⛔ تغيير مرفوض (قواعد العمل)', 'reset-pw': 'كلمة مرور جديدة', 'user-on': 'تفعيل حساب', 'user-off': 'إيقاف حساب', pages: 'تعديل الشاشات', 'user-new': 'مستخدم جديد', 'super-on': 'إعطاء صلاحية الحساب الأعلى', 'super-off': 'سحب صلاحية الحساب الأعلى', 'doctor-link': 'ربط بطبيب', impersonate: 'دخول تجريبي', backup: 'نسخة احتياطية', wipe: 'تصفير البيانات' };
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="scroll-text"></i>سجل العمليات — مين دار شنو ومتى</h3><button class="btn end" data-csv><i data-lucide="download"></i>Excel</button></div><div id="logPg"></div></div>`;
+    // كل العمليات من أول يوم: 10 في الصفحة، بحث بالحساب أو العملية، ومن/إلى تاريخ — من السيرفر مباشرة
+    UI.pager($('logPg'), { key: 'audit', placeholder: 'ابحث باسم الحساب، العملية، التفاصيل، الجهاز…', fetch: async p => { const qs = new URLSearchParams({ offset: p.offset, limit: p.limit, q: p.q || '', from: p.from || '', to: p.to || '' }); const j = await api('/api/admin/audit?' + qs); LOG = j.items; return j; },
+      wrap: rows => '<div style="overflow:auto"><table class="log" style="width:100%;border-collapse:collapse"><tr><th>الوقت</th><th>الحساب</th><th>العملية</th><th>التفاصيل</th><th>الجهاز</th></tr>' + rows + '</table></div>', oldTag: false,
+      row: l => `<tr style="${/fail|denied/.test(l.action) ? 'background:#fff7f7' : ''}"><td style="white-space:nowrap">${new Date(l.at).toLocaleString('en-GB')}</td><td><b>${esc(l.user)}</b></td><td>${esc(A[l.action] || l.action)}</td><td>${esc([l.coll, l.ref].filter(Boolean).join(' — '))}</td><td style="direction:ltr;text-align:right;color:#8a9bb5">${esc(l.ip)}</td></tr>` });
   } else {
     $('view').innerHTML = `<section class="grid2"><div class="card"><div class="card-h"><h3><i data-lucide="database-backup"></i>النسخ الاحتياطي</h3></div><div class="card-b" style="line-height:2;font-size:14px">السيرفر ياخذ نسخة احتياطية كاملة من قاعدة البيانات كل يوم (ويحتفظ بآخر 30 نسخة) في فولدر <b>data/backups</b>.<br>ويفضل تنسخ الفولدر هذا على فلاشة أو جهاز ثاني كل أسبوع.<br><button class="btn ok" data-backup style="margin-top:10px"><i data-lucide="save"></i>خذ نسخة احتياطية توا</button></div></div>
       <div class="card" style="border:1.5px solid #f3c7c7"><div class="card-h"><h3><i data-lucide="rocket"></i>بدء التشغيل الفعلي</h3></div><div class="card-b" style="line-height:2;font-size:14px">توا المنظومة فيها <b>بيانات تجريبية</b> للتدريب. لما تجهزوا للتشغيل الحقيقي، اضغط الزر هذا: يمسح كل البيانات التجريبية (بعد ما ياخذ نسخة احتياطية) وتبدأ المنظومة فاضية لبياناتكم الحقيقية. <b>الحسابات وكلمات المرور ما تتمسحش.</b>
@@ -83,31 +96,61 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   try {
     if (b.dataset.v) { V = b.dataset.v; return load(); }
-    if (b.dataset.act) { const u = USERS.find(x => x.id == b.dataset.act); if (u.active && !confirm(`نوقفوا حساب "${u.name}"؟ ما يقدرش يدخل لين تفعّله.`)) return; await api('/api/admin/user', { id: u.id, active: !u.active }); UI.toast(u.active ? 'اتوقف الحساب' : 'اتفعّل الحساب'); return load(); }
+    if (b.dataset.act) { const u = USERS.find(x => x.id == b.dataset.act); if (u.active && !confirm(`نوقفوا حساب "${u.name}"؟ ما يقدرش يدخل لين تفعّله، وأي جهاز فاتح بيه يطلع على طول.`)) return; await api('/api/admin/user', { id: u.id, active: !u.active }); UI.toast(u.active ? 'اتوقف الحساب' : 'اتفعّل الحساب'); return load(); }
     if (b.dataset.reset) { const u = USERS.find(x => x.id == b.dataset.reset); if (!confirm(`نعطوا "${u.name}" كلمة مرور مؤقتة جديدة؟ القديمة توقف على طول.`)) return; const j = await api('/api/admin/user', { id: u.id, reset: true }); showPw(u, j.pw); return load(); }
-    if (b.dataset.pages) return editPages(USERS.find(x => x.id == b.dataset.pages));
-    if (b.dataset.new !== undefined) return newUser();
+    if (b.dataset.edit) return form(USERS.find(x => x.id == b.dataset.edit));
+    if (b.dataset.new !== undefined) return form(null);
     if (b.dataset.backup !== undefined) { const j = await api('/api/admin/backup', {}); return UI.toast('✓ اتحفظت النسخة: ' + j.file); }
     if (b.dataset.live !== undefined) { location.href = 'golive.html'; return; } // التحويل الآمن: قائمة جاهزية + يحافظ على البيانات الحقيقية
     if (b.dataset.demo !== undefined) { if (!confirm('نرجعوا البيانات التجريبية؟ (أي بيانات حالية تتمسح بعد نسخة احتياطية)')) return; await api('/api/admin/wipe', { confirm: 'WIPE', reseed: true }); return; }
-    if (b.dataset.csv !== undefined) return PDF.xlsx ? PDF.xlsx('سجل-العمليات', [['الوقت', 'الحساب', 'العملية', 'التفاصيل', 'الجهاز'], ...LOG.map(l => [new Date(l.at).toLocaleString('en-GB'), l.user, l.action, [l.coll, l.ref].filter(Boolean).join(' — '), l.ip])]) : null;
+    if (b.dataset.csv !== undefined) { LOG = await api('/api/admin/audit?n=1000'); } if (b.dataset.csv !== undefined) return PDF.xlsx ? PDF.xlsx('سجل-العمليات', [['الوقت', 'الحساب', 'العملية', 'التفاصيل', 'الجهاز'], ...LOG.map(l => [new Date(l.at).toLocaleString('en-GB'), l.user, l.action, [l.coll, l.ref].filter(Boolean).join(' — '), l.ip])]) : null;
   } catch (err) { UI.toast('⚠ ' + err.message); }
 });
 function showPw(u, pw) {
-  UI.modal('key-round', 't-amber', 'كلمة مرور مؤقتة', u.name + ' — ' + u.username, `<p style="font-size:14px;color:#465a78">اعطيها للموظف بيده (مش على الواتساب). أول ما يدخل، المنظومة تطلب منه يختار كلمة مرور خاصة بيه.</p><div class="pwbox">${esc(pw)}</div><p style="font-size:12.5px;color:#b42318">ما تطلعش مرة ثانية بعد ما تسكّر الشاشة.</p>`, '<button class="btn ok" data-x>تمام، سجّلتها</button>');
+  UI.modal('key-round', 't-amber', 'كلمة مرور مؤقتة', u.name + ' — ' + u.username, `<p style="font-size:14px;color:#465a78">اعطيها لصاحب الحساب بيده (مش على الواتساب). أول ما يدخل، المنظومة تطلب منه يختار كلمة مرور خاصة بيه.</p><div class="pwbox">${esc(pw)}</div><p style="font-size:12.5px;color:#b42318">ما تطلعش مرة ثانية بعد ما تسكّر الشاشة.</p>`, '<button class="btn ok" data-x>تمام، سجّلتها</button>');
 }
-function editPages(u) {
-  const groups = [...new Set(PAGES.map(p => p[2]))];
-  UI.modal('layout-grid', 't-blue', 'الشاشات المسموحة', u.name, groups.map(g => `<div style="font-weight:700;color:#1d5fb4;margin:10px 4px 6px;font-size:13px">${esc(g)}</div><div class="pgs">${PAGES.filter(p => p[2] === g).map(([h, l]) => `<label><input type="checkbox" value="${esc(h)}" ${u.pages.includes(h) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>`).join(''),
-    '<button class="btn ok" id="savePg"><i data-lucide="save"></i>حفظ</button><button class="btn" data-x>إلغاء</button>');
-  $('savePg').onclick = async () => { const pages = [...document.querySelectorAll('.pgs input:checked')].map(i => i.value); try { await api('/api/admin/user', { id: u.id, pages }); UI.close(); UI.toast('✓ اتحفظت الشاشات — تطبق من أول ما يفتح شاشة جديدة'); load(); } catch (e) { UI.toast('⚠ ' + e.message); } };
-}
-function newUser() {
-  UI.modal('user-plus', 't-green', 'حساب جديد', 'مثلاً موظف ثاني في نفس القسم', `<label class="muted" style="display:block;font-size:13px;margin-bottom:4px">الاسم</label><input class="input" id="nn" placeholder="مثلاً: موظف الاستقبال — الوردية المسائية">
-    <label class="muted" style="display:block;font-size:13px;margin-bottom:4px" style="margin-top:10px">اسم المستخدم (بالإنجليزي)</label><input class="input" id="nu" style="direction:ltr" placeholder="reception2">
-    <label class="muted" style="display:block;font-size:13px;margin-bottom:4px" style="margin-top:10px">نفس صلاحيات حساب</label><select class="input" id="nl">${USERS.filter(u => !u.admin).map(u => `<option value="${esc(u.username)}">${esc(u.name)}</option>`).join('')}</select>`,
-    '<button class="btn ok" id="mk"><i data-lucide="user-plus"></i>إنشاء</button><button class="btn" data-x>إلغاء</button>');
-  $('mk').onclick = async () => { try { const j = await api('/api/admin/user-new', { name: $('nn').value, username: $('nu').value, like: $('nl').value }); UI.close(); showPw({ name: $('nn').value, username: $('nu').value.toLowerCase() }, j.pw); load(); } catch (e) { UI.toast('⚠ ' + e.message); } };
+/* إنشاء مستخدم أو تعديل صلاحياته: القسم، الشاشات شاشة شاشة، الصفحة الرئيسية، الربط بطبيب، والحساب الأعلى */
+function form(u) {
+  const isNew = !u, cur = u || { name: '', username: '', unit: '', pages: [], home: '', doctor_id: null, admin: 0 };
+  const groups = [...new Set(PAGES.map(p => p[2]))], self = u && u.id === ME.id;
+  const fld = (l, h) => `<label class="muted" style="display:block;font-size:13px;margin:10px 0 4px">${l}</label>${h}`;
+  UI.modal(isNew ? 'user-plus' : 'user-cog', isNew ? 't-green' : 't-blue', isNew ? 'مستخدم جديد' : 'صلاحيات ' + cur.name, isNew ? 'كل شخص بحسابه — يشوف الشاشات اللي تختارها بس' : 'اسم المستخدم: ' + cur.username,
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+      <div>${fld('الاسم', `<input class="input" id="fN" value="${esc(cur.name)}" placeholder="مثلاً: د. سهى المبروك">`)}</div>
+      <div>${fld('اسم المستخدم (بالإنجليزي)', `<input class="input" id="fU" style="direction:ltr" value="${esc(cur.username)}" placeholder="dr.suha" ${isNew ? '' : 'disabled'}>`)}</div>
+      <div>${fld('القسم', `<select class="input" id="fD"><option value="">— بدون قسم —</option>${UNITS.map(x => `<option value="${esc(x.unit)}" ${x.unit === cur.unit ? 'selected' : ''}>${esc(x.name)} (${esc(x.grp)})</option>`).join('')}</select>`)}</div>
+      <div>${fld('طبيب؟ (يربط الحساب بطبيب واحد — العيادة والوصفات باسمه بس)', `<select class="input" id="fDoc"><option value="">— مش طبيب —</option>${DOCS.map(x => `<option value="${esc(x.id)}" ${x.id === cur.doctor_id ? 'selected' : ''}>${esc(x.name)} — ${esc(HD.dept(x.dept).name)}</option>`).join('')}</select>`)}</div>
+    </div>
+    <label style="display:flex;gap:10px;align-items:center;margin:14px 0 4px;padding:10px 12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;font-size:13.5px;cursor:pointer"><input type="checkbox" id="fS" ${cur.admin ? 'checked' : ''} ${self ? 'disabled' : ''}><span><b>حساب أعلى (Super Admin)</b> — يشوف كل الشاشات وكل البيانات، وينشئ المستخدمين ويعطيهم الصلاحيات</span></label>
+    <div id="fPg">
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div style="flex:1;min-width:200px">${fld('الصفحة الرئيسية (أول ما يدخل)', '<select class="input" id="fH"></select>')}</div><button class="btn sm" type="button" id="fTpl"><i data-lucide="wand-2"></i>شاشات القسم الافتراضية</button><button class="btn sm" type="button" id="fNone"><i data-lucide="square"></i>شيل الكل</button></div>
+      <div class="muted" style="font-size:12.5px;margin:10px 4px 0">الشاشات المسموحة <b id="fCnt"></b> — السيرفر يمنع أي شاشة أو بيانات برا اللي تختاره</div>
+      ${groups.map(g => `<div style="font-weight:700;color:#1d5fb4;margin:10px 4px 6px;font-size:13px">${esc(g)}</div><div class="pgs">${PAGES.filter(p => p[2] === g).map(([h, l]) => `<label><input type="checkbox" value="${esc(h)}" ${cur.pages.includes(h) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>`).join('')}
+    </div>`,
+    `<button class="btn ok" id="fSave"><i data-lucide="save"></i>${isNew ? 'إنشاء الحساب' : 'حفظ'}</button><button class="btn" data-x>إلغاء</button>`);
+  const boxes = () => [...document.querySelectorAll('#fPg .pgs input')], checked = () => boxes().filter(i => i.checked).map(i => i.value);
+  const setPages = list => boxes().forEach(i => { i.checked = list.includes(i.value); });
+  const syncHome = keep => { const pg = checked(), h = $('fH'), was = keep || h.value; h.innerHTML = pg.map(p => `<option value="${esc(p)}" ${p === was ? 'selected' : ''}>${esc(label(p))}</option>`).join('') || '<option value="">— اختار شاشات —</option>'; $('fCnt').textContent = '(' + pg.length + ')'; };
+  const tpl = () => UNITS.find(x => x.unit === $('fD').value);
+  const applyTpl = () => { const t = tpl(); if (!t) return UI.toast('اختار القسم الأول'); setPages(t.pages); syncHome(t.home); };
+  const superView = () => { $('fPg').style.display = $('fS').checked ? 'none' : ''; };
+  syncHome(cur.home); superView();
+  $('fS').onchange = superView;
+  $('fTpl').onclick = applyTpl; $('fNone').onclick = () => { setPages([]); syncHome(); };
+  $('fPg').addEventListener('change', e => { if (e.target.type === 'checkbox') syncHome(); });
+  $('fD').onchange = () => { if (isNew || !checked().length) applyTpl(); };
+  $('fDoc').onchange = () => { if ($('fDoc').value) { const pg = checked(); ['clinic.html', 'telemed.html', 'records.html'].forEach(p => { if (!pg.includes(p)) pg.push(p); }); setPages(pg); syncHome('clinic.html'); } };
+  $('fSave').onclick = async () => {
+    const sup = $('fS').checked, body = { name: $('fN').value.trim(), unit: $('fD').value, doctor_id: $('fDoc').value || null, super: sup };
+    if (!body.name) return UI.toast('اكتب الاسم');
+    if (!sup) { body.pages = checked(); body.home = $('fH').value; if (!body.pages.length) return UI.toast('اختار شاشة وحدة على الأقل'); }
+    if (sup && !cur.admin && !confirm('الحساب الأعلى يشوف كل البيانات ويدير كل المستخدمين. متأكد؟')) return;
+    try {
+      if (isNew) { body.username = $('fU').value.trim(); const j = await api('/api/admin/user-new', body); UI.close(); showPw({ name: body.name, username: body.username.toLowerCase() }, j.pw); }
+      else { await api('/api/admin/user', Object.assign({ id: cur.id }, body)); UI.close(); UI.toast('✓ اتحفظت الصلاحيات — أي جهاز فاتح بالحساب هذا يتحدث على طول'); }
+      load();
+    } catch (err) { UI.toast('⚠ ' + err.message); }
+  };
 }
 load(); setInterval(() => { if (V !== 'sys' && !document.querySelector('#modal.open')) load(); }, 15000);
 </script>

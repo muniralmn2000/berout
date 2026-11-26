@@ -34,16 +34,33 @@
     const x = rnd(); if (x < .13) return { st: 'late', late: Math.round(12 + rnd() * 35) };
     return { st: 'in', late: 0 };
   }
-  /* سجل الشهر كامل = الأيام اللي فاتت + اليوم من البصمة الحقيقية */
+  /* الإجازات المعتمدة من شؤون العاملين (السيرفر يحطها في attReal.leaves: { E012: [{ id, from:'2026-11-20', to:'2026-11-25', why, paid }] }) */
+  const ymd = t => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  function leaveOn(d, id, t) {
+    const L = d.attReal && d.attReal.leaves && d.attReal.leaves[id]; if (!Array.isArray(L)) return null;
+    const k = ymd(t); return L.find(x => x && x.from <= k && k <= x.to) || null;
+  }
+  /* سجل الشهر كامل = الأيام اللي فاتت + اليوم من البصمة الحقيقية
+     التشغيل الفعلي (seeded = live): بيانات حقيقية بس — اليوم اللي ما فيهش بصمة ولا إجازة يطلع 'nodata' (ناقص) وما يتخصمش وحده؛
+     شؤون العاملين تقدر تسجله غياب بإيدها من شاشة الرواتب (payroll.adj) */
   function month(S, d) {
-    // الموظف المسجّل في الحضور بالموقع: سجله الحقيقي من السيرفر (تأخير، خروج مبكر، غياب، إضافي)
+    const live = d.seeded === 'live', t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    // سجله الحقيقي من السيرفر (الحضور بالموقع + أجهزة البصمة): تأخير، خروج مبكر، غياب، إضافي، إجازة
     const R = d.attReal && d.attReal.month === new Date().getFullYear() + '-' + (new Date().getMonth() + 1) && d.attReal.staff && d.attReal.staff[S.id];
     let days;
-    if (R) days = R.days.filter(x => ['in', 'late', 'absent', 'extra', 'notyet-late'].includes(x.st)).map(x => ({ t: x.t, st: x.st === 'extra' ? 'in' : x.st === 'notyet-late' ? 'none' : x.st, late: x.late || 0, out: x.out, early: x.early || 0, real: true }));
-    else {
-      days = pastDays().map(t => Object.assign({ t }, dayStatus(S, t)));
-      const a = d.att[S.id], today = { t: Date.now() };
-      if (a && a.day === AB.todayKey()) Object.assign(today, a.status === 'leave' ? { st: 'leave', why: a.why } : a.status === 'absent' ? { st: 'absent' } : { st: a.late ? 'late' : 'in', late: a.late || 0, out: a.out }); else today.st = 'none';
+    if (R) {
+      // التشغيل الفعلي: الغياب اللي يحسبه السيرفر وحده (ما سجلش في ورديته) يطلع 'nodata' — الخصم بس لو شؤون العاملين سجلته غياب
+      days = R.days.filter(x => ['in', 'late', 'absent', 'extra', 'notyet-late', 'leave', 'nodata'].includes(x.st) || (live && x.st === 'none' && x.t < t0.getTime() && x.scheduled !== false))
+        .map(x => ({ t: x.t, st: x.st === 'extra' ? 'in' : x.st === 'notyet-late' ? 'none' : x.st === 'none' || (live && x.st === 'absent') ? 'nodata' : x.st, late: x.late || 0, out: x.out, early: x.early || 0, why: x.why, real: true }));
+      const a = (d.att || {})[S.id];
+      if (live && a && a.day === AB.todayKey() && a.status === 'absent') { // غياب اليوم مسجل بالإيد من شاشة الحضور
+        const x = days.find(y => AB.todayKey(y.t) === a.day); if (x) { if (x.st !== 'in' && x.st !== 'late') x.st = 'absent'; } else days.push({ t: Date.now(), st: 'absent', late: 0 });
+      }
+    } else {
+      days = pastDays().map(t => { const lv = leaveOn(d, S.id, t); return lv ? { t, st: 'leave', why: lv.why } : live ? { t, st: 'nodata' } : Object.assign({ t }, dayStatus(S, t)); });
+      const a = (d.att || {})[S.id], today = { t: Date.now() }, lv = leaveOn(d, S.id, today.t);
+      if (a && a.day === AB.todayKey()) Object.assign(today, a.status === 'leave' ? { st: 'leave', why: a.why } : a.status === 'absent' ? { st: 'absent' } : { st: a.late ? 'late' : 'in', late: a.late || 0, out: a.out });
+      else if (lv) Object.assign(today, { st: 'leave', why: lv.why }); else today.st = 'none';
       days.push(today);
     }
     const adj = ((d.payroll || {}).adj || {})[S.id] || {};
@@ -56,10 +73,12 @@
       absent: days.filter(x => x.st === 'absent').length,
       excused: days.filter(x => x.st === 'excused').length,
       leave: days.filter(x => x.st === 'leave').length,
+      nodata: days.filter(x => x.st === 'nodata').length, // أيام ما فيهاش أي تسجيل — ما تتخصمش وحدها
       lateMin: days.reduce((s, x) => s + (x.st === 'late' ? Math.max(0, x.late - RULES.grace) : 0), 0),
       lateDays: days.filter(x => x.st === 'late').length,
-      nights: rot ? 4 + (i % 5) : 0,
-      ot: R ? Math.round(R.otMin / 60) : rot ? 6 + (i * 3) % 14 : i % 6 === 0 ? 4 : 0,
+      // التشغيل الفعلي: الليالي والإضافي من السجل الحقيقي بس
+      nights: live ? (R ? R.nights || 0 : 0) : rot ? 4 + (i % 5) : 0,
+      ot: R ? Math.round((R.otMin || 0) / 60) : live ? 0 : rot ? 6 + (i * 3) % 14 : i % 6 === 0 ? 4 : 0,
       earlyMin: R ? R.earlyMin || 0 : 0,
       real: !!R,
     };
@@ -85,5 +104,5 @@
     return { S, M, earn, ded, gross, dsum, net: gross - dsum, dayRate };
   }
   const payAll = d => HD.STAFF.map(S => pay(S, d));
-  window.HR = { RULES, MONTHS, monthName, pastDays, month, pay, payAll };
+  window.HR = { RULES, MONTHS, monthName, pastDays, month, pay, payAll, leaveOn };
 })();
