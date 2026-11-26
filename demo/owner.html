@@ -43,41 +43,70 @@
 </div>
 <script>
 const $ = id => document.getElementById(id);
-let cur = 'home';
-const spark = (vals, c) => { const W = 300, H = 70, mx = Math.max(...vals) * 1.1, mn = Math.min(...vals) * .9, st = W / (vals.length - 1), p = vals.map((v, i) => [i * st, H - (v - mn) / (mx - mn) * H]); return `<svg class="spark" viewBox="0 0 ${W} ${H + 4}" preserveAspectRatio="none"><path d="M0 ${H} ${p.map(x => 'L' + x.join(' ')).join(' ')} L${W} ${H}Z" fill="${c}" fill-opacity=".12"/><path d="M${p.map(x => x.join(' ')).join(' L')}" fill="none" stroke="${c}" stroke-width="2.5"/></svg>`; };
+let cur = 'home'; AB.need(['invoices', 'je', 'payv']); // أرقام المالك تحتاج التاريخ المالي كامل
+const spark = (vals, c) => { const W = 300, H = 70, mx0 = Math.max(...vals) * 1.1, mn = Math.min(...vals) * .9, mx = mx0 > mn ? mx0 : mn + 1, st = W / (vals.length - 1), p = vals.map((v, i) => [i * st, H - (v - mn) / (mx - mn) * H]); return `<svg class="spark" viewBox="0 0 ${W} ${H + 4}" preserveAspectRatio="none"><path d="M0 ${H} ${p.map(x => 'L' + x.join(' ')).join(' ')} L${W} ${H}Z" fill="${c}" fill-opacity=".12"/><path d="M${p.map(x => x.join(' ')).join(' L')}" fill="none" stroke="${c}" stroke-width="2.5"/></svg>`; };
+const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const KIND = { visit: 'العيادات', er: 'الطوارئ', stay: 'التنويم', lab: 'المختبر', rad: 'الأشعة', pharmacy: 'الصيدلية', dialysis: 'غسيل الكلى', checkup: 'باقات الفحص', home: 'خدمات البيت', blood: 'بنك الدم', other: 'أخرى' };
+// أرقام العرض التجريبي فقط — AB.pad يرجعها صفر في التشغيل الفعلي
+const DEMO_K = { stay: 1241100, visit: 486200, pharmacy: 302600, rad: 231700, er: 214500, lab: 168400, dialysis: 98600, checkup: 88300 }, DEMO_14 = [71, 78, 69, 84, 88, 62, 75, 81, 86, 79, 92, 96, 89, 0];
+const day0 = (k = 0) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + k); return x.getTime(); };
+const mStart = k => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(1); x.setMonth(x.getMonth() + k); return x.getTime(); };
+const short = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v));
+const pctTxt = (a, b, what) => b ? `${a >= b ? '+' : ''}${Math.round((a - b) / b * 100)}% ${what}` : '';
+const paidIn = (d, from, to) => d.invoices.filter(i => i.status === 'paid' && (i.paidAt || i.at) >= from && (i.paidAt || i.at) < to);
+// الدخل والمصاريف من المخزن (نفس منطق صفحة المحاسبة): الفواتير المدفوعة + القيود + أذونات الصرف المدفوعة اللي ما عندهاش قيد
+const expCat = s => /رواتب|أجور/.test(s) ? 0 : /أطباء|طبيب/.test(s) ? 1 : /أدوية|مستلزمات/.test(s) ? 2 : /مصروف|كهرباء|صيانة|إيجار|نظافة|وقود/.test(s) ? 3 : -1;
+function fin(d, from, to) {
+  const by = {}, exp = [0, 0, 0, 0], inR = t => t >= from && t < to; let rev = 0;
+  paidIn(d, from, to).forEach(i => (i.items || []).forEach(x => { const k = KIND[x.kind] ? x.kind : 'other'; by[k] = (by[k] || 0) + (+x.amt || 0); rev += +x.amt || 0; }));
+  const J = d.je.filter(j => inR(j.at)); J.forEach(j => { if (j.cr === 'إيرادات أخرى') rev += +j.amt || 0; const c = expCat(j.dr || ''); if (c >= 0) exp[c] += +j.amt || 0; });
+  const posted = new Set(d.je.map(j => j.src).filter(Boolean)), sal = J.some(j => expCat(j.dr || '') === 0);
+  d.payv.filter(p => p.status === 'paid' && inR(p.paidAt || p.at) && !posted.has(p.no) && !(p.kind === 'payroll' && sal)).forEach(p => { const c = p.kind === 'payroll' ? 0 : expCat((p.to || '') + ' ' + (p.desc || '')); exp[c < 0 ? 3 : c] += +p.amt || 0; });
+  return { by, rev, exp };
+}
+// مستحقات التأمين: حصة الشركات من الفواتير المدفوعة ناقص التسويات (قيود دائنة على ذمم شركات التأمين) — الأقدم يتسدد أول
+function insAR(d) {
+  const left = {}, R = {}; d.je.forEach(j => { if (j.cr === 'ذمم شركات التأمين' && j.insurer) left[j.insurer] = (left[j.insurer] || 0) + (+j.amt || 0); });
+  d.invoices.filter(i => i.status === 'paid').sort((a, b) => (a.paidAt || a.at) - (b.paidAt || b.at)).forEach(i => { const s = AB.invSplit(i); if (!s.insurer) return; const o = R[i.insurer] = R[i.insurer] || { I: s.I, due: 0, paid: 0, bal: 0, old60: 0, oldest: null }, c = Math.min(s.insurer, left[i.insurer] || 0), rest = s.insurer - c, t = i.paidAt || i.at;
+    left[i.insurer] = (left[i.insurer] || 0) - c; o.due += s.insurer; o.paid += c; o.bal += rest; if (rest && Date.now() - t > 60 * 864e5) o.old60 += rest; if (rest && o.oldest == null) o.oldest = t; });
+  return Object.values(R);
+}
 function render() {
   const d = AB.read(), h = new Date().getHours(), all = HD.bedIds(), occ = all.filter(b => d.beds[b] && d.beds[b].status === 'occ').length;
   const er = d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status)), today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey());
-  const rev = d.invoices.filter(i => i.status === 'paid' && AB.todayKey(i.paidAt || i.at) === AB.todayKey()).reduce((s, i) => s + AB.invTotal(i), 0) + AB.pad(41300);
+  const sumInv = L => L.reduce((s, i) => s + AB.invTotal(i), 0);
+  const rev = sumInv(paidIn(d, day0(0), day0(1))) + AB.pad(41300), lastWk = sumInv(paidIn(d, day0(-7), day0(-7) + (Date.now() - day0(0)))) + AB.pad(36900);
+  const vsWk = pctTxt(rev, lastWk, 'عن نفس اليوم الأسبوع اللي فات') || 'ما فيش بيانات للأسبوع اللي فات';
   const sos = d.sos.filter(s => AB.todayKey(s.at) === AB.todayKey());
-  if (cur === 'home') $('s-home').innerHTML = `<div class="hi"><span class="lm"><i data-lucide="hospital"></i></span><div><h1>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، د. فتحي</h1><p>${HOSP.name} • كل شي تحت السيطرة</p></div></div>
-    <div class="hero"><small>دخل اليوم لحد توا</small><b>${UI.money(rev)}</b><small>+12% عن نفس اليوم الأسبوع اللي فات</small><div class="r2"><span>الشهر <b style="display:inline;font-size:14px;margin:0">2.83 مليون</b></span><span>صافي الربح <b style="display:inline;font-size:14px;margin:0">41%</b></span></div></div>
+  const F = fin(d, mStart(0), mStart(1)), Fp = fin(d, mStart(-1), mStart(0)), mRev = F.rev + AB.pad(2830000), mExp = F.exp.reduce((a, b) => a + b, 0) + AB.pad(1679000), net = mRev - mExp, margin = mRev ? Math.round(net / mRev * 100) : 0;
+  const pRev = Fp.rev + AB.pad(2650000), salPct = mExp ? Math.round((F.exp[0] + F.exp[1] + AB.pad(1110400)) / mExp * 100) : 0;
+  const AR = insAR(d), arBal = AR.reduce((s, o) => s + o.bal, 0) + AB.pad(470000), ar60 = AR.reduce((s, o) => s + o.old60, 0) + AB.pad(84600);
+  const icu = all.filter(b => b.startsWith('icu-')), icuOcc = icu.filter(b => d.beds[b] && d.beds[b].status === 'occ').length;
+  const fb = (d.feedback || []).filter(f => f.stars && Date.now() - f.at < 7 * 864e5), stars = fb.length ? (fb.reduce((s, f) => s + f.stars, 0) / fb.length).toFixed(1) : null;
+  // يحتاج انتباهك: من البيانات الحقيقية بس
+  const W = [], lag = AR.filter(o => o.bal > 0 && o.due && o.oldest && Date.now() - o.oldest > 30 * 864e5).sort((a, b) => a.paid / a.due - b.paid / b.due)[0];
+  if (lag) W.push(['shield-alert', 't-amber', `مستحقات ${lag.I.name} ${Math.round(lag.paid / lag.due * 100)}% بس محصّلة`, `الرصيد ${UI.money(lag.bal)}${lag.oldest ? ' • الأقدم من ' + Math.floor((Date.now() - lag.oldest) / 864e5) + ' يوم' : ''}`, `${lag.I.name} متأخرة في الدفع`]);
+  if (icu.length && icuOcc / icu.length >= .75) W.push(['bed', 't-red', icuOcc === icu.length ? 'العناية المركزة ممتلية' : 'العناية المركزة ممتلية تقريباً', `${icuOcc} من ${icu.length} — وارد تحويل حالات`, `العناية ${icuOcc}/${icu.length}`]);
+  if (stars) W.push(['star', +stars >= 4 ? 't-green' : 't-red', `رضا المرضى ${stars} هذا الأسبوع`, `من ${fb.length} تقييم`, +stars < 4 ? `رضا المرضى نازل (${stars})` : '']);
+  if (cur === 'home') $('s-home').innerHTML = `<div class="hi"><span class="lm"><i data-lucide="hospital"></i></span><div><h1>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، د. فتحي</h1><p>${HOSP.name} • ${W.some(w => w[1] !== 't-green') ? 'فيه حاجات تحتاج انتباهك' : 'كل شي تحت السيطرة'}</p></div></div>
+    <div class="hero"><small>دخل اليوم لحد توا</small><b>${UI.money(rev)}</b><small>${vsWk}</small><div class="r2"><span>الشهر <b style="display:inline;font-size:14px;margin:0">${UI.money(mRev)}</b></span><span>صافي الربح <b style="display:inline;font-size:14px;margin:0">${margin}%</b></span></div></div>
     <div class="mini"><div class="mm"><div class="t">الإشغال<i class="t-blue"><i data-lucide="bed-double"></i></i></div><b>${Math.round(occ / all.length * 100)}%</b><small>${occ} من ${all.length} سرير</small></div><div class="mm"><div class="t">الطوارئ توا<i class="t-red"><i data-lucide="siren"></i></i></div><b>${er.length}</b><small>${er.filter(e => e.status === 'waiting').length} ينتظروا</small></div><div class="mm"><div class="t">العيادات<i class="t-green"><i data-lucide="stethoscope"></i></i></div><b>${today.length}</b><small>زيارة اليوم</small></div><div class="mm"><div class="t">الإسعاف<i class="t-amber"><i data-lucide="ambulance"></i></i></div><b>${sos.length + AB.pad(11)}</b><small>مهمة اليوم</small></div></div>
-    <div class="m-sec">الدخل آخر 14 يوم</div><div class="m-card" style="padding:10px 12px">${spark([71, 78, 69, 84, 88, 62, 75, 81, 86, 79, 92, 96, 89, Math.round(rev / 1000) + AB.pad(40)], '#1d5fb4')}</div>
-    <div class="m-sec">يحتاج انتباهك</div><div class="m-card">
-      <div class="row" style="display:flex;gap:10px;align-items:center"><span class="ico t-amber"><i data-lucide="shield-alert"></i></span><div><b style="font-size:13.5px">مستحقات المتحدة للتأمين 37% بس محصّلة</b><small style="display:block;color:var(--text3)">الأقدم من 74 يوم</small></div></div>
-      <div class="row" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line)"><span class="ico t-red"><i data-lucide="bed"></i></span><div><b style="font-size:13.5px">العناية المركزة ممتلية تقريباً</b><small style="display:block;color:var(--text3)">7 من 8 — وارد تحويل حالات</small></div></div>
-      <div class="row" style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line)"><span class="ico t-green"><i data-lucide="star"></i></span><div><b style="font-size:13.5px">رضا المرضى 4.8 هذا الأسبوع</b><small style="display:block;color:var(--text3)">أعلى قسم: الأطفال • أقل: الطوارئ (وقت الانتظار)</small></div></div></div>`;
-  if (cur === 'fin') $('s-fin').innerHTML = `<div class="back">المالية — نوفمبر</div>
-    <div class="mini"><div class="mm"><div class="t">الإيراد<i class="t-green"><i data-lucide="trending-up"></i></i></div><b>2.83M</b><small>+6.8%</small></div><div class="mm"><div class="t">المصاريف<i class="t-red"><i data-lucide="trending-down"></i></i></div><b>1.68M</b><small>61% رواتب ونسب</small></div><div class="mm"><div class="t">صافي الربح<i class="t-accent"><i data-lucide="piggy-bank"></i></i></div><b>1.15M</b><small>هامش 41%</small></div><div class="mm"><div class="t">عند التأمين<i class="t-amber"><i data-lucide="shield-check"></i></i></div><b>470K</b><small>18% أكثر من 60 يوم</small></div></div>
-    <div class="m-sec">الإيراد حسب القسم</div><div class="m-card">${[['التنويم', 693], ['العمليات', 548], ['العيادات', 486], ['الصيدلية', 303], ['الأشعة', 232], ['الطوارئ', 215], ['الولادة', 187], ['المختبر', 168]].map(([n, v]) => `<div class="row" style="display:grid;grid-template-columns:80px 1fr 60px;gap:8px;align-items:center;font-size:13px"><span>${n}</span><div class="bar" style="height:8px"><i style="width:${v / 7}%;background:var(--accent)"></i></div><b>${v}K</b></div>`).join('')}</div>`;
+    <div class="m-sec">الدخل آخر 14 يوم</div><div class="m-card" style="padding:10px 12px">${spark(DEMO_14.map((v, i) => i === 13 ? rev + AB.pad(40000) : sumInv(paidIn(d, day0(i - 13), day0(i - 12))) + AB.pad(v * 1000)), '#1d5fb4')}</div>
+    <div class="m-sec">يحتاج انتباهك</div><div class="m-card">${W.map(([ic, t, a, b], i) => `<div class="row" style="display:flex;gap:10px;align-items:center${i ? ';border-top:1px solid var(--line)' : ''}"><span class="ico ${t}"><i data-lucide="${ic}"></i></span><div><b style="font-size:13.5px">${UI.esc(a)}</b><small style="display:block;color:var(--text3)">${UI.esc(b)}</small></div></div>`).join('') || '<div class="row" style="display:flex;gap:10px;align-items:center"><span class="ico t-green"><i data-lucide="circle-check"></i></span><div><b style="font-size:13.5px">ما فيش حاجة تحتاج انتباهك توا</b></div></div>'}</div>`;
+  if (cur === 'fin') { const K = Object.keys(KIND).map(k => [KIND[k], (F.by[k] || 0) + AB.pad(DEMO_K[k] || 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), kx = Math.max(1, ...K.map(x => x[1]));
+    $('s-fin').innerHTML = `<div class="back">المالية — ${MN[new Date().getMonth()]}</div>
+    <div class="mini"><div class="mm"><div class="t">الإيراد<i class="t-green"><i data-lucide="trending-up"></i></i></div><b>${short(mRev)}</b><small>${pctTxt(mRev, pRev, 'عن ' + MN[new Date(mStart(-1)).getMonth()]) || 'أول شهر'}</small></div><div class="mm"><div class="t">المصاريف<i class="t-red"><i data-lucide="trending-down"></i></i></div><b>${short(mExp)}</b><small>${salPct}% رواتب ونسب</small></div><div class="mm"><div class="t">صافي الربح<i class="t-accent"><i data-lucide="piggy-bank"></i></i></div><b>${short(net)}</b><small>هامش ${margin}%</small></div><div class="mm"><div class="t">عند التأمين<i class="t-amber"><i data-lucide="shield-check"></i></i></div><b>${short(arBal)}</b><small>${arBal ? Math.round(ar60 / arBal * 100) : 0}% أكثر من 60 يوم</small></div></div>
+    <div class="m-sec">الإيراد حسب الخدمة</div><div class="m-card">${K.map(([n, v]) => `<div class="row" style="display:grid;grid-template-columns:80px 1fr 60px;gap:8px;align-items:center;font-size:13px"><span>${n}</span><div class="bar" style="height:8px"><i style="width:${v / kx * 100}%;background:var(--accent)"></i></div><b>${short(v)}</b></div>`).join('') || '<div class="row" style="font-size:13px;color:var(--text3)">ما فيش دخل مسجّل الشهر هذا</div>'}</div>`; }
   if (cur === 'dept') $('s-dept').innerHTML = `<div class="back">الأقسام توا</div><div class="m-card">${HD.WARDS.map(w => { const ids = all.filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length; return `<div class="row" style="display:grid;grid-template-columns:1fr 90px 44px;gap:8px;align-items:center;font-size:13px;border-bottom:1px solid var(--line)"><span><b style="font-weight:600">${w.name}</b><small style="display:block;color:var(--text3)">${w.floor}</small></span><div class="bar" style="height:8px"><i style="width:${o / ids.length * 100}%;background:${w.c}"></i></div><b>${o}/${ids.length}</b></div>`; }).join('')}</div>
     <div class="m-sec">أكثر الأطباء زيارات اليوم</div><div class="m-card">${HD.DOCTORS.filter(D => today.some(b => b.doctor === D.id)).map(D => [D, today.filter(b => b.doctor === D.id).length]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([D, n]) => `<div class="row" style="display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)">${UI.av(D.name)}<div><b style="font-size:13.5px">${D.full}</b><small style="display:block;color:var(--text3)">${HD.dept(D.dept).name}</small></div><b style="margin-inline-start:auto">${n}</b></div>`).join('')}</div>`;
-  if (cur === 'wa') $('s-wa').innerHTML = `<div class="back">الملخص اليومي على الواتساب</div><small class="muted">يوصلك كل يوم الساعة 10 الليل</small>
+  if (cur === 'wa') { const fu = W.map(w => w[4]).filter(Boolean);
+    $('s-wa').innerHTML = `<div class="back">الملخص اليومي على الواتساب</div><small class="muted">يوصلك كل يوم الساعة 10 الليل</small>
     <div class="wa" data-noicon>📊 ملخص ${HOSP.name} — ${new Date().toLocaleDateString('ar-LY', { weekday: 'long', day: 'numeric', month: 'long' })}
-
-💰 الدخل: ${UI.money(rev)} (+12%)
+💰 الدخل: ${UI.money(rev)}${lastWk ? ' (' + pctTxt(rev, lastWk, '').trim() + ')' : ''}
 🏥 العيادات: ${today.length} زيارة
 🚑 الطوارئ: ${d.er.length + AB.pad(23)} حالة • الإسعاف ${sos.length + AB.pad(11)} مهمة
-🛏 الإشغال: ${Math.round(occ / all.length * 100)}% • العناية 7/8
-🔪 العمليات: 11 (كلها ناجحة)
-⭐ رضا المرضى: 4.8
-
-⚠️ يحتاج متابعة:
-• المتحدة للتأمين متأخرة في الدفع
-• الإنسولين قرب يخلص — أمر الشراء انبعت
-
-تصبح على خير 🤍</div><button class="btn primary" onclick="UI.toast('انبعت توا على الواتساب')"><i data-lucide="send"></i>ابعته توا</button>`;
+🛏 الإشغال: ${Math.round(occ / all.length * 100)}% • العناية ${icuOcc}/${icu.length}
+${AB.pad(11) ? '🔪 العمليات: 11 (كلها ناجحة)\n' : ''}${stars ? '⭐ رضا المرضى: ' + stars + '\n' : ''}${fu.length ? '⚠️ يحتاج متابعة:\n' + fu.map(x => '• ' + x).join('\n') + '\n' : ''}تصبح على خير 🤍</div><button class="btn primary" onclick="UI.toast('انبعت توا على الواتساب')"><i data-lucide="send"></i>ابعته توا</button>`; }
   UI.icons();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; cur = b.dataset.s; document.querySelectorAll('.scr').forEach(x => x.classList.toggle('on', x.id === 's-' + cur)); document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x === b)); render(); });

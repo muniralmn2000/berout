@@ -42,7 +42,7 @@
 <script>
 const $ = id => document.getElementById(id), esc = UI.esc;
 UI.sidebar($('side'));
-if (!window.ME || !ME.admin) location.replace('denied.html');
+if (!window.ME || !(ME.admin || (ME.pages || []).includes('*'))) location.replace('denied.html');
 let V = 'cams', S = null, L = null, cur = 0, mode = null, draft = [], dirty = false;
 const COL = { wait: '#f59e0b', desk: '#1d5fb4', forbidden: '#e5484d', line: '#22c55e' };
 const TYPE = { wait: 'منطقة انتظار', desk: 'مكتب (لازم فيه حد)', forbidden: 'منطقة ممنوعة' };

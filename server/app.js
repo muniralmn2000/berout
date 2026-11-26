@@ -61,6 +61,7 @@ function ensureAccounts() {
   const acc = unitAccounts(), created = [];
   const ins = db.prepare('INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created) VALUES(?,?,?,?,?,?,?,?,?,1,1,?)');
   try { db.exec('ALTER TABLE users ADD COLUMN pages_locked INTEGER'); } catch (e) {}
+  try { db.exec('ALTER TABLE users ADD COLUMN doctor_id TEXT'); } catch (e) {} // حساب طبيب: مربوط بطبيب واحد من قائمة الأطباء
   const upd = db.prepare('UPDATE users SET pages=?, home=?, grp=? WHERE username=? AND pages_locked IS NULL');
   const add = (username, name, unit, grp, pages, home, admin) => {
     const ex = db.prepare('SELECT id FROM users WHERE username=?').get(username);
@@ -70,9 +71,17 @@ function ensureAccounts() {
     created.push([username, pw, name, grp]);
   };
   add('admin', 'مدير المنظومة', 'it', 'الإدارة العامة', ['*'], 'index.html', 1);
-  Object.values(acc).forEach(a => add(a.unit, a.name, a.unit, a.grp, [...a.pages], a.home, a.pages.has('*')));
+  // الحساب الأعلى (Super Admin): يشوف كل شي، وهو اللي ينشئ المستخدمين ويعطيهم الصلاحيات
+  add('super', 'المدير الأعلى للمنظومة', 'it', 'الإدارة العامة', ['*'], 'accounts.html', 1);
+  // حسابات الأقسام: حتى لو تشوف كل الشاشات (المدير العام، التقنية) ما تديرش الحسابات — هذا للحساب الأعلى بس
+  Object.values(acc).forEach(a => add(a.unit, a.name, a.unit, a.grp, [...a.pages], a.home, false));
+  if (!meta('roles_v1')) { // مرة وحدة: الحسابات القديمة اللي أخذت "مدير منظومة" لأنها تشوف كل الشاشات ترجع حسابات عادية
+    db.prepare("UPDATE users SET admin=0 WHERE admin=1 AND username NOT IN ('admin','super') AND username IN (" + Object.keys(acc).map(() => '?').join(',') + ')').run(...Object.keys(acc));
+    meta('roles_v1', Date.now());
+  }
   if (created.length) {
-    const f = path.join(ROOT, 'حسابات-الأقسام.txt');
+    // ملف كلمات المرور يتكتب جنب قاعدة البيانات لو السيرفر شغال على فولدر بيانات ثاني (DATA_DIR)، وإلا في فولدر المشروع زي ما كان
+    const f = path.join(process.env.DATA_DIR ? DATA : ROOT, 'حسابات-الأقسام.txt');
     const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '﻿حسابات أقسام مستشفى بيروت — كلمات المرور المؤقتة\nكل حساب يطلب تغيير كلمة المرور أول ما يدخل. احتفظ بالملف هذا في مكان آمن واحذفه بعد ما توزّع الحسابات.\n' + '='.repeat(60) + '\n';
     fs.writeFileSync(f, old + `\n[${new Date().toLocaleString('en-GB')}]\n` + created.map(([u, p, n, g]) => `${n}  (${g})\n   اسم المستخدم: ${u}\n   كلمة المرور:   ${p}\n`).join('\n'));
     console.log(`  ✓ تم إنشاء ${created.length} حساب — كلمات المرور في ملف: حسابات-الأقسام.txt`);
@@ -81,7 +90,7 @@ function ensureAccounts() {
 ensureAccounts();
 const MAP = ACCESS.build(WEB); // خريطة البيانات: كل شاشة شن تقرا وتكتب
 const keyCache = new Map();
-const keysOf = u => { const ck = u.id + '|' + u.pages; if (!keyCache.has(ck)) keyCache.set(ck, u.admin ? null : ACCESS.keysFor(MAP, u.pagesArr)); return keyCache.get(ck); };
+const keysOf = u => { const ck = u.id + '|' + u.admin + '|' + u.pages; if (!keyCache.has(ck)) keyCache.set(ck, u.admin ? null : ACCESS.keysFor(MAP, u.pagesArr)); return keyCache.get(ck); };
 
 /* ===== الجلسات ===== */
 const SESSION_H = 12;
@@ -95,10 +104,12 @@ function userOf(req) {
   if (s.as_by) { u.as_by = s.as_by; u.must_change = 0; } // دخول تجريبي من لوحة التجارب (مدير المنظومة)
   return u;
 }
-/* ===== لوحة التجارب (مؤقتة): مدير المنظومة يدخل بأي حساب بضغطة، ويرجع لحسابه ===== */
-const testingOn = () => { const r = db.prepare("SELECT v FROM meta WHERE k='testing'").get(); return !r || r.v !== 'off'; };
+/* ===== لوحة التجارب: الحساب الأعلى بس يدخل بأي حساب بضغطة، ويرجع لحسابه =====
+   مقفولة افتراضياً — ما تنفتحش إلا من الحساب الأعلى، وما فيش أي دخول بدون كلمة مرور */
+const testingOn = () => { const r = db.prepare("SELECT v FROM meta WHERE k='testing'").get(); return !!r && r.v === 'on'; };
+const isMgr = u => !!u && (u.admin || (u.pagesArr || []).includes('*')); // يشوف كل شي (المدير العام، التقنية، الحساب الأعلى)
 const BACK_BTN = '<div id="as-back" style="position:fixed;top:10px;left:10px;z-index:99999;display:flex;gap:6px;align-items:center;background:#7c2d12;color:#fff;border-radius:14px;padding:6px 6px 6px 12px;font:600 13px \'IBM Plex Sans Arabic\',Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)">🧪 تجربة: __NAME__<button onclick="fetch(\'/api/as-back\',{method:\'POST\'}).then(r=>r.json()).then(j=>location.replace(j.go||\'/\'))" style="border:0;border-radius:10px;background:#fff;color:#7c2d12;font:700 12.5px inherit;font-family:inherit;padding:6px 10px;cursor:pointer">↩ رجوع للوحة التجارب</button></div>';
-const pub = u => ({ id: u.id, staff_id: u.staff_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
+const pub = u => ({ id: u.id, staff_id: u.staff_id || null, doctor_id: u.doctor_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, super: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
 const TABBED = { 'finance.html': 'tr', 'director.html': 'dash', 'security.html': 'sec', 'support.html': 'it', 'lab.html': 'lab', 'medrec.html': 'rec' };
 function canPage(u, file, t) {
   if (u.admin || u.pagesArr.includes('*')) return true;
@@ -111,28 +122,162 @@ const ipOf = req => (req.socket.remoteAddress || '').replace('::ffff:', '');
 const audit = (u, action, coll, ref, req) => db.prepare('INSERT INTO audit(at,user,unit,action,coll,ref,ip) VALUES(?,?,?,?,?,?,?)').run(Date.now(), u ? u.username : '-', u ? u.unit : '-', action, coll || '', String(ref || '').slice(0, 200), req ? ipOf(req) : '');
 
 /* ===== حالة المنظومة (نفس شكل المخزن في الواجهة) ===== */
+/* ===== التحميل الخفيف: كل شاشة تاخذ البيانات "الحية" بس =====
+   الحي = آخر HOT_DAYS يوم (افتراضي 60) + أي شي لسه مفتوح (فاتورة مستحقة، طلب ما خلصش، مريض منوّم…) مهما كان قديم.
+   الباقي (التاريخ) محفوظ كامل في قاعدة البيانات ويوصل بالبحث والصفحات (1-2-3…) من /api/hist — ما يتحملش مع كل شاشة */
+const HOT_DAYS = Math.max(7, +process.env.HOT_DAYS || 60);
+const FINAL = ['paid', 'done', 'closed', 'resolved', 'delivered', 'returned', 'given', 'held', 'cancel', 'cancelled', 'canceled', 'settled', 'rejected', 'discharged', 'out', 'posted', 'issued', 'received', 'approved', 'no-show', 'noshow', 'left'];
+const FINAL_SQL = FINAL.map(s => `'${s}'`).join(',');
+const hotSince = () => Date.now() - HOT_DAYS * 864e5;
+const HOT_WHERE = `(json_extract(v,'$.at') IS NULL OR json_extract(v,'$.at') >= ? OR (json_extract(v,'$.status') IS NOT NULL AND json_extract(v,'$.status') NOT IN (${FINAL_SQL})))`;
 function state(keys) { // keys = البيانات المسموحة للحساب (null = كل شي)
   const d = {}, ok = k => ACCESS.allowed(keys, k);
   for (const r of db.prepare('SELECT k,v FROM kv').all()) if (ok(r.k)) d[r.k] = JSON.parse(r.v);
-  for (const r of db.prepare('SELECT coll,v FROM items ORDER BY coll, seq').all()) if (ok(r.coll)) (d[r.coll] || (d[r.coll] = [])).push(JSON.parse(r.v));
+  for (const r of db.prepare(`SELECT coll,v FROM items WHERE ${HOT_WHERE} ORDER BY coll, seq`).all(hotSince())) if (ok(r.coll)) (d[r.coll] || (d[r.coll] = [])).push(JSON.parse(r.v));
   return d;
+}
+/* البحث في التاريخ: قائمة واحدة أو أكثر، بحث نصي، أرقام ملفات المرضى، تاريخ من/إلى، فلاتر حقول، صفحات */
+const FIELD = /^[a-zA-Z_]\w{0,30}$/;
+function hist(keys, q) {
+  let colls = String(q.get('c') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 30);
+  if (!colls.length) return { error: 'حدد القائمة' };
+  const okC = c => /^\w{1,40}$/.test(c) && ACCESS.allowed(keys, c);
+  if (q.get('soft') === '1') { colls = colls.filter(okC); if (!colls.length) return { total: 0, offset: 0, limit: 0, items: [] }; } // الملف الطبي: ياخذ اللي من صلاحية الحساب بس
+  else if (colls.some(c => !okC(c))) return { error: 'القائمة مش من صلاحية حسابك', status: 403 };
+  const W = [`coll IN (${colls.map(() => '?').join(',')})`], P = [...colls];
+  const scope = q.get('scope') || 'old'; if (scope === 'old') { W.push(`NOT ${HOT_WHERE}`); P.push(hotSince()); }
+  const mrns = String(q.get('mrns') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 200);
+  const text = String(q.get('q') || '').trim().slice(0, 80);
+  if (q.get('mrn') === '1' && mrns.length) { W.push(`json_extract(v,'$.mrn') IN (${mrns.map(() => '?').join(',')})`); P.push(...mrns); }
+  else if (text || mrns.length) { const ors = []; if (text) { ors.push(`v LIKE ? ESCAPE '!'`); P.push('%' + text.replace(/[!%_]/g, m => '!' + m) + '%'); } if (mrns.length) { ors.push(`json_extract(v,'$.mrn') IN (${mrns.map(() => '?').join(',')})`); P.push(...mrns); } W.push('(' + ors.join(' OR ') + ')'); }
+  if (+q.get('from')) { W.push(`json_extract(v,'$.at') >= ?`); P.push(+q.get('from')); }
+  if (+q.get('to')) { W.push(`json_extract(v,'$.at') <= ?`); P.push(+q.get('to')); }
+  for (const [kind, op] of [['eq', 'IN'], ['ne', 'NOT IN']]) {
+    let f = {}; try { f = JSON.parse(q.get(kind) || '{}') || {}; } catch (e) {}
+    for (const [k, v] of Object.entries(f)) { if (!FIELD.test(k)) continue; const vals = (Array.isArray(v) ? v : [v]).slice(0, 20).map(String); if (!vals.length) continue;
+      W.push(op === 'IN' ? `CAST(json_extract(v,'$.${k}') AS TEXT) IN (${vals.map(() => '?').join(',')})` : `(json_extract(v,'$.${k}') IS NULL OR CAST(json_extract(v,'$.${k}') AS TEXT) NOT IN (${vals.map(() => '?').join(',')}))`); P.push(...vals); }
+  }
+  const where = W.join(' AND '), limit = Math.min(2000, Math.max(1, +q.get('limit') || 10)), offset = Math.max(0, +q.get('offset') || 0);
+  const total = db.prepare(`SELECT COUNT(*) n FROM items WHERE ${where}`).get(...P).n;
+  const rows = db.prepare(`SELECT coll, v FROM items WHERE ${where} ORDER BY COALESCE(json_extract(v,'$.at'),0) DESC, seq DESC LIMIT ? OFFSET ?`).all(...P, limit, offset);
+  return { total, offset, limit, items: rows.map(r => Object.assign(JSON.parse(r.v), colls.length > 1 ? { _c: r.coll } : {})) };
 }
 const putItem = db.prepare('INSERT INTO items(coll,id,v,seq) VALUES(?,?,?,?) ON CONFLICT(coll,id) DO UPDATE SET v=excluded.v');
 const delItem = db.prepare('DELETE FROM items WHERE coll=? AND id=?');
 const setKv = db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
 const delKv = db.prepare('DELETE FROM kv WHERE k=?');
+const getItem = db.prepare('SELECT v FROM items WHERE coll=? AND id=?'), getKv = db.prepare('SELECT v FROM kv WHERE k=?');
+const itemOf = (c, id) => { const r = getItem.get(c, String(id)); return r ? JSON.parse(r.v) : null; };
+const kvOf = k => { const r = getKv.get(k); return r ? JSON.parse(r.v) : null; };
+
+/* ===== حماية من حقن الكود: أي نص يدخله مستخدم أو مريض (اسم، ملاحظة، رسالة واتساب) ما يقدرش يصير وسم HTML =====
+   "<" قبل حرف يتبدل بـ "‹" (القيم الطبية مثل "<7" تبقى زي ما هي) و علامة " تتبدل بـ ” باش ما تكسرش خصائص HTML */
+const SAFE = s => s.replace(/<(?=[A-Za-z\/!?])/g, '‹').replace(/"/g, '”');
+function clean(v) {
+  if (typeof v === 'string') return SAFE(v);
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = clean(v[i]); return v; }
+  if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = clean(v[k]); return v; }
+  return v;
+}
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// تعديل جزئي لكائن (الأسرّة، الحضور، الرواتب…): كل جهاز يبعت الحقول اللي غيّرها بس — تعديلين في نفس الوقت على سريرين ما يمسحوش بعض
+function mergeInto(cur, changes) {
+  const root = isObj(cur) ? cur : {};
+  for (const ch of changes || []) {
+    if (!ch || !Array.isArray(ch.p) || !ch.p.length || ch.p.length > 3) continue;
+    let o = root; for (const k of ch.p.slice(0, -1)) { if (!isObj(o[k])) o[k] = {}; o = o[k]; }
+    const last = String(ch.p[ch.p.length - 1]);
+    if (ch.d) delete o[last]; else o[last] = ch.v;
+  }
+  return root;
+}
+
+/* ===== أرقام المستندات (INV-…، JE-…، PV-…، RX-…): السيرفر يضمن إن ما فيش رقمين متشابهين =====
+   الجهاز يقترح رقم؛ لو الرقم مستخدم من جهاز ثاني، السيرفر يعطيه الرقم اللي بعده ويرجّعه للجهاز */
+const noIdx = new Map();
+function idxOf(c) {
+  if (!noIdx.has(c)) { const m = new Map(); for (const r of db.prepare('SELECT id, v FROM items WHERE coll=?').all(c)) { const v = JSON.parse(r.v); m.set(String((v && v.no) || r.id), r.id); } noIdx.set(c, m); }
+  return noIdx.get(c);
+}
+function nextNo(idx, no) {
+  const m = /^(.*?)(\d+)$/.exec(no); if (!m) return no + '-' + crypto.randomBytes(2).toString('hex');
+  let max = +m[2]; for (const k of idx.keys()) if (k.startsWith(m[1])) { const r = k.slice(m[1].length); if (/^\d+$/.test(r)) max = Math.max(max, +r); }
+  return m[1] + String(max + 1).padStart(m[2].length, '0');
+}
 function applyOps(ops) {
+  const fixed = []; // عناصر السيرفر عدّل رقمها — ترجع للجهاز اللي بعتها
   db.exec('BEGIN');
   try {
     for (const o of ops) {
       if (typeof o.c !== 'string' || o.c.length > 80) continue;
-      if (o.op === 'put') putItem.run(o.c, String(o.id), JSON.stringify(o.v), ++SEQ);
-      else if (o.op === 'del') delItem.run(o.c, String(o.id));
-      else if (o.op === 'list') { db.prepare('DELETE FROM items WHERE coll=?').run(o.c); (o.v || []).forEach((it, i) => putItem.run(o.c, (it && it.id) || '_' + i, JSON.stringify(it), ++SEQ)); }
+      if (o.v !== undefined) o.v = clean(o.v);
+      if (o.op === 'put') {
+        const id = String(o.id), v = o.v, ex = itemOf(o.c, id);
+        if (isObj(v) && typeof v.no === 'string') {
+          const idx = idxOf(o.c), holder = idx.get(v.no), exNo = ex && (ex.no || null);
+          if (holder && holder !== id) { v.no = ex && exNo && idx.get(exNo) === id ? exNo : nextNo(idx, v.no); fixed.push(o); }
+          if (exNo && exNo !== v.no && idx.get(exNo) === id) idx.delete(exNo);
+          idx.set(v.no, id);
+        }
+        putItem.run(o.c, id, JSON.stringify(v), ++SEQ);
+      } else if (o.op === 'del') {
+        const ex = noIdx.has(o.c) && itemOf(o.c, o.id); if (ex) { const k = String(ex.no || o.id); if (noIdx.get(o.c).get(k) === String(o.id)) noIdx.get(o.c).delete(k); }
+        delItem.run(o.c, String(o.id));
+      } else if (o.op === 'list') { noIdx.delete(o.c); const keep = new Set((o.v || []).map((it, i) => String((it && it.id) || '_' + i))); for (const r of db.prepare('SELECT id FROM items WHERE coll=? AND ' + HOT_WHERE).all(o.c, hotSince())) if (!keep.has(r.id)) delItem.run(o.c, r.id); (o.v || []).forEach((it, i) => putItem.run(o.c, (it && it.id) || '_' + i, JSON.stringify(it), ++SEQ)); }
       else if (o.op === 'set') { if (o.v === undefined || o.v === null) delKv.run(o.c); else setKv.run(o.c, JSON.stringify(o.v)); }
+      else if (o.op === 'merge') setKv.run(o.c, JSON.stringify(mergeInto(kvOf(o.c), o.v)));
     }
     meta('ver', ++VER); db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  } catch (e) { db.exec('ROLLBACK'); noIdx.clear(); throw e; }
+  return fixed;
+}
+
+/* ===== قواعد العمل على السيرفر: الشاشة ممكن تتلاعب، السيرفر لا =====
+   كل تغيير مرفوض يرجع سببه للجهاز ويتسجل في سجل العمليات */
+const PAY_STEPS = ['draft', 'reviewed', 'approved', 'paid', 'sent'];
+const PAY_ROLE = { reviewed: ['accounts'], approved: ['director'], paid: ['treasury'], sent: ['staff'] }; // مين يعتمد كل مرحلة
+const monthKey = (t = Date.now()) => { const x = new Date(t); return x.getFullYear() + '-' + (x.getMonth() + 1); };
+const payEff = p => (!isObj(p) || (p.month && p.month !== monthKey())) ? 'draft' : (p.status || 'draft'); // شهر جديد = مسودة جديدة
+const STAGE_NAME = { reviewed: 'المراجعة (قسم الحسابات)', approved: 'الاعتماد (المدير العام)', paid: 'التحويل (الخزينة)', sent: 'إرسال القسائم (شؤون العاملين)' };
+function guard(me, ops) {
+  const ok = [], why = [];
+  const canBill = me.admin || canPage(me, 'billing.html');
+  for (const o of ops) {
+    let bad = null;
+    if ((o.c === 'invoices' || o.c === 'je') && (o.op === 'del' || o.op === 'list') && !isMgr(me)) bad = 'حذف الفواتير والقيود ممنوع';
+    else if (o.c === 'invoices' && o.op === 'put' && isObj(o.v)) {
+      const ex = itemOf('invoices', o.id), was = !!ex && ex.status === 'paid', now = o.v.status === 'paid';
+      if ((was !== now || (was && JSON.stringify(ex) !== JSON.stringify(o.v))) && !canBill) bad = 'الدفع وتعديل الفواتير المدفوعة من الخزينة بس — الكشك وتطبيق المريض يبعتوا طلب دفع';
+    } else if (o.c === 'je' && o.op === 'put' && itemOf('je', o.id) && !me.admin) bad = 'القيد بعد ما يتسجل ما يتعدلش — دير قيد تسوية';
+    else if (o.c === 'payv' && o.op === 'put' && isObj(o.v)) {
+      const ex = itemOf('payv', o.id);
+      if (o.v.status === 'paid' && (!ex || ex.status !== 'paid') && !(me.admin || me.unit === 'treasury')) bad = 'صرف المدفوعات من الخزينة بس';
+    } else if (o.c === 'payroll' && (o.op === 'set' || o.op === 'merge')) {
+      const old = kvOf('payroll') || {}, nw = o.op === 'set' ? (o.v || {}) : mergeInto(JSON.parse(JSON.stringify(old)), o.v);
+      const a = payEff(old), b = (isObj(nw) && nw.status) || 'draft', ai = PAY_STEPS.indexOf(a), bi = PAY_STEPS.indexOf(b);
+      const stChanged = b !== (old.status || 'draft') || (nw.month || null) !== (old.month || null);
+      if (!me.admin && stChanged && b !== a) {
+        if (bi !== ai + 1) bad = 'مراحل الرواتب لازم تمشي بالترتيب';
+        else if (!(PAY_ROLE[b] || []).includes(me.unit)) bad = 'مرحلة ' + (STAGE_NAME[b] || b) + ' مش من صلاحية حسابك';
+      }
+      if (!bad && !me.admin && ai >= 2 && JSON.stringify((isObj(nw) && nw.adj) || {}) !== JSON.stringify(old.adj || {})) bad = 'الرواتب معتمدة — ما يتعدلش الغياب والخصم بعد الاعتماد';
+    } else if (o.c === 'claims' && o.op === 'put' && isObj(o.v)) {
+      const ex = itemOf('claims', o.id);
+      if (!ex) { // مطالبة جديدة: ولا فاتورة فيها تكون في مطالبة ثانية (موظفين في نفس اللحظة ← الثاني يترفض)
+        const inv = new Set((o.v.inv || []).map(String)), taken = db.prepare("SELECT v FROM items WHERE coll='claims'").all().map(r => JSON.parse(r.v)).filter(c => c.status !== 'rejected' && (c.inv || []).some(i => inv.has(String(i))));
+        if (taken.length) bad = 'فيه فواتير انطالبت من قبل في ' + taken.map(c => c.no).join('، ') + ' — حدّث الشاشة';
+      } else if (ex.status === 'settled' && JSON.stringify(ex) !== JSON.stringify(o.v) && !me.admin) bad = 'المطالبة ' + (ex.no || '') + ' مسددة من قبل';
+    } else if (o.c === 'guests' && (o.op === 'merge' || o.op === 'set')) { // رقم ملف مستخدم لمريض ثاني ← يترفض (ما يمسحش ملف المريض الأول)
+      const cur = kvOf('guests') || {}, news = o.op === 'set' ? Object.entries(isObj(o.v) ? o.v : {}) : (o.v || []).filter(ch => ch && Array.isArray(ch.p) && ch.p.length === 1 && isObj(ch.v)).map(ch => [String(ch.p[0]), ch.v]);
+      const clash = news.find(([m, g]) => isObj(cur[m]) && cur[m].name && g.name && cur[m].name !== g.name);
+      if (clash) bad = 'رقم الملف ' + clash[0] + ' مستخدم لمريض ثاني (' + cur[clash[0]].name + ') — سجّل من جديد ياخذ رقم جديد';
+    } else if (o.c === 'preauth' && o.op === 'put' && isObj(o.v)) {
+      const ex = itemOf('preauth', o.id);
+      if (ex && ex.st !== 'pending' && ex.st !== o.v.st && !me.admin) bad = 'الطلب هذا انقرر من قبل (' + (ex.by || '') + ')';
+    } else if ((o.c === 'orders' || o.c === 'rx') && o.op === 'put' && me.doctor_id && isObj(o.v) && o.v.doctor && o.v.doctor !== me.doctor_id && !itemOf(o.c, o.id)) bad = 'الطلب لازم يكون باسمك انت';
+    if (bad) why.push(bad); else ok.push(o);
+  }
+  return why.length ? { ok: [], why: [...new Set(why)] } : { ok, why: [] };
 }
 
 /* ===== البث اللحظي (SSE) ===== */
@@ -171,7 +316,7 @@ const PRES = require('./presence.js')({
 });
 /* ===== تطبيق الموظف ===== */
 const EMP = require('./employee.js')({
-  db, WEB, HD: HDATA, audit: (u, a, c, r) => audit(u, a, c, r),
+  db, WEB, HD: HDATA, PRES, audit: (u, a, c, r) => audit(u, a, c, r),
   getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
   log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
 });
@@ -190,6 +335,35 @@ const REP = require('./reports.js')({
   db, DATA, PRES, MON, port: PORT,
   log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
 });
+/* ===== إدارة المستخدمين: التحقق من بيانات الحساب قبل الحفظ ===== */
+const PAGE_OK = p => p === '*' || (/^[a-z0-9_-]+\.html(\?t=[a-z0-9_-]+)?$/i.test(p) && fs.existsSync(path.join(WEB, p.split('?')[0])));
+function cleanUser(b, cur) {
+  const v = {};
+  if (typeof b.name === 'string' && b.name.trim()) v.name = b.name.trim().slice(0, 80);
+  if (typeof b.unit === 'string') {
+    const U = unitAccounts(), t = U[b.unit];
+    if (b.unit && !t && b.unit !== 'employee' && b.unit !== 'it') return { error: 'القسم مش معروف' };
+    v.unit = b.unit; v.grp = t ? t.grp : b.unit === 'it' ? 'الإدارة العامة' : (cur && cur.grp) || '';
+  }
+  if (Array.isArray(b.pages)) {
+    const pages = [...new Set(b.pages.map(String))].slice(0, 200), bad = pages.filter(x => !PAGE_OK(x));
+    if (bad.length) return { error: 'شاشات مش معروفة: ' + bad.slice(0, 3).join('، ') };
+    v.pages = pages;
+  }
+  const pages = v.pages || (cur && (Array.isArray(cur.pages) ? cur.pages : JSON.parse(cur.pages || '[]'))) || [];
+  if (typeof b.home === 'string' && b.home) {
+    if (!PAGE_OK(b.home) || (!pages.includes('*') && !pages.includes(b.home))) return { error: 'الصفحة الرئيسية لازم تكون من الشاشات المسموحة' };
+    v.home = b.home;
+  } else if (v.pages && cur && cur.home && !v.pages.includes('*') && !v.pages.includes(cur.home)) v.home = v.pages[0]; // الصفحة الرئيسية القديمة انشالت
+  if (b.doctor_id !== undefined) {
+    const id = b.doctor_id ? String(b.doctor_id) : null;
+    if (id && !(HDATA.DOCTORS || []).some(x => x.id === id)) return { error: 'الطبيب مش موجود في قائمة الأطباء' };
+    v.doctor_id = id;
+  }
+  return v;
+}
+// يقفل البث اللحظي لأي جهاز فاتح بالحساب — الصفحة تعيد الاتصال وتاخذ الصلاحيات الجديدة (أو ترجع لصفحة الدخول لو الحساب اتوقف)
+const kick = uid => { for (const c of clients) if (c.uid === uid) { try { c.res.write('data: ' + JSON.stringify({ reload: true }) + '\n\n'); c.res.end(); } catch (e) {} clients.delete(c); } };
 const rawBody = (req, max = 2e6) => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { no(new Error('large')); req.destroy(); } }); req.on('end', () => ok(b)); });
 
 /* ===== أدوات HTTP ===== */
@@ -207,21 +381,6 @@ const handler = async (req, res) => {
       const raw = req.method === 'POST' ? await rawBody(req) : '';
       INT.lastIp = ipOf(req);
       res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(INT.iclock(p, url.searchParams, raw, req.method));
-    }
-    /* ---------- لوحة التجارب العامة (بدون حساب — طول ما وضع التجارب شغال) ---------- */
-    if (p === '/api/test/list') {
-      if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
-      return send(res, 200, db.prepare("SELECT username, name, grp, home, staff_id FROM users WHERE active=1 AND username NOT IN ('admin','it') AND username NOT LIKE 'qa-%' ORDER BY id").all());
-    }
-    if (p === '/api/test/as' && req.method === 'POST') {
-      if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
-      const b = await body(req), t = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(String(b.u || ''));
-      if (!t || ['admin', 'it'].includes(t.username)) return send(res, 404, { error: 'الحساب هذا مش متاح للتجربة' });
-      const token = crypto.randomBytes(32).toString('hex');
-      db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip,as_by) VALUES(?,?,?,?,?,?)').run(token, t.id, Date.now(), Date.now() + 4 * 36e5, ipOf(req), 'لوحة التجارب');
-      audit({ username: 'لوحة-التجارب', unit: '-' }, 'impersonate', 'users', 'دخول تجريبي كـ ' + t.username, req);
-      const page = String(b.page || '').replace(/[^\w.?=&-]/g, '') || t.home;
-      return send(res, 200, { go: '/' + page }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${4 * 3600}` });
     }
     /* ---------- شهادة المستشفى (عامة — تتثبت على الأجهزة باش الرابط الآمن ما يطلعش تحذير) ---------- */
     if (p === '/test.html' || p === '/test' || p === '/tests') { res.writeHead(302, { Location: '/testing.html' }); return res.end(); } // اختصار للوحة التجارب
@@ -272,7 +431,7 @@ const handler = async (req, res) => {
       let rel = p.replace(/^\/+/, '') || '';
       if (!rel) { if (!me) { res.writeHead(302, { Location: '/login.html' }); return res.end(); } res.writeHead(302, { Location: '/' + (me.must_change ? 'account.html' : me.home) }); return res.end(); }
       const file = path.join(WEB, rel); if (!file.startsWith(WEB)) { res.writeHead(403); return res.end(); }
-      if (rel.endsWith('.html') && !PUBLIC.has(rel) && !(rel === 'testing.html' && testingOn()) && !(rel === 'report-day.html' && REP.tokenDay(url.searchParams.get('rt')))) {
+      if (rel.endsWith('.html') && !PUBLIC.has(rel) && !(rel === 'report-day.html' && REP.tokenDay(url.searchParams.get('rt')))) {
         if (!me) { res.writeHead(302, { Location: '/login.html?next=' + encodeURIComponent(req.url) }); return res.end(); }
         if (me.must_change && rel !== 'account.html') { res.writeHead(302, { Location: '/account.html' }); return res.end(); }
         if (rel !== 'account.html' && !canPage(me, rel, url.searchParams.get('t'))) { audit(me, 'denied', '', rel, req); res.writeHead(302, { Location: '/denied.html?p=' + encodeURIComponent(rel) }); return res.end(); }
@@ -298,11 +457,16 @@ const handler = async (req, res) => {
       if (!ok || !ok.admin) return send(res, 200, { go: testingOn() ? '/testing.html' : '/login.html' }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
       return send(res, 200, { go: '/testing.html' }, { 'Set-Cookie': [`sid=${back}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}`, 'sid_back=; Path=/; Max-Age=0'] });
     }
-    if (p === '/api/admin/as' && req.method === 'POST') {
-      if (!me.admin || me.as_by) return send(res, 403, { error: 'لوحة التجارب لمدير المنظومة بس' });
+    if (p === '/api/test/list') {
+      if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'لوحة التجارب للحساب الأعلى بس' });
+      if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
+      return send(res, 200, db.prepare("SELECT username, name, grp, home, staff_id FROM users WHERE active=1 AND admin=0 AND username NOT LIKE 'qa-%' ORDER BY id").all());
+    }
+    if ((p === '/api/admin/as' || p === '/api/test/as') && req.method === 'POST') {
+      if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'لوحة التجارب للحساب الأعلى بس' });
       if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة — افتحها من صفحة التجارب' });
       const b = await body(req), t = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(String(b.u || ''));
-      if (!t) return send(res, 404, { error: 'الحساب مش موجود أو موقوف' });
+      if (!t || t.admin) return send(res, 404, { error: 'الحساب مش موجود أو موقوف (وما تقدرش تدخل بحساب أعلى ثاني)' });
       const token = crypto.randomBytes(32).toString('hex');
       db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip,as_by) VALUES(?,?,?,?,?,?)').run(token, t.id, Date.now(), Date.now() + 4 * 36e5, ipOf(req), me.username);
       audit(me, 'impersonate', 'users', 'دخول تجريبي كـ ' + t.username, req);
@@ -310,7 +474,7 @@ const handler = async (req, res) => {
       return send(res, 200, { go: '/' + page }, { 'Set-Cookie': [`sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${4 * 3600}`, `sid_back=${me.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}`] });
     }
     if (p === '/api/admin/testing' && req.method === 'POST') {
-      if (!me.admin || me.as_by) return send(res, 403, { error: 'لمدير المنظومة' });
+      if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'للحساب الأعلى بس' });
       const b = await body(req); meta('testing', b.on ? 'on' : 'off'); if (!b.on) db.prepare('DELETE FROM sessions WHERE as_by IS NOT NULL').run();
       audit(me, 'testing', '', b.on ? 'فتح لوحة التجارب' : 'قفل لوحة التجارب', req); return send(res, 200, { on: testingOn() });
     }
@@ -336,7 +500,7 @@ const handler = async (req, res) => {
       if (sub === 'thumb') return img(MON.thumbPath(+q.get('id')));
       if (sub === 'day') return send(res, 200, MON.day(q.get('d')));
       if (sub === 'ack' && req.method === 'POST') { const b = await body(req); MON.ack(+b.id, me); return send(res, 200, { ok: true }); }
-      if (!me.admin) return send(res, 403, { error: 'إعدادات الكاميرات للمدير ومدير المنظومة بس' });
+      if (!isMgr(me) || me.as_by) return send(res, 403, { error: 'إعدادات الكاميرات للمدير ومدير المنظومة بس' });
       if (sub === 'snap') return img(MON.snapPath(q.get('cam')));
       if (sub === 'settings') { if (req.method === 'POST') return send(res, 200, MON.save(await body(req), me)); return send(res, 200, MON.settings(me)); }
       if (sub === 'snapreq' && req.method === 'POST') { const b = await body(req), c = MON.cfg(), cam = c.cameras.find(x => x.id === b.cam); if (cam) { cam.snapReq = Date.now(); MON.save({ cameras: c.cameras }, me); } return send(res, 200, { ok: true }); }
@@ -355,7 +519,7 @@ const handler = async (req, res) => {
         audit(me, 'report-pdf', 'report', d || 'اليوم');
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(path.basename(f)), 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res);
       }
-      if (!me.admin) return send(res, 403, { error: 'للمدير ومدير المنظومة' });
+      if (!isMgr(me) || me.as_by) return send(res, 403, { error: 'للمدير ومدير المنظومة' });
       if (sub === 'settings') { if (req.method === 'POST') return send(res, 200, REP.save(await body(req))); return send(res, 200, REP.cfg()); }
       if (sub === 'run' && req.method === 'POST') return send(res, 200, await REP.daily(true));
     }
@@ -399,26 +563,30 @@ const handler = async (req, res) => {
       if (sub === 'settings') { if (req.method === 'POST') PRES.saveCfg(await body(req), me); return send(res, 200, Object.assign({ myIp: PRES.clientIp(req) }, PRES.cfg())); }
       if (sub === 'accounts') { if (req.method === 'POST') { const b = await body(req); return send(res, 200, b.reset ? { reset: PRES.resetEmp(String(b.reset), me) } : { created: PRES.makeAccounts(Array.isArray(b.ids) ? b.ids : null, me) }); } return send(res, 200, PRES.accounts()); }
     }
-    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: state(keysOf(me)) }); }
+    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: state(keysOf(me)), hot: { days: HOT_DAYS, final: FINAL } }); }
+    if (p === '/api/hist') { const r = hist(keysOf(me), url.searchParams); return send(res, r.error ? (r.status || 400) : 200, r); }
     if (p === '/api/patch' && req.method === 'POST') {
-      const { cid, ops, ifVer } = await body(req);
+      const { cid, ops, ifVer, seed } = await body(req);
       if (!Array.isArray(ops) || !ops.length) return send(res, 200, { ver: VER });
       if (ifVer !== undefined && ifVer !== VER) return send(res, 409, { error: 'البيانات اتغيرت', ver: VER });
-      const keys = keysOf(me), okOps = ops.filter(o => ACCESS.allowed(keys, o.c)), dropped = ops.length - okOps.length;
-      if (dropped) audit(me, 'denied-write', [...new Set(ops.filter(o => !okOps.includes(o)).map(o => o.c))].slice(0, 6).join(','), dropped + ' تغيير مرفوض', req);
-      if (!okOps.length) return send(res, 200, { ver: VER, dropped });
+      const keys = keysOf(me), allowed = ops.filter(o => ACCESS.allowed(keys, o.c)), noPerm = ops.length - allowed.length;
+      const demoSeed = seed && isMgr(me) && !me.as_by && (kvOf('seeded') || '') !== 'live'; // تجديد بيانات العرض اليومي: يستبدل كل شي، ما يمشيش على قواعد العمل اليومي
+      const G = demoSeed ? { ok: allowed, why: [] } : guard(me, allowed), okOps = G.ok, dropped = ops.length - okOps.length, why = G.why.slice();
+      if (noPerm) { why.push('بيانات مش من صلاحية حسابك'); audit(me, 'denied-write', [...new Set(ops.filter(o => !allowed.includes(o)).map(o => o.c))].slice(0, 6).join(','), noPerm + ' تغيير مرفوض', req); }
+      if (G.why.length) audit(me, 'denied-rule', [...new Set(allowed.filter(o => !okOps.includes(o)).map(o => o.c))].join(','), G.why.join(' • '), req);
+      if (!okOps.length) return send(res, 200, { ver: VER, dropped, why });
       const waIds = okOps.filter(o => o.c === 'wa' && o.op === 'put').map(o => String(o.id));
       const before = new Set(waIds.filter(id => db.prepare("SELECT 1 FROM items WHERE coll='wa' AND id=?").get(id)));
-      applyOps(okOps);
+      const fixed = applyOps(okOps);
       if (waIds.length) INT.onOps(okOps, before); // رسائل واتساب جديدة ← تنبعت فعلياً
       const colls = [...new Set(okOps.map(o => o.c))].filter(c => c !== 'events').slice(0, 6).join(',');
       if (colls) audit(me, 'write', colls, ops.length + ' تغيير', req);
       broadcast({ ver: VER, cid, by: me.username, ops: okOps });
-      return send(res, 200, { ver: VER, dropped });
+      return send(res, 200, { ver: VER, dropped, why, fix: fixed });
     }
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      res.write('retry: 3000\n\n'); const c = { res, user: me.username, keys: keysOf(me) }; clients.add(c); req.on('close', () => clients.delete(c)); return;
+      res.write('retry: 3000\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me) }; clients.add(c); req.on('close', () => clients.delete(c)); return;
     }
     if (p === '/api/online') return send(res, 200, [...clients].map(c => c.user));
 
@@ -426,26 +594,51 @@ const handler = async (req, res) => {
     if (p.startsWith('/api/admin/')) {
       if (me.as_by) return send(res, 403, { error: 'الإعدادات الحساسة مقفولة في الدخول التجريبي' });
       if (!me.admin) return send(res, 403, { error: 'هذا لمدير المنظومة بس' });
-      if (p === '/api/admin/users') return send(res, 200, db.prepare('SELECT id,username,name,unit,grp,pages,home,admin,active,must_change,last_login FROM users ORDER BY id').all().map(u => Object.assign(u, { pages: JSON.parse(u.pages), online: [...clients].some(c => c.user === u.username) })));
-      if (p === '/api/admin/audit') return send(res, 200, db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(Math.min(1000, +url.searchParams.get('n') || 300)));
+      if (p === '/api/admin/users') return send(res, 200, db.prepare('SELECT id,username,name,unit,grp,pages,home,admin,active,must_change,last_login,staff_id,doctor_id FROM users ORDER BY id').all().map(u => Object.assign(u, { pages: JSON.parse(u.pages), online: [...clients].some(c => c.uid === u.id) })));
+      if (p === '/api/admin/audit') {
+        const q = url.searchParams; if (!q.has('limit')) return send(res, 200, db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(Math.min(1000, +q.get('n') || 300)));
+        // سجل العمليات بالصفحات: بحث (حساب، عملية، تفاصيل، جهاز) + من/إلى تاريخ
+        const W = [], P = [], t = String(q.get('q') || '').trim().slice(0, 80);
+        if (t) { W.push("(user LIKE ? ESCAPE '!' OR action LIKE ? ESCAPE '!' OR coll LIKE ? ESCAPE '!' OR ref LIKE ? ESCAPE '!' OR ip LIKE ? ESCAPE '!')"); const v = '%' + t.replace(/[!%_]/g, m => '!' + m) + '%'; P.push(v, v, v, v, v); }
+        if (+q.get('from')) { W.push('at >= ?'); P.push(+q.get('from')); } if (+q.get('to')) { W.push('at <= ?'); P.push(+q.get('to')); }
+        const where = W.length ? 'WHERE ' + W.join(' AND ') : '', limit = Math.min(200, Math.max(1, +q.get('limit') || 10)), offset = Math.max(0, +q.get('offset') || 0);
+        return send(res, 200, { total: db.prepare('SELECT COUNT(*) n FROM audit ' + where).get(...P).n, items: db.prepare('SELECT * FROM audit ' + where + ' ORDER BY id DESC LIMIT ? OFFSET ?').all(...P, limit, offset) });
+      }
+      // قوالب الأقسام: كل قسم وشاشاته الافتراضية — الحساب الجديد ياخذها وبعدين تتعدل شاشة شاشة
+      if (p === '/api/admin/units') return send(res, 200, Object.values(unitAccounts()).map(a => ({ unit: a.unit, name: a.name, grp: a.grp, home: a.home, pages: [...a.pages] })));
       if (p === '/api/admin/user' && req.method === 'POST') {
         const b = await body(req), u = db.prepare('SELECT * FROM users WHERE id=?').get(+b.id); if (!u) return send(res, 404, { error: 'الحساب مش موجود' });
-        if (u.id === me.id && (b.active === false)) return send(res, 400, { error: 'ما تقدرش توقّف حسابك انت' });
+        if (u.id === me.id && (b.active === false || b.super === false)) return send(res, 400, { error: 'ما تقدرش توقّف حسابك انت أو تشيل منه صلاحية الحساب الأعلى' });
+        const supers = () => db.prepare('SELECT COUNT(*) n FROM users WHERE admin=1 AND active=1').get().n;
+        if (u.admin && (b.active === false || b.super === false) && supers() <= 1) return send(res, 400, { error: 'لازم يبقى حساب أعلى واحد مفعّل على الأقل' });
+        const v = cleanUser(b, u); if (v.error) return send(res, 400, v);
         let out = { ok: true };
         if (typeof b.active === 'boolean') { db.prepare('UPDATE users SET active=? WHERE id=?').run(b.active ? 1 : 0, u.id); if (!b.active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); audit(me, b.active ? 'user-on' : 'user-off', 'users', u.username, req); }
         if (b.reset) { const pw = genPw(), salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?, pass=?, must_change=1 WHERE id=?').run(salt, hashPw(pw, salt), u.id); db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); audit(me, 'reset-pw', 'users', u.username, req); out.pw = pw; }
-        if (Array.isArray(b.pages)) { db.prepare('UPDATE users SET pages=?, pages_locked=1 WHERE id=?').run(JSON.stringify(b.pages.map(String).slice(0, 200)), u.id); audit(me, 'pages', 'users', u.username, req); }
-        if (typeof b.name === 'string' && b.name.trim()) db.prepare('UPDATE users SET name=? WHERE id=?').run(b.name.trim().slice(0, 80), u.id);
+        if (v.pages) { db.prepare('UPDATE users SET pages=?, pages_locked=1 WHERE id=?').run(JSON.stringify(v.pages), u.id); audit(me, 'pages', 'users', u.username + ': ' + v.pages.length + ' شاشة', req); }
+        if (v.name) db.prepare('UPDATE users SET name=? WHERE id=?').run(v.name, u.id);
+        if (v.unit !== undefined) db.prepare('UPDATE users SET unit=?, grp=? WHERE id=?').run(v.unit, v.grp, u.id);
+        if (v.home) db.prepare('UPDATE users SET home=? WHERE id=?').run(v.home, u.id);
+        if (v.doctor_id !== undefined) { db.prepare('UPDATE users SET doctor_id=? WHERE id=?').run(v.doctor_id, u.id); audit(me, 'doctor-link', 'users', u.username + ' ← ' + (v.doctor_id || 'بدون طبيب'), req); }
+        if (typeof b.super === 'boolean' && !!u.admin !== b.super) { db.prepare('UPDATE users SET admin=? WHERE id=?').run(b.super ? 1 : 0, u.id); audit(me, b.super ? 'super-on' : 'super-off', 'users', u.username, req); }
+        kick(u.id); // أي جهاز فاتح بالحساب هذا يعيد التحميل بالصلاحيات الجديدة (أو يطلع لو اتوقف)
         return send(res, 200, out);
       }
       if (p === '/api/admin/user-new' && req.method === 'POST') {
         const b = await body(req), un = String(b.username || '').trim().toLowerCase();
         if (!/^[a-z][a-z0-9._-]{2,30}$/.test(un)) return send(res, 400, { error: 'اسم المستخدم بالإنجليزي، 3 حروف على الأقل، بدون مسافات' });
         if (db.prepare('SELECT 1 FROM users WHERE username=?').get(un)) return send(res, 400, { error: 'اسم المستخدم موجود من قبل' });
-        const src = db.prepare('SELECT * FROM users WHERE username=?').get(String(b.like || '')) || {};
+        if (!String(b.name || '').trim()) return send(res, 400, { error: 'اكتب اسم صاحب الحساب' });
+        // من قالب قسم (unit) أو نسخة من حساب موجود (like) — وبعدها الشاشات المختارة لو انبعتت
+        const src = b.like ? db.prepare('SELECT * FROM users WHERE username=?').get(String(b.like)) || {} : {};
+        const tpl = b.unit ? unitAccounts()[String(b.unit)] : null;
+        const base = { unit: tpl ? tpl.unit : src.unit || '', grp: tpl ? tpl.grp : src.grp || '', pages: tpl ? [...tpl.pages] : JSON.parse(src.pages || '[]'), home: tpl ? tpl.home : src.home || 'index.html' };
+        const v = cleanUser(Object.assign({ unit: base.unit }, b), base); if (v.error) return send(res, 400, v);
+        const pages = v.pages || base.pages, superU = b.super === true;
+        if (!superU && !pages.length) return send(res, 400, { error: 'اختار شاشة وحدة على الأقل' });
         const pw = genPw(), salt = crypto.randomBytes(16).toString('hex');
-        db.prepare('INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created,pages_locked) VALUES(?,?,?,?,?,?,0,?,?,1,1,?,1)').run(un, String(b.name || un).slice(0, 80), src.unit || '', src.grp || '', src.pages || '[]', src.home || 'index.html', salt, hashPw(pw, salt), Date.now());
-        audit(me, 'user-new', 'users', un, req); return send(res, 200, { ok: true, pw });
+        db.prepare('INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created,pages_locked,doctor_id) VALUES(?,?,?,?,?,?,?,?,?,1,1,?,1,?)').run(un, v.name || un, v.unit !== undefined ? v.unit : base.unit, v.grp !== undefined ? v.grp : base.grp, JSON.stringify(superU ? ['*'] : pages), v.home || (superU ? 'accounts.html' : base.home), superU ? 1 : 0, salt, hashPw(pw, salt), Date.now(), v.doctor_id || null);
+        audit(me, 'user-new', 'users', un + (superU ? ' (حساب أعلى)' : ''), req); return send(res, 200, { ok: true, pw });
       }
       if (p === '/api/admin/integrations') { if (req.method === 'POST') INT.save(await body(req), me); return send(res, 200, INT.info()); }
       if (p === '/api/admin/wa-test' && req.method === 'POST') { const b = await body(req); return send(res, 200, await INT.testSend(String(b.phone || ''), String(b.text || ''), me)); }
@@ -489,7 +682,7 @@ const handler = async (req, res) => {
         const f = backup(); if (!fs.existsSync(f)) return send(res, 500, { error: 'النسخة الاحتياطية ما اتعملتش — ما مسحناش حاجة' });
         db.exec('BEGIN');
         try {
-          db.exec('DELETE FROM items');
+          db.exec('DELETE FROM items'); noIdx.clear();
           const keep = new Set(LIVE_KEEP); for (const r of db.prepare('SELECT k FROM kv').all()) if (!keep.has(r.k)) delKv.run(r.k);
           setKv.run('seeded', JSON.stringify('live'));
           // سيارات الإسعاف كلها في المستشفى وجاهزة
@@ -504,7 +697,7 @@ const handler = async (req, res) => {
       }
       if (p === '/api/admin/wipe' && req.method === 'POST') {
         const b = await body(req); if (b.confirm !== 'WIPE') return send(res, 400, { error: 'لازم تأكيد' });
-        backup(); db.exec('DELETE FROM items'); { const keep = new Set(LIVE_KEEP); for (const r of db.prepare('SELECT k FROM kv').all()) if (!keep.has(r.k)) delKv.run(r.k); } meta('ver', ++VER); audit(me, 'wipe', '', b.reseed ? 'reseed' : 'empty', req);
+        backup(); db.exec('DELETE FROM items'); noIdx.clear(); { const keep = new Set(LIVE_KEEP); for (const r of db.prepare('SELECT k FROM kv').all()) if (!keep.has(r.k)) delKv.run(r.k); } meta('ver', ++VER); audit(me, 'wipe', '', b.reseed ? 'reseed' : 'empty', req);
         if (!b.reseed) applyOps([{ c: 'seeded', op: 'set', v: 'live' }]);
         broadcast({ ver: VER, reload: true }); return send(res, 200, { ok: true });
       }
@@ -571,6 +764,26 @@ function backupsInfo() {
   return { list, dir: meta('backup_dir') || '', mirrorOk: +meta('mirror_ok') || 0, mirrorErr: meta('mirror_err') || '', mirrorCount: ml.length, drives, home: os.homedir(), supervised: !!process.env.HOSP_SUPERVISED, local: B };
 }
 setInterval(backup, 24 * 36e5);
+/* ===== سجل الأحداث (events) يكبر كل دقيقة: السيرفر يحتفظ بآخر 5000 حدث — باقي البيانات (فواتير، قيود، حجوزات…) ما تتمسحش أبداً ===== */
+const pruneEvents = () => { try { db.prepare("DELETE FROM items WHERE coll='events' AND seq < (SELECT MIN(seq) FROM (SELECT seq FROM items WHERE coll='events' ORDER BY seq DESC LIMIT 5000))").run(); } catch (e) { console.error('prune', e.message); } };
+setInterval(pruneEvents, 36e5); pruneEvents();
+/* مرة وحدة: تنظيف أي نص قديم محفوظ قبل حماية حقن الكود */
+if (!meta('sanitized_v1')) {
+  db.exec('BEGIN');
+  for (const r of db.prepare('SELECT coll, id, v FROM items').all()) { const s = JSON.stringify(clean(JSON.parse(r.v))); if (s !== r.v) db.prepare('UPDATE items SET v=? WHERE coll=? AND id=?').run(s, r.coll, r.id); }
+  for (const r of db.prepare('SELECT k, v FROM kv').all()) { const s = JSON.stringify(clean(JSON.parse(r.v))); if (s !== r.v) setKv.run(r.k, s); }
+  meta('sanitized_v1', Date.now()); db.exec('COMMIT');
+}
+/* مرة وحدة: المطالبات وطلبات الموافقة المسبقة كانت قيمة وحدة (اثنين يحفظوا مع بعض ← واحد يمسح الثاني) — توا كل وحدة سجل مستقل */
+if (!meta('lists_v2')) {
+  db.exec('BEGIN');
+  for (const [k, c] of [['ls:hosp.ins.claims', 'claims'], ['ls:hosp.ins.pa', 'preauth']]) {
+    const v = kvOf(k); if (!Array.isArray(v)) continue;
+    v.forEach((it, i) => { if (!isObj(it)) return; if (!it.id) it.id = c + '-' + i; if (c === 'preauth' && it.st && !it.status) it.status = it.st; putItem.run(c, String(it.id), JSON.stringify(it), ++SEQ); });
+    delKv.run(k);
+  }
+  meta('lists_v2', Date.now()); meta('ver', ++VER); db.exec('COMMIT');
+}
 setInterval(() => db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()), 36e5);
 
 // رابط آمن https على الشبكة الداخلية (الموبايل ما يعطيش الموقع والكاميرا إلا على https) — الشهادة من data/certs

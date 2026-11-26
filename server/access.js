@@ -36,7 +36,7 @@ function build(WEB) {
   const closure = (name, seen = new Set()) => { if (seen.has(name) || !FN[name]) return seen; seen.add(name); FN[name].calls.forEach(c => closure(c, seen)); return seen; };
   const fnKeys = name => [...closure(name)].flatMap(n => FN[n].keys);
   // دوال مشتركة في ui.js تقرا من المخزن
-  const UI_KEYS = { patientFile: ['rx', 'orders', 'bookings', 'beds', 'guests', 'pedit'] };
+  const UI_KEYS = { patientFile: ['rx', 'orders', 'bookings', 'beds', 'guests', 'pedit', 'adm'], pager: [] };
 
   const pages = {};
   for (const f of fs.readdirSync(WEB).filter(x => x.endsWith('.html'))) {

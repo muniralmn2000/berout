@@ -49,10 +49,12 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-let doctor = UI.load('hosp.tele.doc', 'all'), sel = null, V = { dx: '', rx: [], labs: [], notes: '' }, mic = true, cam = true;
+const MYDOC = window.ME && ME.doctor_id; // حساب طبيب: يشوف استشاراته هو بس
+let doctor = MYDOC || UI.load('hosp.tele.doc', 'all'), sel = null, V = { dx: '', rx: [], labs: [], notes: '' }, mic = true, cam = true;
 const DX = ['التهاب حلق فيروسي', 'حساسية جلدية', 'حب شباب', 'ارتفاع ضغط', 'متابعة سكري', 'صداع نصفي', 'نزلة معوية', 'متابعة نتائج تحاليل'];
 const RX = ['باراسيتامول 500', 'أموكسيسيلين 500', 'أملوديبين 5', 'ميتفورمين 500', 'إيبوبروفين 400', 'أوميبرازول 20'];
-$('dsel').innerHTML = '<option value="all">كل الأطباء</option>' + HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.full}</option>`).join('');
+if (MYDOC) $('dsel').disabled = true;
+$('dsel').innerHTML = (MYDOC ? '' : '<option value="all">كل الأطباء</option>') + HD.DOCTORS.filter(x => x.dept !== 'er' && (!MYDOC || x.id === MYDOC)).map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.full}</option>`).join('');
 const mine = d => d.tele.filter(t => doctor === 'all' || t.doctor === doctor).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.at - b.at);
 const dur = t => { const s = Math.floor((Date.now() - t) / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 function render() {
@@ -80,7 +82,7 @@ function render() {
     </div></div>` : ''}`;
   UI.icons();
 }
-document.addEventListener('change', e => { if (e.target.id === 'dsel') { doctor = e.target.value; UI.save('hosp.tele.doc', doctor); sel = null; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'dsel') { if (MYDOC) return; doctor = e.target.value; UI.save('hosp.tele.doc', doctor); sel = null; render(); } });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-t],[data-start],[data-end],[data-mic],[data-cam],[data-dx],[data-rx],[data-lab]'); if (!t) return; const ds = t.dataset;
   if (ds.t) { sel = ds.t; V = { dx: '', rx: [], labs: [] }; return render(); }

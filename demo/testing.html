@@ -55,7 +55,7 @@ function tile(i, title, user, page, ic, color) {
 }
 async function load() {
   const r = await fetch('/api/test/list');
-  if (!r.ok) { $('view').innerHTML = '<div class="off">🔒 لوحة التجارب <b>مقفولة</b>.<br>مدير المنظومة يفتحها من حساب admin ← لوحة التجارب.</div>'; return; }
+  if (!r.ok) { $('view').innerHTML = '<div class="off">🔒 لوحة التجارب <b>مقفولة</b>.<br>الحساب الأعلى (super) بس يقدر يفتحها من هنا — وتشتغل لحسابه هو بس.</div>'; return; }
   USERS = await r.json();
   let k = 0;
   const secs = ORG.TREE.map((g, gi) => { const deps = g.depts || g.groups.flatMap(x => x.depts), seen = new Set();

@@ -74,29 +74,46 @@ module.exports = function (ctx) {
   const devices = () => getS('att_devices', {});
   const pinToStaff = pin => { const c = attCfg(), p = String(pin).trim(); if (c.map[p]) return c.map[p]; if (HD.staff && HD.staff(p)) return p; const n = parseInt(p, 10); if (!isNaN(n)) { const id = 'E' + String(n).padStart(3, '0'); if (!HD.staff || HD.staff(id)) return id; } return null; };
   const dayKey = t => { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
-  // نفس منطق AB.punch في الواجهة، بس بوقت البصمة الحقيقي من الجهاز
-  function applyPunches(rows) { // rows: [{pin, at, sn, src}]
-    if (!rows.length) return { ok: 0, unknown: [] };
-    const c = attCfg(), att = getKv('att') || {}, unknown = new Set(); let ok = 0;
+  /* كل بصمة اتطبقت تتربط برقم الموظف (att_raw.staff_id) — presence.js يبني منها السجل الحقيقي لكل يوم (attReal):
+     أول دخول وآخر خروج، والتأخير على وردية الموظف — نفس حساب الحضور بالموقع */
+  try { db.exec('ALTER TABLE att_raw ADD COLUMN staff_id TEXT'); } catch (e) {}
+  db.exec('CREATE INDEX IF NOT EXISTS att_raw_staff ON att_raw(staff_id, at)');
+  { // بصمات قديمة اتطبقت قبل هذا التعديل: نربطوها باش تاريخها يدخل في السجل
+    const link = db.prepare('UPDATE att_raw SET staff_id=? WHERE id=?');
+    for (const r of db.prepare("SELECT id, pin FROM att_raw WHERE done=1 AND staff_id IS NULL AND (note IS NULL OR note='')").all()) { const id = pinToStaff(r.pin); if (id) link.run(id, r.id); }
+  }
+  const pres = () => { try { return ctx.PRES || require('./presence.js').current || null; } catch (e) { return null; } };
+  // لوحة اليوم (att): نفس منطق AB.punch في الواجهة، بس بوقت البصمة الحقيقي من الجهاز — بصمات الأيام اللي فاتت تمشي للسجل الحقيقي بس
+  function applyPunches(rows) { // rows: [{rid, pin, at, sn, src}]
+    if (!rows.length) return { ok: 0, unknown: [], ids: [] };
+    const c = attCfg(), att = getKv('att') || {}, unknown = new Set(), ids = new Set(), today = dayKey(Date.now()), link = db.prepare('UPDATE att_raw SET staff_id=? WHERE id=?'); let ok = 0, attCh = false;
     rows.sort((a, b) => a.at - b.at);
     for (const r of rows) {
       const id = pinToStaff(r.pin); if (!id) { unknown.add(r.pin); continue; }
+      if (r.rid) link.run(id, r.rid);
+      ids.add(id); ok++;
       const S = HD.staff ? HD.staff(id) : null, k = dayKey(r.at);
-      let a = att[id]; if (!a || a.day !== k || a.status === 'absent') a = att[id] = { day: k };
+      if (k !== today) continue;
+      let a = att[id]; if (!a || a.day !== k || a.status === 'absent' || (a.status === 'leave' && a.auto)) a = att[id] = { day: k }; // البصمة الحقيقية أولى من إجازة اتحطت وحدها
       if (a.status === 'leave') continue;
+      attCh = true;
       if (!a.in) { const st = new Date(r.at); st.setHours(c.shiftStart, c.grace, 0, 0); a.in = r.at; a.late = Math.max(0, Math.round((r.at - st) / 60000)); a.status = a.late ? 'late' : 'in'; a.via = 'بصمة ' + (r.src || ''); log('scan-line', `بصمة دخول: ${S ? S.name : id}${a.late ? ' — متأخر ' + a.late + ' د' : ''}`, 'hr'); }
-      else if (r.at - a.in > 30 * 60000 && (!a.out || r.at > a.out)) // بصمة مكررة خلال نص ساعة ما تتحسبش خروج { const first = !a.out; a.out = r.at; a.status = 'out'; if (first) log('log-out', `بصمة خروج: ${S ? S.name : id}`, 'hr'); }
-      ok++;
+      else if (r.at - a.in > 30 * 60000 && (!a.out || r.at > a.out)) { // بصمة مكررة خلال نص ساعة ما تتحسبش خروج
+        const first = !a.out; a.out = r.at; a.status = 'out'; if (first) log('log-out', `بصمة خروج: ${S ? S.name : id}`, 'hr');
+      }
     }
-    setKv('att', att);
-    return { ok, unknown: [...unknown] };
+    if (attCh) setKv('att', att);
+    return { ok, unknown: [...unknown], ids: [...ids] };
   }
   function processPending() {
     const devs = devices(), rows = db.prepare('SELECT * FROM att_raw WHERE done=0 ORDER BY at').all().filter(r => r.src === 'file' || (devs[r.sn] && devs[r.sn].approved));
     if (!rows.length) return { ok: 0, unknown: [] };
-    const res = applyPunches(rows.map(r => ({ pin: r.pin, at: r.at, sn: r.sn, src: r.src === 'file' ? 'ملف' : (devs[r.sn] || {}).name || r.sn })));
+    const res = applyPunches(rows.map(r => ({ rid: r.id, pin: r.pin, at: r.at, sn: r.sn, src: r.src === 'file' ? 'ملف' : (devs[r.sn] || {}).name || r.sn })));
     const mark = db.prepare('UPDATE att_raw SET done=1, note=? WHERE id=?');
     rows.forEach(r => mark.run(res.unknown.includes(r.pin) ? 'رقم بصمة مش مربوط بموظف' : '', r.id));
+    // السجل الحقيقي للشهر (attReal) للموظفين اللي وصلت بصماتهم ← شاشة الرواتب والحضور
+    const P = res.ids.length ? pres() : null;
+    if (P) { try { P.refresh(res.ids); P.publishDuty(); } catch (e) { console.error('att refresh', e.message); } }
     return res;
   }
   // وقت الجهاز ("2026-11-23 08:04:11") بتوقيت ليبيا

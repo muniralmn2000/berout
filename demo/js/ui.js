@@ -141,7 +141,7 @@
   const close = () => { const m = document.getElementById('modal'); if (m) m.classList.remove('open'); };
   // أول مرة البيانات تتجهز تتحفظ وحدها، باش كل الصفحات (والمساعد الذكي) يشوفوا نفس الأرقام
   // إعدادات الجهاز نفسه (أي سرير هذا التابلت، أي قسم هذي الممرضة) تبقى على الجهاز — والباقي كله في قاعدة البيانات المشتركة
-  const LOCAL_KEYS = ['hosp.room.bed', 'hosp.nurse.ward', 'hosp.mar.me', 'hosp.nurse.pro', 'hosp.tele.doc'];
+  const LOCAL_KEYS = ['hosp.room.bed', 'hosp.nurse.ward', 'hosp.mar.me', 'hosp.nurse.pro', 'hosp.tele.doc', 'hosp.clinic.doc']; // إعدادات الجهاز نفسه (ما تتشاركش بين الأجهزة)
   const shared = k => window.AB && !LOCAL_KEYS.includes(k) && !String(k).startsWith('hosp.dev.');
   // التشغيل الفعلي: القيم الافتراضية التجريبية ما ترجعش — السجلات تبدا فاضية، والمخزون والعدّادات صفر لين يتدخل الجرد الحقيقي
   const zero = v => Array.isArray(v) ? v.map(zero) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, zero(b)])) : typeof v === 'number' ? 0 : v;
@@ -175,8 +175,11 @@
   const AVC = ['t-blue', 't-green', 't-violet', 't-pink', 't-amber', 't-accent'];
   const av = (n, size) => `<span class="av ${AVC[String(n).length % AVC.length]}"${size ? ` style="width:${size}px;height:${size}px"` : ''}>${initials(n)}</span>`;
   /* الملف الطبي المختصر — يفتح من أي شاشة */
-  function patientFile(mrn) {
+  let PF = null;
+  function patientFile(mrn, fetched) {
+    PF = mrn; if (!fetched && AB.patientHistory) AB.patientHistory(mrn).then(() => { if (PF === mrn && document.querySelector('#modal.open')) patientFile(mrn, true); }).catch(() => {}); // التاريخ القديم كامل من السيرفر
     const d = AB.read(), p = AB.person(d, mrn), I = HD.ins(p.insurer);
+    const stays = (d.adm || []).filter(a => a.mrn === mrn).sort((a, b) => b.at - a.at).slice(0, 4);
     const visits = d.bookings.filter(b => b.mrn === mrn).sort((a, b) => b.at - a.at).slice(0, 4);
     const labs = d.orders.filter(o => o.mrn === mrn).sort((a, b) => b.at - a.at).slice(0, 5);
     const rx = d.rx.filter(r => r.mrn === mrn).sort((a, b) => b.at - a.at)[0];
@@ -188,6 +191,7 @@
       <div><div class="mini-t">آخر الزيارات</div>${visits.map(v => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)"><span>${HD.doc(v.doctor).name} — ${HD.dept(v.dept).name}${v.dx ? `<small class="muted" style="display:block">${esc(v.dx)}</small>` : ''}</span><span class="muted">${AB.dateLabel(v.at)}</span></div>`).join('') || '<div class="muted" style="font-size:13px">ما فيش</div>'}</div>
       <div><div class="mini-t">التحاليل والأشعة</div>${labs.map(o => { const T = HD.test(o.test); return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)"><span>${T.name}${o.result ? `<small class="muted" style="display:block">${esc(o.result.text)}</small>` : ''}</span>${o.result ? flagChip(o.result.flag) : '<span class="chip">قيد التنفيذ</span>'}</div>`; }).join('') || '<div class="muted" style="font-size:13px">ما فيش</div>'}</div>
       ${can('certs.html') ? `<a class="btn sm" href="certs.html?mrn=${encodeURIComponent(mrn)}" style="align-self:flex-start"><i data-lucide="file-badge"></i>تقرير طبي / إجازة مرضية</a>` : ''}
+      ${stays.length ? `<div><div class="mini-t">التنويم</div>${stays.map(a => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)"><span>${esc(a.no)} — ${esc(a.wardName || a.ward)}${a.dx ? `<small class="muted" style="display:block">${esc(a.dx)}</small>` : ''}</span><span class="muted">${new Date(a.at).toLocaleDateString('en-GB')}${a.out ? ' ← ' + new Date(a.out).toLocaleDateString('en-GB') + ` (${a.days} يوم)` : ' • منوّم توا'}</span></div>`).join('')}</div>` : ''}
       ${rx ? `<div><div class="mini-t">آخر وصفة (${rx.no})</div><div style="font-size:13px">${rx.items.map(i => i.drug + ' — ' + i.dose).join('<br>')}</div></div>` : ''}`;
     modal('folder-heart', 't-accent', p.name, `ملف رقم ${p.mrn}${p.phone ? ' • ' + p.phone : ''}`, body);
   }
@@ -253,5 +257,61 @@
     icons();
   }
 
-  window.UI = { duty, dutyChip, dutyPanel, DUTY, can, guardTabs, logout, MARK: ARCHES, qr, fillQR, waToast, line, bars, icons, sidebar, withLucide, NAV, kpis, toast, modal, close, load, save, money, hm, esc, tri, TRI, vitals, flagChip, av, patientFile, clock, say, beep };
+  /* ===== القوائم الطويلة: 10 في الصفحة + أرقام الصفحات (1 2 3 …) + بحث + من تاريخ / إلى تاريخ =====
+     الحديث والمفتوح من الشاشة نفسها (لحظي)، والأقدم من السيرفر بنفس البحث — كل السجلات من سنين توصلها من نفس القائمة
+     UI.pager(el, { key, coll, items: d => [...], row: (x, d) => html, wrap: rows => html, size: 10, text: (x, d) => '...', eq: () => ({}), ne: () => ({}), empty, fetch: async p => ({ total, items }) }) */
+  const PG = {};
+  if (!document.getElementById('pg-css')) { const s = document.createElement('style'); s.id = 'pg-css'; s.textContent = '.pg-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line,#eef2f7)}.pg-bar .input{height:36px}.pg-bar .q{flex:1;min-width:160px}.pg-bar .dt{width:150px}.pg-bar small{color:var(--text3,#8a9bb5);font-size:12px}.pg-nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;padding:12px 14px;border-top:1px solid var(--line,#eef2f7)}.pg-nav button{min-width:36px;height:34px;padding:0 10px;border-radius:10px;border:1px solid var(--line2,#dfe6ef);background:#fff;font:600 13px inherit;font-family:inherit;cursor:pointer;color:var(--text,#0a1f44)}.pg-nav button.on{background:var(--accent,#1d5fb4);border-color:var(--accent,#1d5fb4);color:#fff}.pg-nav button:disabled{opacity:.4;cursor:default}.pg-nav .gap{color:var(--text3,#8a9bb5);padding:0 2px}.pg-nav .info{width:100%;text-align:center;font-size:12px;color:var(--text3,#8a9bb5)}.pg-old{display:inline-block;font-size:11px;font-weight:600;color:#6b7d99;background:#f1f5fa;border-radius:99px;padding:1px 8px;margin-inline-start:6px}'; document.head.appendChild(s); }
+  const dayTs = (v, end) => { if (!v) return 0; const x = new Date(v + 'T00:00:00'); if (end) x.setHours(23, 59, 59, 999); return x.getTime(); };
+  function pager(host, o) {
+    if (!host || !window.AB) return;
+    const st = PG[o.key] || (PG[o.key] = { page: 1, q: '', from: '', to: '', res: {}, typing: 0 }), size = o.size || 10, d = AB.read();
+    st.host = host; st.o = o;
+    if (host._pgKey !== o.key) { host._pgKey = o.key; host.innerHTML = ''; } // الشاشة بدّلت القائمة (تبويب ثاني) ← شريط بحث جديد بقيم القائمة هذي
+    if (!host.querySelector(':scope > .pg-bar')) {
+      host.innerHTML = `<div class="pg-bar"${o.bar === false ? ' style="display:none"' : ''}><input class="input q" data-pg="q" placeholder="${esc(o.placeholder || 'ابحث بالاسم، رقم الملف، رقم المستند…')}"><small>من</small><input class="input dt" type="date" data-pg="from"><small>إلى</small><input class="input dt" type="date" data-pg="to"><button class="btn sm" data-pg="clr" title="مسح البحث"><i data-lucide="x"></i></button></div><div class="pg-list"></div><div class="pg-nav"></div>`;
+      host.querySelector('[data-pg="q"]').value = st.q; host.querySelector('[data-pg="from"]').value = st.from; host.querySelector('[data-pg="to"]').value = st.to;
+      // الأحداث تقرا حالة القائمة المعروضة توا (مش اللي كانت وقت إنشاء الشريط)
+      const cur = () => PG[host._pgKey];
+      host.oninput = e => { const k = e.target.dataset && e.target.dataset.pg, S = cur(); if (!S || !k || !['q', 'from', 'to'].includes(k)) return; S.typing = Date.now(); clearTimeout(host._pgT); host._pgT = setTimeout(() => { S[k] = e.target.value.trim(); S.page = 1; S.res = {}; pager(S.host, S.o); }, k === 'q' ? 300 : 0); };
+      host.onclick = e => { const b = e.target.closest('[data-pg]'), S = cur(); if (!S || !b || b.tagName === 'INPUT') return; e.stopPropagation(); const v = b.dataset.pg; if (v === 'clr') { S.q = S.from = S.to = ''; S.page = 1; S.res = {}; host.innerHTML = ''; return pager(S.host, S.o); } S.page = +v; pager(S.host, S.o); host.scrollIntoView({ block: 'nearest' }); };
+      if (Date.now() - st.typing < 2000) { const i = host.querySelector('[data-pg="q"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } // الشاشة اتحدثت وانت تكتب
+    }
+    const q = st.q.toLowerCase(), from = dayTs(st.from), to = dayTs(st.to, true), when = x => (o.date ? o.date(x) : x.at) || 0;
+    // أرقام ملفات المرضى اللي اسمهم فيه كلمة البحث (البحث بالاسم يشمل السجلات القديمة في السيرفر)
+    const mrns = q && !/^\d+$/.test(q) ? [...new Set([...(HD.PATIENTS || []), ...Object.values(d.guests || {})].filter(p => p && String(p.name || '').toLowerCase().includes(q)).map(p => p.mrn).concat(Object.entries(d.pedit || {}).filter(([, p]) => String(p.name || '').toLowerCase().includes(q)).map(([m]) => m)))].slice(0, 100) : [];
+    const hay = x => (o.text ? o.text(x, d) : JSON.stringify(x) + ' ' + (x.mrn ? AB.patName(d, x.mrn) : '')).toLowerCase();
+    let local = [];
+    if (!o.fetch) {
+      local = (o.items(d) || []).filter(x => !o.coll || AB.isHot(x));
+      if (q) local = local.filter(x => hay(x).includes(q) || (x.mrn && mrns.includes(x.mrn)));
+      if (from) local = local.filter(x => when(x) >= from); if (to) local = local.filter(x => when(x) <= to);
+      local.sort((a, b) => when(b) - when(a));
+    }
+    // الجزء القديم من السيرفر (أو القائمة كاملة لو الشاشة تجيبها بنفسها: سجل العمليات مثلاً)
+    const start = (st.page - 1) * size, needOld = o.fetch || o.coll;
+    const params = { q: st.q, from: from || '', to: to || '', mrns, eq: o.eq ? o.eq() : null, ne: o.ne ? o.ne() : null };
+    const offset = Math.max(0, start - local.length), limit = start + size > local.length ? Math.min(size, start + size - local.length) : 1;
+    const rk = JSON.stringify(params) + '|' + offset + '|' + limit, res = st.res[rk];
+    if (needOld && !res) {
+      st.res[rk] = { loading: true, total: (Object.values(st.res).find(r => r.total != null && r.pk === JSON.stringify(params)) || {}).total };
+      const go = o.fetch ? o.fetch(Object.assign({ offset, limit }, params)) : AB.hist(Object.assign({ c: o.coll, offset, limit, scope: 'old' }, params));
+      go.then(j => { st.res[rk] = { total: j.total, items: j.items || [], pk: JSON.stringify(params) }; if (st.host && document.body.contains(st.host)) pager(st.host, st.o); })
+        .catch(e => { st.res[rk] = { total: 0, items: [], err: e.message }; if (st.host && document.body.contains(st.host)) pager(st.host, st.o); });
+    }
+    const R = st.res[rk] || {}, oldTotal = needOld ? (R.total != null ? R.total : 0) : 0, total = local.length + oldTotal, pages = Math.max(1, Math.ceil(total / size));
+    if (st.page > pages && !R.loading) { st.page = pages; return pager(host, o); }
+    const rows = local.slice(start, start + size), oldRows = start + size > local.length && R.items ? R.items.slice(0, size - rows.length) : [];
+    const oldIds = new Set(oldRows.map(x => String(x.id))), dd = oldRows.length ? AB.read() : d; // القديم اتبنى في المخزن — نقراه من جديد باش الأزرار تشتغل عليه
+    const all = rows.concat(oldRows.map(x => ((dd[o.coll] || []).find(y => String(y.id) === String(x.id))) || x));
+    const html = all.map(x => { const h = o.row(x, dd); return oldIds.has(String(x.id)) && o.oldTag !== false ? h.replace(/(<\/b>|<\/td>)/, '<span class="pg-old">أرشيف</span>$1') : h; }).join('');
+    const list = host.querySelector(':scope > .pg-list');
+    list.innerHTML = all.length ? (o.wrap ? o.wrap(html) : html) : (R.loading ? `<div class="empty" style="padding:24px">جاري البحث في الأرشيف…</div>` : `<div class="empty" style="padding:24px">${esc(R.err || o.empty || (q || from || to ? 'ما فيش نتائج للبحث هذا' : 'ما فيش سجلات'))}</div>`);
+    // أرقام الصفحات: ‹ 1 2 3 … 9 ›
+    const nums = []; const add = n => nums.push(n);
+    if (pages <= 9) for (let i = 1; i <= pages; i++) add(i); else { const lo = Math.max(2, Math.min(st.page - 2, pages - 6)), hi = Math.min(pages - 1, Math.max(st.page + 2, 7)); add(1); if (lo > 2) add('…'); for (let i = lo; i <= hi; i++) add(i); if (hi < pages - 1) add('…'); add(pages); } // 1 2 3 4 5 6 7 … 40
+    host.querySelector(':scope > .pg-nav').innerHTML = total <= size && st.page === 1 ? (total ? `<div class="info">${total} سجل</div>` : '') : `<button data-pg="${st.page - 1}" ${st.page <= 1 ? 'disabled' : ''}>‹</button>${nums.map(n => n === '…' ? '<span class="gap">…</span>' : `<button data-pg="${n}" class="${n === st.page ? 'on' : ''}">${n}</button>`).join('')}<button data-pg="${st.page + 1}" ${st.page >= pages ? 'disabled' : ''}>›</button><div class="info">${total ? `${start + 1}–${Math.min(start + size, total)} من ${total}` : ''}${R.loading ? ' • جاري التحميل…' : ''}</div>`;
+    if (o.after) o.after(all, dd); icons();
+  }
+  window.UI = { pager, duty, dutyChip, dutyPanel, DUTY, can, guardTabs, logout, MARK: ARCHES, qr, fillQR, waToast, line, bars, icons, sidebar, withLucide, NAV, kpis, toast, modal, close, load, save, money, hm, esc, tri, TRI, vitals, flagChip, av, patientFile, clock, say, beep };
 })();

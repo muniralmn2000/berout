@@ -60,8 +60,8 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-pick],#add,[data-go],[data-rep]'); if (!t) return; const ds = t.dataset;
   if (ds.pick) return addModal(ds.pick); if (t.id === 'add') return addModal('full');
   if ('go' in ds) { const pk = $('nk').value, P = HD.PACKAGES.find(p => p.id === pk), co = $('nc').value;
-    AB.update(d => { let m = $('np').value; if (!m) { m = 'G' + Math.floor(1000 + Math.random() * 8999); d.guests = d.guests || {}; d.guests[m] = { mrn: m, name: $('nn').value, age: 35, sex: 'ذكر', insurer: 'cash', allergies: [], chronic: [], guest: true }; }
-      const c = { id: AB.uid('CK'), no: 'PK-' + (800 + d.checkups.length + 1), mrn: m, pkg: pk, company: co || null, at: Date.now(), status: 'in', orders: [] };
+    AB.update(d => { let m = $('np').value; if (!m) { m = AB.newMrn(d, 'G'); d.guests = d.guests || {}; d.guests[m] = { mrn: m, name: $('nn').value, age: 35, sex: 'ذكر', insurer: 'cash', allergies: [], chronic: [], guest: true }; }
+      const c = { id: AB.uid('CK'), no: AB.nextNo(d.checkups, 'PK-', 800), mrn: m, pkg: pk, company: co || null, at: Date.now(), status: 'in', orders: [] };
       P.tests.forEach(tt => c.orders.push(AB.order(d, m, tt, 'D01', false, true).id)); AB.charge(d, m, 'باقة ' + P.name, P.price, 'checkup'); d.checkups.push(c);
       AB.log(d, 'clipboard-check', `باقة ${P.name}: ${AB.patName(d, m)}${co ? ' (' + co + ')' : ''} — ${P.tests.length} فحوصات للمختبر والأشعة`, 'checkup'); });
     UI.close(); return UI.toast(`${P.tests.length} فحوصات وصلت المختبر والأشعة — والفاتورة ${P.price} د.ل في الخزينة`); }

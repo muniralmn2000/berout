@@ -54,11 +54,14 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-let doctor = UI.load('hosp.clinic.doc', 'D01');
+// حساب طبيب: العيادة مقفولة على اسمه (والسيرفر يرفض أي طلب أو وصفة باسم طبيب ثاني). حساب القسم العام: يختار الطبيب على جهازه هو بس
+const MYDOC = window.ME && ME.doctor_id;
+let doctor = MYDOC || UI.load('hosp.clinic.doc', 'D01');
 let V = {};   // الكشف الحالي: { id, dx, notes, labs:Set, rx:[] }
 const DX = { int: ['سكري غير منضبط', 'ضغط مرتفع', 'التهاب معدة', 'أنيميا', 'التهاب بولي', 'نزلة برد'], card: ['ذبحة صدرية مستقرة', 'ضغط مرتفع', 'اضطراب نظم', 'قصور قلب'], ped: ['التهاب لوز', 'نزلة معوية', 'التهاب أذن', 'ربو'], obg: ['متابعة حمل طبيعي', 'سكري حمل', 'التهاب مهبلي'], eye: ['قصر نظر', 'جفاف العين', 'مياه بيضاء'], dent: ['تسوس', 'التهاب لثة', 'خراج'], orth: ['خشونة ركبة', 'انزلاق غضروفي', 'التواء'], ent: ['التهاب جيوب', 'التهاب لوز'], derm: ['أكزيما', 'حب شباب'], surg: ['فتق', 'حصوة مرارة'], neuro: ['صداع نصفي', 'اعتلال أعصاب سكري'] };
 const ALLERGY = { 'بنسلين': ['أموكسيسيلين 500', 'سيفترياكسون 1 جم'], 'أسبرين': ['إيبوبروفين 400', 'ديكلوفيناك 75'], 'سلفا': [] };
-$('dsel').innerHTML = HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.name} — ${HD.dept(x.dept).name}</option>`).join('');
+if (MYDOC) $('dsel').disabled = true;
+$('dsel').innerHTML = HD.DOCTORS.filter(x => x.dept !== 'er' && (!MYDOC || x.id === MYDOC)).map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.name} — ${HD.dept(x.dept).name}</option>`).join('');
 function render() {
   const d = AB.read(), D = HD.doc(doctor), today = d.bookings.filter(b => b.doctor === doctor && AB.todayKey(b.at) === AB.todayKey());
   $('dav').innerHTML = UI.av(D.name, 48); $('dn').textContent = D.full; $('dt').textContent = `${D.title} • غرفة ${D.room}`;
@@ -92,7 +95,7 @@ function visit(d, b) {
 }
 function curB() { return AB.read().bookings.find(b => b.id === V.id); }
 document.addEventListener('input', e => { if (e.target.id === 'notes') V.notes = e.target.value; if (e.target.dataset.dose) V.rx[e.target.dataset.dose].dose = e.target.value; if (e.target.dataset.days) V.rx[e.target.dataset.days].days = +e.target.value || 0; });
-document.addEventListener('change', e => { if (e.target.id === 'dsel') { doctor = e.target.value; UI.save('hosp.clinic.doc', doctor); V = {}; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'dsel') { if (MYDOC) return; doctor = e.target.value; UI.save('hosp.clinic.doc', doctor); V = {}; render(); } });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-dx],[data-lab],[data-rm],[data-file],#addRx,#next,#finish,#follow,#leave,#report,#refer'); if (!t) return;
   const ds = t.dataset;

@@ -13,7 +13,7 @@
 <script src="js/ui.js"></script>
 <script src="js/pdf.js"></script>
 <style>
-.co{display:grid;grid-template-columns:1.4fr repeat(4,1fr) 120px;gap:12px;align-items:center;padding:13px 18px;font-size:13.5px}
+.co{display:grid;grid-template-columns:1.3fr repeat(4,1fr) 190px;gap:12px;align-items:center;padding:13px 18px;font-size:13.5px}
 .co+.co{border-top:1px solid #f4f5f7}
 .co.h{font-size:12px;color:var(--text3);font-weight:600;background:var(--soft)}
 .pa{padding:14px 18px;display:flex;gap:12px;align-items:center}
@@ -30,51 +30,105 @@
   <aside class="side" id="side"></aside>
   <main class="page">
     <header class="ph"><div><h1>التأمين والمطالبات</h1><p>الموافقات المسبقة، ومطالبات شركات التأمين والجهات المتعاقدة، ومتابعة المستحقات</p></div>
-      <div class="end"><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>كشف المطالبات Excel</button><button class="btn primary" id="batch"><i data-lucide="send"></i>أرسل مطالبات نوفمبر</button></div></header>
+      <div class="end"><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>كشف المطالبات Excel</button><button class="btn primary" id="batch"><i data-lucide="send"></i>أرسل مطالبات الشهر</button></div></header>
     <section class="kpis" id="kpis"></section>
     <section class="g-12" style="margin-bottom:16px">
-      <div class="card"><div class="card-h"><h3><i data-lucide="file-clock"></i>طلبات الموافقة المسبقة</h3><span class="meta" id="pam"></span></div><div id="pa"></div></div>
-      <div class="card"><div class="card-h"><h3><i data-lucide="building-2"></i>الشركات والجهات المتعاقدة</h3><span class="meta">نوفمبر 2026</span></div><div id="cos"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="file-clock"></i>طلبات الموافقة المسبقة</h3><span class="meta" id="pam"></span><button class="btn sm" id="panew" style="margin-inline-start:auto"><i data-lucide="plus"></i>طلب جديد</button></div><div id="pa"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="building-2"></i>الشركات والجهات المتعاقدة</h3><span class="meta">من الفواتير المدفوعة</span></div><div id="cos"></div></div>
     </section>
+    <section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="files"></i>دفعات المطالبات</h3><span class="meta" id="clm"></span></div><div id="cl"></div></section>
     <section class="grid2">
-      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-clock"></i>عمر المستحقات</h3></div><div class="card-b"><div class="age" id="age"></div><div id="agel" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:12.5px"></div></div></div>
-      <div class="card"><div class="card-h"><h3><i data-lucide="circle-x"></i>أسباب رفض المطالبات</h3><span class="meta">آخر 3 أشهر</span></div><div class="card-b" id="rej"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-clock"></i>عمر المستحقات</h3><span class="meta">اللي ما اتسددتش</span></div><div class="card-b"><div class="age" id="age"></div><div id="agel" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:12.5px"></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="circle-x"></i>أسباب الرفض</h3><span class="meta">من ردود الشركات</span></div><div class="card-b" id="rej"></div></div>
     </section>
   </main>
 </div>
 <script>
 const $ = id => document.getElementById(id);
-UI.sidebar($('side'));
-let PA = UI.load('hosp.ins.pa', () => [
-  { id: 'PA-301', mrn: '100544', svc: 'رنين مغناطيسي — العمود الفقري', amt: 650, ins: 'wataniya', doc: 'D06', at: Date.now() - 50 * 60000, st: 'pending' },
-  { id: 'PA-302', mrn: '100318', svc: 'قسطرة قلبية تشخيصية', amt: 4800, ins: 'oil', doc: 'D03', at: Date.now() - 95 * 60000, st: 'pending' },
-  { id: 'PA-303', mrn: '100585', svc: 'استئصال مرارة بالمنظار', amt: 6500, ins: 'sahara', doc: 'D11', at: Date.now() - 3 * 36e5, st: 'approved' },
-  { id: 'PA-304', mrn: '100433', svc: 'أشعة مقطعية للبطن', amt: 450, ins: 'bank', doc: 'D01', at: Date.now() - 20 * 60000, st: 'pending' },
-  { id: 'PA-305', mrn: '100402', svc: 'سونار حمل رباعي الأبعاد', amt: 250, ins: 'mutahida', doc: 'D05', at: Date.now() - 5 * 36e5, st: 'rejected', why: 'غير مشمول في الوثيقة' },
-]);
-const CO = { wataniya: [412, 186400, 152300, 3.1], mutahida: [238, 98200, 61400, 7.8], sahara: [171, 76500, 70100, 4.2], oil: [302, 214000, 214000, 1.2], bank: [144, 63800, 41200, 2.6] };
+UI.sidebar($('side')); AB.need(['invoices', 'je', 'claims']); // المستحقات على الشركات من سنين — تحتاج التاريخ كامل
+const AR = 'ذمم شركات التأمين', BANK = 'المصرف التجاري الوطني';
+const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const WHY = ['الخدمة غير مشمولة في الوثيقة', 'ما فيش موافقة مسبقة', 'بيانات المريض ناقصة', 'تجاوز الحد السنوي', 'تكرار المطالبة', 'يحتاج تقرير طبي إضافي'];
+// الطلبات التجريبية تظهر في العرض بس — في التشغيل الفعلي القائمة تبدا فاضية
+// المطالبات وطلبات الموافقة المسبقة: كل وحدة سجل مستقل (اثنين يشتغلوا في نفس اللحظة ← ولا واحد يمسح الثاني، والسيرفر يمنع مطالبة نفس الفاتورة مرتين)
+let PA = [], CL = [];
+const INS = () => HD.INSURERS.filter(I => I.id !== 'cash');
+const invNo = i => i.no || i.id;
+const me = () => (window.ME && ME.name) || 'قسم التأمين';
+const nextNo = (L, p, base) => p + (L.reduce((m, x) => Math.max(m, +String(x.no || x.id || '').replace(/\D/g, '') || 0), base) + 1);
+// الحساب كله من المخزن: حصة الشركة من كل فاتورة مدفوعة = دين على الشركة • قيد دائن على «ذمم شركات التأمين» = تسوية
+function book(d) {
+  const claimed = new Set(); CL.forEach(c => (c.inv || []).forEach(id => claimed.add(id)));
+  const B = {}; INS().forEach(I => { B[I.id] = { I, inv: [], due: 0, paid: 0, open: [], openAmt: 0, sent: 0, nSent: 0 }; });
+  d.invoices.forEach(i => { const b = B[i.insurer]; if (!b || i.status !== 'paid') return; const s = AB.invSplit(i).insurer; if (!s) return; b.inv.push(i); b.due += s; if (!claimed.has(i.id)) { b.open.push(i); b.openAmt += s; } });
+  d.je.forEach(j => { if (j.cr !== AR) return; const b = j.insurer ? B[j.insurer] : Object.values(B).find(x => String(j.desc || '').includes(x.I.name)); if (b) b.paid += +j.amt || 0; });
+  CL.forEach(c => { const b = B[c.ins]; if (b && c.status === 'sent') { b.sent += c.amt; b.nSent++; } });
+  Object.values(B).forEach(b => { b.bal = Math.max(0, b.due - b.paid); });
+  return B;
+}
 function render() {
-  const d = AB.read(), inv = d.invoices.filter(i => i.insurer !== 'cash'), add = id => inv.filter(i => i.insurer === id).reduce((s, i) => s + AB.invSplit(i).insurer, 0);
-  const tot = Object.keys(CO).reduce((s, k) => s + CO[k][1] + add(k), 0), col = Object.keys(CO).reduce((s, k) => s + CO[k][2], 0);
-  UI.kpis($('kpis'), [['file-stack', 't-accent', 'مطالبات الشهر', UI.money(tot), `${Object.values(CO).reduce((s, c) => s + c[0], 0) + inv.length} مطالبة`], ['circle-check', 't-green', 'تحصّل', Math.round(col / tot * 100) + '%', UI.money(col)], ['file-clock', 't-amber', 'موافقات تنتظر', PA.filter(p => p.st === 'pending').length, 'متوسط الرد 35 دقيقة'], ['circle-x', 't-red', 'نسبة الرفض', '3.6%', 'كانت 6.1% قبل المنظومة']]);
-  $('pam').textContent = `${PA.filter(p => p.st === 'pending').length} تنتظر`;
-  $('pa').innerHTML = PA.slice().sort((a, b) => (a.st !== 'pending') - (b.st !== 'pending') || b.at - a.at).map(p => { const P = AB.person(AB.read(), p.mrn);
-    return `<div class="pa"><span class="ico ${p.st === 'approved' ? 't-green' : p.st === 'rejected' ? 't-red' : 't-amber'}"><i data-lucide="${p.st === 'approved' ? 'circle-check' : p.st === 'rejected' ? 'circle-x' : 'file-clock'}"></i></span><div><b>${p.svc}</b><small>${P.name} • ${HD.ins(p.ins).name} • ${HD.doc(p.doc).name} • ${UI.money(p.amt)} • ${AB.ago(p.at)}${p.why ? ' • ' + p.why : ''}</small></div><div style="margin-inline-start:auto;display:flex;gap:6px">${p.st === 'pending' ? `<button class="btn sm" data-chase="${p.id}"><i data-lucide="send"></i>تابع</button><button class="btn sm ok" data-sim="${p.id}">رد الشركة</button>` : `<span class="chip ${p.st === 'approved' ? 'green' : 'red'}">${p.st === 'approved' ? 'موافقة' : 'مرفوض'}</span>`}</div></div>`; }).join('');
-  $('cos').innerHTML = `<div class="co h"><span>الجهة</span><span>المطالبات</span><span>القيمة</span><span>المحصّل</span><span>الرفض</span><span></span></div>` + Object.entries(CO).map(([k, [n, v, c, r]]) => { const I = HD.ins(k), vv = v + add(k), pct = Math.round(c / vv * 100);
-    return `<div class="co"><span><b style="font-weight:600">${I.name}</b><small style="display:block;color:var(--text3);font-size:12px">تغطية ${I.cover}%</small></span><span>${n + inv.filter(i => i.insurer === k).length}</span><span>${UI.money(vv)}</span><span><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="flex:1"><i style="width:${pct}%;background:${pct > 85 ? 'var(--green)' : pct > 60 ? 'var(--amber)' : 'var(--red)'}"></i></div>${pct}%</div></span><span class="chip ${r > 5 ? 'red' : ''}">${r}%</span><button class="btn sm" data-stmt="${k}"><i data-lucide="file-text"></i>كشف</button></div>`; }).join('');
-  const A = [['0–30 يوم', 312400, '#16a34a'], ['31–60', 98600, '#ca8a04'], ['61–90', 41200, '#ea580c'], ['+90', 18300, '#dc2626']], at = A.reduce((s, a) => s + a[1], 0);
-  $('age').innerHTML = A.map(([n, v, c]) => `<i style="width:${v / at * 100}%;background:${c}">${Math.round(v / at * 100)}%</i>`).join('');
+  const d = AB.read(); PA = d.preauth; CL = d.claims;
+  const B = book(d), L = Object.values(B), sum = f => L.reduce((s, b) => s + f(b), 0), due = sum(b => b.due), paid = sum(b => b.paid), bal = sum(b => b.bal), openAmt = sum(b => b.openAmt);
+  const pend = PA.filter(p => p.st === 'pending'), dec = PA.filter(p => p.st !== 'pending'), rej = dec.filter(p => p.st === 'rejected'), resp = dec.filter(p => p.done && p.at);
+  const avg = resp.length ? Math.round(resp.reduce((s, p) => s + (p.done - p.at), 0) / resp.length / 60000) : null;
+  UI.kpis($('kpis'), [['file-stack', 't-accent', 'مستحق على الشركات', UI.money(bal), `${UI.money(openAmt)} لسه ما انطالبتش`], ['circle-check', 't-green', 'تحصّل', (due ? Math.round(paid / due * 100) : 0) + '%', UI.money(paid) + ' من ' + UI.money(due)], ['file-clock', 't-amber', 'موافقات تنتظر', pend.length, avg != null ? `متوسط الرد ${avg} دقيقة` : 'ما فيش ردود لتوا'], ['circle-x', 't-red', 'نسبة الرفض', (dec.length ? Math.round(rej.length / dec.length * 1000) / 10 : 0) + '%', `${rej.length} من ${dec.length} طلب`]]);
+  $('pam').textContent = `${pend.length} تنتظر`;
+  $('pa').innerHTML = PA.slice().sort((a, b) => (a.st !== 'pending') - (b.st !== 'pending') || b.at - a.at).map(p => { const P = AB.person(d, p.mrn);
+    return `<div class="pa"><span class="ico ${p.st === 'approved' ? 't-green' : p.st === 'rejected' ? 't-red' : 't-amber'}"><i data-lucide="${p.st === 'approved' ? 'circle-check' : p.st === 'rejected' ? 'circle-x' : 'file-clock'}"></i></span><div><b>${UI.esc(p.svc)}</b><small>${UI.esc(P.name)} • ${HD.ins(p.ins).name} • ${(HD.doc(p.doc) || { name: '—' }).name} • ${UI.money(p.amt)} • ${AB.ago(p.at)}${p.why ? ' • ' + UI.esc(p.why) : ''}${p.by ? ' • ' + UI.esc(p.by) : ''}</small></div><div style="margin-inline-start:auto;display:flex;gap:6px">${p.st === 'pending' ? `<button class="btn sm" data-chase="${p.id}"><i data-lucide="send"></i>تابع</button><button class="btn sm ok" data-pa="${p.id}:approved">موافقة</button><button class="btn sm danger" data-rej="${p.id}">رفض</button>` : `<span class="chip ${p.st === 'approved' ? 'green' : 'red'}">${p.st === 'approved' ? 'موافقة' : 'مرفوض'}</span>`}</div></div>`; }).join('') || '<div class="empty">ما فيش طلبات موافقة — اضغط «طلب جديد»</div>';
+  $('cos').innerHTML = `<div class="co h"><span>الجهة</span><span>الفواتير</span><span>المستحق</span><span>المحصّل</span><span>الرصيد</span><span></span></div>` + L.map(b => { const I = b.I, pct = b.due ? Math.round(b.paid / b.due * 100) : 0;
+    return `<div class="co"><span><b style="font-weight:600">${I.name}</b><small style="display:block;color:var(--text3);font-size:12px">تغطية ${I.cover}%${b.nSent ? ' • ' + b.nSent + ' مطالبة مفتوحة' : ''}</small></span><span>${b.inv.length}</span><span>${UI.money(b.due)}</span><span><div style="display:flex;align-items:center;gap:6px"><div class="bar" style="flex:1"><i style="width:${pct}%;background:${pct > 85 ? 'var(--green)' : pct > 60 ? 'var(--amber)' : 'var(--red)'}"></i></div>${pct}%</div></span><span><b style="font-weight:600">${UI.money(b.bal)}</b>${b.openAmt ? `<small style="display:block;color:var(--amber);font-size:12px">${UI.money(b.openAmt)} ما انطالبتش</small>` : ''}</span><span style="display:flex;gap:6px"><button class="btn sm primary" data-claim="${I.id}" ${b.open.length ? '' : 'disabled'}><i data-lucide="send"></i>مطالبة</button><button class="btn sm" data-stmt="${I.id}"><i data-lucide="file-text"></i>كشف</button></span></div>`; }).join('');
+  const C = CL.slice().sort((a, b) => (a.status !== 'sent') - (b.status !== 'sent') || b.at - a.at);
+  $('clm').textContent = `${C.filter(c => c.status === 'sent').length} تنتظر السداد • ${UI.money(sum(b => b.sent))}`;
+  // دفعات المطالبات: 10 في الصفحة + بحث بالشركة أو رقم المطالبة أو التاريخ (القديمة من الأرشيف)
+  UI.pager($('cl'), { key: 'claims', coll: 'claims', items: x => x.claims, text: c => [c.no, HD.ins(c.ins).name, c.by, c.je].join(' '), placeholder: 'ابحث برقم المطالبة أو اسم الشركة…', empty: 'ما فيش مطالبات لتوا — اختار شركة واضغط «مطالبة»', row: c => { const I = HD.ins(c.ins), ok = c.status === 'settled';
+    return `<div class="pa"><span class="ico ${ok ? 't-green' : 't-amber'}"><i data-lucide="${ok ? 'circle-check' : 'send'}"></i></span><div><b>${c.no} — ${I.name}</b><small>${(c.inv || []).length} فاتورة • ${UI.money(c.amt)} • انبعتت ${AB.dateLabel(c.at)} ${AB.fmt(c.at)}${ok ? ' • اتسددت ' + AB.dateLabel(c.settledAt) + (c.je ? ' • قيد ' + c.je : '') : ''}</small></div><div style="margin-inline-start:auto;display:flex;gap:6px"><button class="btn sm" data-clpdf="${c.id}"><i data-lucide="file-text"></i>كشف</button>${ok ? '<span class="chip green">اتسددت</span>' : `<button class="btn sm ok" data-st="${c.id}"><i data-lucide="landmark"></i>تم السداد</button>`}</div></div>`; } });
+  // عمر المستحقات: الفواتير اللي حصة الشركة فيها ما اتسددتش (حسب يوم الدفع)
+  const done = new Set(); CL.filter(c => c.status === 'settled').forEach(c => (c.inv || []).forEach(id => done.add(id)));
+  const A = [['0–30 يوم', 0, '#16a34a'], ['31–60', 0, '#ca8a04'], ['61–90', 0, '#ea580c'], ['+90', 0, '#dc2626']];
+  L.forEach(b => b.inv.filter(i => !done.has(i.id)).forEach(i => { const days = (Date.now() - (i.paidAt || i.at)) / 864e5; A[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3][1] += AB.invSplit(i).insurer; }));
+  const at = A.reduce((s, a) => s + a[1], 0);
+  $('age').innerHTML = at ? A.filter(a => a[1]).map(([n, v, c]) => `<i style="width:${v / at * 100}%;background:${c}">${Math.round(v / at * 100)}%</i>`).join('') : '<i style="width:100%;background:var(--soft2);color:var(--text3)">ما فيش مستحقات</i>';
   $('agel').innerHTML = A.map(([n, v, c]) => `<div><i class="dot" style="background:${c}"></i> ${n}<b style="display:block;font-size:15px">${UI.money(v)}</b></div>`).join('');
-  $('rej').innerHTML = [['الخدمة غير مشمولة في الوثيقة', 38], ['ما فيش موافقة مسبقة', 27], ['بيانات المريض ناقصة', 18], ['تجاوز الحد السنوي', 11], ['تكرار المطالبة', 6]].map(([n, v]) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px;padding:5px 0"><span style="flex:1">${n}</span><div class="bar" style="width:140px"><i style="width:${v}%;background:var(--red)"></i></div><b style="width:36px">${v}%</b></div>`).join('') + '<div style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:12.5px;color:#102c5e;margin-top:10px;display:flex;gap:8px"><i data-lucide="sparkles" class="sm"></i>المنظومة توقف الطلب في العيادة لو الخدمة تحتاج موافقة مسبقة — هذا نزّل الرفض للنص</div>';
+  // أسباب الرفض: من الطلبات المرفوضة فعلاً (+ أرقام العرض التجريبي اللي تصير صفر في التشغيل الفعلي)
+  const R = {}; [['الخدمة غير مشمولة في الوثيقة', 38], ['ما فيش موافقة مسبقة', 27], ['بيانات المريض ناقصة', 18], ['تجاوز الحد السنوي', 11], ['تكرار المطالبة', 6]].forEach(([n, v]) => { if (AB.pad(v)) R[n] = AB.pad(v); });
+  rej.forEach(p => { const k = p.why || 'بدون سبب'; R[k] = (R[k] || 0) + 1; });
+  const RT = Object.values(R).reduce((s, v) => s + v, 0);
+  $('rej').innerHTML = (Object.entries(R).sort((a, b) => b[1] - a[1]).map(([n, v]) => { const pc = Math.round(v / RT * 100); return `<div style="display:flex;align-items:center;gap:10px;font-size:13px;padding:5px 0"><span style="flex:1">${UI.esc(n)}</span><div class="bar" style="width:140px"><i style="width:${pc}%;background:var(--red)"></i></div><b style="width:36px">${pc}%</b></div>`; }).join('') || '<div class="empty">ما فيش رفض لتوا</div>') + '<div style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:12.5px;color:#102c5e;margin-top:10px;display:flex;gap:8px"><i data-lucide="sparkles" class="sm"></i>المنظومة توقف الطلب في العيادة لو الخدمة تحتاج موافقة مسبقة — هذا ينقّص الرفض</div>';
   UI.icons();
 }
+const invRows = (d, L) => L.map(i => [invNo(i), AB.patName(d, i.mrn), new Date(i.paidAt || i.at).toLocaleDateString('en-GB'), i.items.length + ' خدمات', UI.money(AB.invSplit(i).insurer)]);
+const invTable = (d, L) => `<div style="max-height:300px;overflow:auto"><table class="table"><thead><tr><th>الفاتورة</th><th>المريض</th><th>التاريخ</th><th>الخدمات</th><th>على الشركة</th></tr></thead><tbody>${invRows(d, L).map(r => `<tr>${r.map(c => `<td>${UI.esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+// دفعة مطالبة جديدة لشركة: كل الفواتير المدفوعة اللي ما دخلتش في مطالبة قبل
+function makeClaim(d, k) {
+  const claimed = new Set(); d.claims.filter(c => c.status !== 'rejected').forEach(c => (c.inv || []).forEach(id => claimed.add(id)));
+  const inv = d.invoices.filter(i => i.status === 'paid' && i.insurer === k && !claimed.has(i.id) && AB.invSplit(i).insurer > 0); if (!inv.length) return null;
+  const c = { id: AB.uid('CL'), no: AB.nextNo(d.claims, 'CL-', 1000), ins: k, inv: inv.map(i => i.id), amt: inv.reduce((s, i) => s + AB.invSplit(i).insurer, 0), at: Date.now(), status: 'sent', by: me() };
+  d.claims.push(c); AB.log(d, 'send', `مطالبة ${c.no} انبعتت لـ ${HD.ins(k).name}: ${inv.length} فاتورة بـ ${UI.money(c.amt)}`, 'insurance'); return c;
+}
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-chase],[data-sim],[data-stmt],#batch,#xls'); if (!t) return;
-  if (t.dataset.chase) return UI.toast('تذكير انبعت لقسم الموافقات في الشركة');
-  if (t.dataset.sim) { const p = PA.find(x => x.id === t.dataset.sim); p.st = Math.random() < .8 ? 'approved' : 'rejected'; if (p.st === 'rejected') p.why = 'يحتاج تقرير طبي إضافي'; UI.save('hosp.ins.pa', PA); AB.update(d => AB.log(d, 'shield-check', `التأمين: ${p.svc} — ${p.st === 'approved' ? 'موافقة' : 'رفض'} من ${HD.ins(p.ins).name}`, 'insurance')); render(); return UI.toast(p.st === 'approved' ? 'موافقة! الطبيب والمريض وصلهم إشعار' : 'مرفوض — الطبيب يرفق تقرير ونعاودوا'); }
-  if (t.dataset.stmt) { const k = t.dataset.stmt, I = HD.ins(k), d = AB.read(), L = d.invoices.filter(i => i.insurer === k); return PDF.doc({ file: 'مطالبة-' + I.name + '.pdf', title: 'كشف مطالبة — ' + I.name, subtitle: 'شهر نوفمبر 2026', no: 'CL-' + k.toUpperCase() + '-11', party: [['الجهة', I.name], ['نسبة التغطية', I.cover + '%'], ['عدد المطالبات', CO[k][0] + L.length], ['القيمة', UI.money(CO[k][1])]], table: { head: ['الفاتورة', 'المريض', 'الخدمات', 'على الشركة'], rows: L.map(i => [i.id, AB.patName(d, i.mrn), i.items.length + ' خدمات', UI.money(AB.invSplit(i).insurer)]) }, sigs: [{ label: 'قسم التأمين', name: 'هدى' }, { label: 'المدير المالي', name: 'عبدالله' }] }); }
-  if (t.id === 'batch') { AB.update(d => AB.log(d, 'send', 'إرسال مطالبات نوفمبر إلكترونياً لـ 5 جهات', 'insurance')); return UI.toast('المطالبات انبعتت إلكترونياً لكل الشركات — وصلت إيصالات الاستلام'); }
-  if (t.id === 'xls') return PDF.xlsx('مطالبات-نوفمبر.xlsx', [{ name: 'الشركات', rows: [['الجهة', 'المطالبات', 'القيمة', 'المحصل', 'الرفض %']].concat(Object.entries(CO).map(([k, v]) => [HD.ins(k).name, ...v])) }, { name: 'الموافقات', rows: [['الرقم', 'المريض', 'الخدمة', 'المبلغ', 'الحالة']].concat(PA.map(p => [p.id, HD.pat(p.mrn).name, p.svc, p.amt, p.st])) }]);
+  const t = e.target.closest('[data-chase],[data-pa],[data-rej],[data-rejgo],[data-pago],[data-stmt],[data-claim],[data-clgo],[data-st],[data-stgo],[data-clpdf],#batch,#xls,#panew'); if (!t || t.disabled) return; const ds = t.dataset;
+  if (ds.chase) return UI.toast('تذكير انبعت لقسم الموافقات في الشركة');
+  // الموافقة المسبقة: قرار يدوي من قسم التأمين حسب رد الشركة، ويتسجل
+  const decide = (id, st, why) => { AB.update(d => { const p = d.preauth.find(x => x.id === id); if (!p || p.st !== 'pending') return; p.st = st; p.status = st; p.done = Date.now(); p.by = me(); if (why) p.why = why; AB.log(d, 'shield-check', `التأمين: ${p.svc} — ${st === 'approved' ? 'موافقة' : 'رفض'} من ${HD.ins(p.ins).name}${why ? ' (' + why + ')' : ''}`, 'insurance'); }); UI.close(); UI.toast(st === 'approved' ? 'الموافقة اتسجلت — الطبيب يقدر يكمّل الإجراء' : 'الرفض اتسجل — الطبيب يرفق تقرير ونعاودوا'); };
+  if (ds.pa) { const [id, st] = ds.pa.split(':'); return decide(id, st); }
+  if (ds.rej) { const p = PA.find(x => x.id === ds.rej); return UI.modal('circle-x', 't-red', 'رفض الطلب', UI.esc(p.svc) + ' • ' + HD.ins(p.ins).name, `<div class="field"><label>سبب الرفض من الشركة</label><select class="input" id="rwhy">${WHY.map(w => `<option>${w}</option>`).join('')}</select></div>`, `<button class="btn danger" data-rejgo="${p.id}"><i data-lucide="circle-x"></i>سجّل الرفض</button>`); }
+  if (ds.rejgo) return decide(ds.rejgo, 'rejected', $('rwhy').value);
+  if (t.id === 'panew') return UI.modal('file-clock', 't-amber', 'طلب موافقة مسبقة', 'يتسجل ويتبعت للشركة — والقرار يتسجل لما ترد', `<div class="grid2" style="gap:10px"><div class="field"><label>رقم ملف المريض</label><input class="input" id="nm" data-must placeholder="مثلاً: 100544"></div><div class="field"><label>الشركة</label><select class="input" id="ni">${INS().map(I => `<option value="${I.id}">${I.name}</option>`).join('')}</select></div></div><div class="field"><label>الخدمة المطلوبة</label><input class="input" id="ns" data-must placeholder="مثلاً: رنين مغناطيسي — الركبة"></div><div class="grid2" style="gap:10px"><div class="field"><label>المبلغ التقديري</label><input class="input" id="na" type="number" min="0" data-must></div><div class="field"><label>الطبيب</label><select class="input" id="nd">${HD.DOCTORS.map(D => `<option value="${D.id}">${D.name}</option>`).join('')}</select></div></div>`, '<button class="btn primary" data-pago><i data-lucide="send"></i>سجّل الطلب</button>');
+  if ('pago' in ds) { const o = { mrn: $('nm').value.trim(), svc: $('ns').value.trim(), amt: Math.max(0, +$('na').value || 0), ins: $('ni').value, doc: $('nd').value }; AB.update(d => { d.preauth.push(Object.assign({ id: AB.uid('PA'), no: AB.nextNo(d.preauth, 'PA-', 300), at: Date.now(), st: 'pending', status: 'pending', by: me() }, o)); AB.log(d, 'file-clock', `طلب موافقة مسبقة: ${o.svc} — ${HD.ins(o.ins).name}`, 'insurance'); }); UI.close(); return UI.toast('الطلب اتسجل — سجّل رد الشركة لما يوصل'); }
+  if (ds.claim || t.id === 'batch') {
+    const d = AB.read(), B = book(d), ks = ds.claim ? [ds.claim] : Object.keys(B).filter(k => B[k].open.length), all = ks.flatMap(k => B[k].open), amt = ks.reduce((s, k) => s + B[k].openAmt, 0);
+    if (!all.length) return UI.toast('ما فيش فواتير مدفوعة جديدة على الشركات تنطالب');
+    return UI.modal('send', 't-accent', ds.claim ? 'مطالبة — ' + HD.ins(ds.claim).name : 'مطالبات ' + MN[new Date().getMonth()], `${all.length} فاتورة • ${UI.money(amt)}${ks.length > 1 ? ' • ' + ks.length + ' جهات' : ''}`, invTable(d, all), `<button class="btn primary" data-clgo="${ks.join(',')}"><i data-lucide="send"></i>أرسل المطالبة</button>`);
+  }
+  if (ds.clgo) { const made = AB.update(d => ds.clgo.split(',').map(k => makeClaim(d, k)).filter(Boolean)); UI.close(); return UI.toast(made.length ? `انعملت ${made.length} مطالبة (${made.map(c => c.no).join('، ')}) — تنتظر السداد` : 'الفواتير دخلت في مطالبة قبل'); }
+  if (ds.st) { const c = CL.find(x => x.id === ds.st); return UI.modal('landmark', 't-green', 'تسوية المطالبة ' + c.no, HD.ins(c.ins).name + ' • ' + (c.inv || []).length + ' فاتورة', `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:0"><div class="kpi"><div class="t">المبلغ المحوّل</div><b>${UI.money(c.amt)}</b></div><div class="kpi"><div class="t">القيد</div><b style="font-size:13px">من حـ/ ${BANK}<br>إلى حـ/ ${AR}</b></div></div>`, `<button class="btn ok" data-stgo="${c.id}"><i data-lucide="check"></i>تأكيد وصول الحوالة</button>`); }
+  if (ds.stgo) { const r = AB.update(d => { const c = d.claims.find(x => x.id === ds.stgo); if (!c || c.status === 'settled') return null; const I = HD.ins(c.ins);
+      const j = AB.jentry(d, { desc: 'تسوية مطالبة ' + c.no + ' — حوالة ' + I.name, dr: BANK, cr: AR, amt: c.amt, src: c.no, insurer: c.ins }); j.insurer = c.ins;
+      c.status = 'settled'; c.settledAt = Date.now(); c.je = j.no; c.settledBy = me(); AB.log(d, 'landmark', `${I.name} سددت المطالبة ${c.no}: ${UI.money(c.amt)} — القيد ${j.no} اتسجل`, 'insurance'); return c; });
+    UI.close(); return UI.toast(r ? `السداد اتسجل والقيد اتعمل — ${UI.money(r.amt)}` : 'المطالبة متسددة قبل'); }
+  if (ds.stmt) { const k = ds.stmt, d = AB.read(), b = book(d)[k], I = b.I; return PDF.doc({ file: 'كشف-حساب-' + I.name + '.pdf', title: 'كشف حساب — ' + I.name, subtitle: 'لحد ' + new Date().toLocaleDateString('en-GB'), no: 'ST-' + k.toUpperCase() + '-' + (new Date().getMonth() + 1), party: [['الجهة', I.name], ['نسبة التغطية', I.cover + '%'], ['عدد الفواتير', b.inv.length], ['المستحق', UI.money(b.due)], ['المحصّل', UI.money(b.paid)], ['الرصيد', UI.money(b.bal)]], table: { head: ['الفاتورة', 'المريض', 'التاريخ', 'الخدمات', 'على الشركة'], rows: invRows(d, b.inv) }, sigs: [{ label: 'قسم التأمين', name: 'هدى' }, { label: 'المدير المالي', name: 'عبدالله' }] }); }
+  if (ds.clpdf) { const c = CL.find(x => x.id === ds.clpdf), d = AB.read(), I = HD.ins(c.ins), L = d.invoices.filter(i => (c.inv || []).includes(i.id)); return PDF.doc({ file: 'مطالبة-' + c.no + '.pdf', title: 'مطالبة — ' + I.name, subtitle: 'بتاريخ ' + new Date(c.at).toLocaleDateString('en-GB'), no: c.no, party: [['الجهة', I.name], ['نسبة التغطية', I.cover + '%'], ['عدد الفواتير', L.length], ['القيمة', UI.money(c.amt)], ['الحالة', c.status === 'settled' ? 'مسددة' : 'تنتظر السداد']], table: { head: ['الفاتورة', 'المريض', 'التاريخ', 'الخدمات', 'على الشركة'], rows: invRows(d, L) }, sigs: [{ label: 'قسم التأمين', name: 'هدى' }, { label: 'المدير المالي', name: 'عبدالله' }] }); }
+  if (t.id === 'xls') { const d = AB.read(), B = book(d); return PDF.xlsx('مطالبات-التأمين.xlsx', [{ name: 'الشركات', rows: [['الجهة', 'الفواتير', 'المستحق', 'المحصل', 'الرصيد', 'ما انطالبش']].concat(Object.values(B).map(b => [b.I.name, b.inv.length, b.due, b.paid, b.bal, b.openAmt])) }, { name: 'المطالبات', rows: [['الرقم', 'الجهة', 'الفواتير', 'القيمة', 'الحالة', 'التاريخ']].concat(CL.map(c => [c.no, HD.ins(c.ins).name, (c.inv || []).map(id => { const i = d.invoices.find(x => x.id === id); return i ? invNo(i) : id; }).join(' '), c.amt, c.status === 'settled' ? 'مسددة' : 'تنتظر السداد', new Date(c.at).toLocaleDateString('en-GB')])) }, { name: 'الموافقات', rows: [['الرقم', 'المريض', 'الخدمة', 'المبلغ', 'الحالة', 'السبب']].concat(PA.map(p => [p.id, AB.patName(d, p.mrn), p.svc, p.amt, p.st, p.why || ''])) }]); }
 });
 AB.on(render); render();
 </script>
