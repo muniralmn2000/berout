@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>التقارير الطبية والإجازات المرضية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
+<style>
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.kinds button{border:2px solid #e3e9f2;background:#fff;border-radius:16px;padding:14px;text-align:right;cursor:pointer;font-family:inherit}
+.kinds button b{display:block;font-size:14.5px;color:#0a1f44;margin-top:6px}.kinds button small{color:#6b7d99;font-size:12px;line-height:1.6}
+.kinds button.on{border-color:#1d5fb4;background:#f3f8ff}
+.pick{position:relative}.pick .res{position:absolute;inset-inline:0;top:100%;z-index:5;background:#fff;border-radius:12px;box-shadow:0 12px 30px rgba(10,31,68,.15);max-height:260px;overflow:auto}
+.pick .res div{padding:9px 12px;cursor:pointer;font-size:13.5px;border-bottom:1px solid #f0f3f8}.pick .res div:hover{background:#f3f8ff}
+.pt{display:flex;gap:10px;align-items:center;background:#f3f8ff;border-radius:12px;padding:10px 12px;margin-top:8px}
+textarea.input{height:90px;padding:10px;line-height:1.7}
+.rv td{opacity:.5}.hint{font-size:12.5px;color:#6b7d99;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>التقارير الطبية والإجازات المرضية</h1><p>إجازة مرضية، تقرير طبي، إفادة مراجعة، وشهادة لياقة — كل ورقة عليها QR يتأكد منه أي حد (جهة العمل، الجامعة، التأمين)</p></div></header>
+    <section class="kpis" id="kpis"></section>
+    <div class="grid2" style="align-items:start;gap:18px">
+      <section class="card"><div class="card-h"><h3><i data-lucide="file-plus-2"></i>مستند جديد</h3></div><div class="card-b" id="form"></div></section>
+      <section class="card"><div class="card-h"><h3><i data-lucide="files"></i>اللي طلع</h3><input class="input end" id="q" placeholder="ابحث…" style="width:150px;height:34px"></div><div style="overflow-x:auto" id="list"></div></section>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+const KINDS = {
+  sick: ['bed', 'إجازة مرضية', 'راحة من العمل أو الدراسة لعدد أيام'],
+  report: ['file-text', 'تقرير طبي', 'للجهة اللي يطلبها المريض: الحالة والتشخيص والتوصيات'],
+  visit: ['calendar-check', 'إفادة مراجعة', 'المريض (أو مرافقه) كان في المستشفى اليوم'],
+  fit: ['badge-check', 'شهادة لياقة صحية', 'للعمل، الدراسة، أو رخصة القيادة'],
+};
+let kind = 'sick', MRN = new URLSearchParams(location.search).get('mrn') || '', q = '';
+const today = () => new Date().toISOString().slice(0, 10), addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const patients = d => window.INBOX && INBOX.patients ? INBOX.patients(d) : [...(HD.PATIENTS || []), ...Object.entries(d.guests || {}).map(([k, p]) => Object.assign({ mrn: k }, p))];
+const docs = () => HD.DOCTORS.filter(x => x.id);
+function form() {
+  const d = AB.read(), p = MRN ? AB.person(d, MRN) : null, K = KINDS[kind];
+  const f = (id, l, v, ex = '') => `<div class="field"><label>${l}</label><input class="input" id="${id}" value="${esc(v == null ? '' : v)}" ${ex}></div>`;
+  const ta = (id, l, ph, must) => `<div class="field"><label>${l}</label><textarea class="input" id="${id}" placeholder="${ph}" ${must ? 'data-must' : ''}></textarea></div>`;
+  $('form').innerHTML = `<div class="kinds">${Object.entries(KINDS).map(([k, [ic, n, s]]) => `<button class="${k === kind ? 'on' : ''}" data-k="${k}"><i data-lucide="${ic}"></i><b>${n}</b><small>${s}</small></button>`).join('')}</div>
+    <div class="field pick"><label>المريض</label><input class="input" id="pq" placeholder="اكتب الاسم أو رقم الملف…" autocomplete="off" ${p ? 'style="display:none"' : ''}><div class="res" id="pr"></div>
+      ${p ? `<div class="pt">${UI.av(p.name, 34)}<div style="flex:1"><b>${esc(p.name)}</b><small style="display:block;color:#6b7d99">${esc(p.mrn)}${p.age ? ' • ' + esc(p.age) + ' سنة' : ''}${p.sex ? ' • ' + esc(p.sex) : ''}</small></div><button class="btn sm" id="chg">تغيير</button></div>` : ''}</div>
+    <div class="grid2" style="gap:10px"><div class="field"><label>الطبيب</label><select class="input" id="doc">${docs().map(x => `<option value="${x.id}">${esc(x.full || x.name)} — ${esc(x.title || '')}</option>`).join('')}</select></div>
+    ${kind === 'sick' ? f('from', 'من تاريخ', today(), 'type="date"') + f('days', 'عدد الأيام', 3, 'inputmode="numeric" data-must') : kind === 'report' ? f('to', 'موجّه إلى', '', 'data-must placeholder="مثلاً: شركة الخليج / من يهمه الأمر"') : kind === 'visit' ? f('vt', 'الوقت (من — إلى)', '', 'placeholder="مثلاً: 9:00 — 11:30"') : `<div class="field"><label>الغرض</label><select class="input" id="purpose"><option>العمل</option><option>الدراسة</option><option>رخصة القيادة</option><option>السفر</option><option>الرياضة</option></select></div>`}</div>
+    ${kind === 'sick' ? ta('dx', 'التشخيص (للسجل)', 'مثلاً: التهاب حاد في اللوزتين', true) + `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:-4px 0 10px"><input type="checkbox" id="showdx"> يظهر التشخيص في الورقة (لو مش مختار: «حالة مرضية تستدعي الراحة» بس — خصوصية المريض)</label>` + ta('rec', 'توصيات', 'مثلاً: راحة تامة، سوائل، مراجعة بعد أسبوع')
+      : kind === 'report' ? ta('hx', 'القصة المرضية والفحص', 'الشكوى، مدة المرض، الفحص السريري، نتائج التحاليل/الأشعة…', true) + ta('dx', 'التشخيص', '', true) + ta('rec', 'العلاج والتوصيات', '')
+      : kind === 'visit' ? f('comp', 'اسم المرافق (لو الإفادة للمرافق)', '', 'placeholder="اتركه فاضي لو للمريض نفسه"') + ta('rec', 'ملاحظة', 'مثلاً: راجع عيادة الباطنة لإجراء فحوصات')
+      : `<div class="field"><label>النتيجة</label><select class="input" id="res"><option value="fit">لائق صحياً</option><option value="cond">لائق بشروط</option><option value="unfit">غير لائق حالياً</option></select></div>` + ta('rec', 'الفحوصات اللي تمت والملاحظات', 'مثلاً: النظر 6/6، الضغط 120/80، تحليل الدم سليم', true)}
+    <div class="grid2" style="gap:10px">${f('fee', 'الرسوم (د.ل) — تنزل على فاتورة المريض', 0, 'inputmode="decimal"')}<div class="field"><label>&nbsp;</label><button class="btn primary" id="go" style="height:44px"><i data-lucide="printer"></i>إصدار وطباعة PDF</button></div></div>
+    <p class="hint">الورقة تطلع بختم المستشفى ورقم متسلسل و QR. لو انطبعت غلط، الغيها من القائمة — الـ QR يقول «ملغي».</p>`;
+  UI.icons();
+  const pq = $('pq'); if (pq && !p) { pq.oninput = () => { const s = pq.value.trim(); const L = s.length < 2 ? [] : patients(AB.read()).filter(x => (x.name + ' ' + x.mrn + ' ' + (x.phone || '')).includes(s)).slice(0, 10); $('pr').innerHTML = L.map(x => `<div data-m="${esc(x.mrn)}"><b>${esc(x.name)}</b> <small style="color:#6b7d99">${esc(x.mrn)}</small></div>`).join('') || (s.length >= 2 ? '<div style="color:#8a9bb5;cursor:default">ما لقيناش — سجّل المريض من الاستقبال الأول</div>' : ''); }; if (!MRN) setTimeout(() => pq.focus(), 50); }
+}
+function list() {
+  const d = AB.read(), L = (d.medcerts || []).slice().reverse().filter(c => !q || (c.no + c.name + c.mrn + (c.code || '')).includes(q));
+  const mon = new Date().toISOString().slice(0, 7), M = (d.medcerts || []).filter(c => new Date(c.at).toISOString().slice(0, 7) === mon);
+  UI.kpis($('kpis'), [['bed', 't-blue', 'إجازات مرضية الشهر هذا', M.filter(c => c.kind === 'sick').length, M.filter(c => c.kind === 'sick').reduce((s, c) => s + (+c.days || 0), 0) + ' يوم'], ['file-text', 't-accent', 'تقارير طبية', M.filter(c => c.kind === 'report').length, 'الشهر هذا'], ['calendar-check', 't-green', 'إفادات ولياقة', M.filter(c => c.kind === 'visit' || c.kind === 'fit').length, 'الشهر هذا'], ['ban', 't-red', 'ملغية', (d.medcerts || []).filter(c => c.revoked).length, 'كلها']]);
+  $('list').innerHTML = L.length ? `<table class="table"><thead><tr><th>المستند</th><th>المريض</th><th>الطبيب</th><th></th></tr></thead><tbody>${L.slice(0, 120).map(c => `<tr class="${c.revoked ? 'rv' : ''}"><td><b style="font-weight:600">${esc(KINDS[c.kind][1])}</b><small style="display:block;color:var(--text3);font-size:12px">${esc(c.no)} • ${new Date(c.at).toLocaleDateString('en-GB')}${c.kind === 'sick' ? ' • ' + c.days + ' يوم' : ''}${c.revoked ? ' • <b style="color:#b42318">ملغي</b>' : ''}</small></td><td>${esc(c.name)}<small style="display:block;color:var(--text3);font-size:12px">${esc(c.mrn)}</small></td><td><small>${esc((HD.doc(c.doctor) || {}).name || '')}</small></td><td style="white-space:nowrap"><button class="btn sm icon" data-pr="${c.id}" title="طباعة مرة ثانية"><i data-lucide="printer"></i></button>${c.revoked || !c.code ? '' : `<button class="btn sm icon" data-rv="${c.id}" title="إلغاء"><i data-lucide="ban"></i></button>`}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="card-b hint" style="text-align:center;padding:30px">ما طلع حتى مستند لين توّا.</div>';
+  UI.icons();
+}
+const fmtD = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('ar-LY-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+const P = t => `<p style="font-size:15px;line-height:2.1;margin:10px 0">${t}</p>`;
+function pdfOf(c) {
+  const d = AB.read(), p = AB.person(d, c.mrn), D = HD.doc(c.doctor) || {}, nm = '<b>' + esc(c.name) + '</b>';
+  const html = c.kind === 'sick' ? P(`يشهد ${esc(HOSP.name)} بأن السيد/ة ${nm}${p.age ? ' (العمر ' + esc(p.age) + ' سنة)' : ''} راجع المستشفى بتاريخ ${fmtD(c.issued)}، وبعد الكشف الطبي تبيّن إنه يعاني من ${c.showdx ? '<b>' + esc(c.dx) + '</b>' : 'حالة مرضية تستدعي الراحة'}.`) + P(`ويُمنح إجازة مرضية لمدة <b>${c.days} ${c.days == 1 ? 'يوم' : c.days == 2 ? 'يومين' : c.days <= 10 ? 'أيام' : 'يوم'}</b> من تاريخ <b>${fmtD(c.from)}</b> إلى تاريخ <b>${fmtD(c.to)}</b>.`) + (c.rec ? P('التوصيات: ' + esc(c.rec)) : '') + P('<small style="color:#64748b">أُعطيت هذه الشهادة بناءً على طلبه دون أدنى مسؤولية على المستشفى تجاه الغير.</small>')
+    : c.kind === 'report' ? P(`إلى: <b>${esc(c.to)}</b>`) + P(`بناءً على طلب المريض/ة ${nm}، نفيدكم بالآتي:`) + `<h3 style="font-size:15px;margin:14px 0 4px">القصة المرضية والفحص</h3>` + P(esc(c.hx).replace(/\n/g, '<br>')) + `<h3 style="font-size:15px;margin:14px 0 4px">التشخيص</h3>` + P('<b>' + esc(c.dx) + '</b>') + (c.rec ? `<h3 style="font-size:15px;margin:14px 0 4px">العلاج والتوصيات</h3>` + P(esc(c.rec).replace(/\n/g, '<br>')) : '')
+    : c.kind === 'visit' ? P(`يفيد ${esc(HOSP.name)} بأن ${c.comp ? 'السيد/ة <b>' + esc(c.comp) + '</b> رافق المريض/ة ' + nm : 'السيد/ة ' + nm} في مراجعة المستشفى بتاريخ <b>${fmtD(c.issued)}</b>${c.vt ? ' من الساعة ' + esc(c.vt) : ''}.`) + (c.rec ? P(esc(c.rec)) : '') + P('<small style="color:#64748b">أُعطيت هذه الإفادة بناءً على طلبه.</small>')
+    : P(`بعد إجراء الفحص الطبي للسيد/ة ${nm}${p.age ? ' (العمر ' + esc(p.age) + ' سنة)' : ''} لغرض <b>${esc(c.purpose)}</b>، تبيّن إنه:`) + `<div style="text-align:center;font-size:22px;font-weight:700;margin:16px 0;color:${c.res === 'unfit' ? '#b42318' : '#0e7c4a'}">${{ fit: 'لائق صحياً', cond: 'لائق بشروط', unfit: 'غير لائق حالياً' }[c.res]}</div>` + P('الفحوصات والملاحظات: ' + esc(c.rec).replace(/\n/g, '<br>'));
+  return { file: KINDS[c.kind][1].replace(/ /g, '-') + '-' + c.no + '.pdf', title: KINDS[c.kind][1], no: c.no, kind: 'medcert-' + c.kind, mrn: c.mrn, validTo: c.kind === 'sick' ? c.to : '',
+    party: [['اسم المريض', c.name], ['رقم الملف', c.mrn], ['الطبيب المعالج', D.full || D.name || ''], ['التاريخ', c.issued]],
+    html, sigs: [{ label: 'توقيع الطبيب', name: D.full || D.name || '' }, { label: 'ختم المستشفى' }],
+    qr: c.url || undefined, footer: c.code ? 'رمز التحقق: ' + c.code.slice(0, 4) + '-' + c.code.slice(4) : undefined,
+    onCode: j => AB.update(x => { const r = x.medcerts.find(y => y.id === c.id); if (r) { r.code = j.code; r.url = j.url; } }) };
+}
+function issue() {
+  if (!MRN) { UI.toast('⚠ اختار المريض الأول'); return $('pq') && $('pq').focus(); }
+  const g = id => ($(id) || {}).value, d0 = AB.read(), p = AB.person(d0, MRN), yr = new Date().getFullYear();
+  const c = { id: 'MC' + Date.now().toString(36), kind, mrn: MRN, name: p.name, doctor: g('doc'), at: Date.now(), issued: today(), by: (window.ME || {}).name || '', fee: +g('fee') || 0 };
+  if (kind === 'sick') { c.from = g('from') || today(); c.days = Math.max(1, Math.min(90, +g('days') || 1)); c.to = addDays(c.from, c.days - 1); c.dx = g('dx'); c.showdx = $('showdx').checked; c.rec = g('rec'); }
+  if (kind === 'report') { c.to = g('to'); c.hx = g('hx'); c.dx = g('dx'); c.rec = g('rec'); }
+  if (kind === 'visit') { c.vt = g('vt'); c.comp = g('comp'); c.rec = g('rec'); }
+  if (kind === 'fit') { c.purpose = g('purpose'); c.res = g('res'); c.rec = g('rec'); }
+  AB.update(d => { c.no = 'MC-' + yr + '-' + String(d.medcerts.filter(x => new Date(x.at).getFullYear() === yr).length + 1).padStart(4, '0'); d.medcerts.push(c); if (c.fee > 0) AB.charge(d, MRN, KINDS[kind][1] + ' ' + c.no, c.fee, 'cert'); AB.log && AB.log(d, 'file-text', KINDS[kind][1] + ' ' + c.no + ' — ' + c.name, 'certs'); });
+  PDF.doc(pdfOf(c)); list();
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-k],[data-m],[data-pr],[data-rv],#go,#chg'); if (!t) return; const ds = t.dataset;
+  if (ds.k) { kind = ds.k; return form(); }
+  if (ds.m) { MRN = ds.m; return form(); }
+  if (t.id === 'chg') { MRN = ''; return form(); }
+  if (t.id === 'go') { const miss = [...document.querySelectorAll('#form [data-must]')].filter(i => !i.value.trim()); if (miss.length) { miss.forEach(i => i.style.borderColor = '#d92d20'); miss[0].focus(); return UI.toast('⚠ عبّي الخانات المطلوبة'); } return issue(); }
+  if (ds.pr) { const c = AB.read().medcerts.find(x => x.id === ds.pr); return PDF.doc(pdfOf(c)); }
+  if (ds.rv) {
+    const c = AB.read().medcerts.find(x => x.id === ds.rv), why = prompt('سبب إلغاء ' + c.no + '؟ (يظهر لأي حد يمسح الـ QR)', 'انطبع بالغلط'); if (why === null) return;
+    const r = await fetch('/api/docs/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: c.code, why }) }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) return UI.toast('⚠ ' + (j.error || 'ما نجحش'));
+    AB.update(d => { const x = d.medcerts.find(y => y.id === c.id); x.revoked = Date.now(); x.why = why; }); UI.toast('✓ اتلغى — الـ QR يقول «ملغي» توّا');
+  }
+});
+$('q').oninput = e => { q = e.target.value.trim(); list(); };
+AB.on && AB.on(list);
+form(); list(); PDF.preload();
+</script>
+</body>
+</html>

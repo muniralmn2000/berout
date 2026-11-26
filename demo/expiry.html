@@ -66,7 +66,7 @@ function drawFR() {
   const T = temps();
   $('fr').innerHTML = T.map(x => `<div class="fz ${x.bad ? 'al' : ''}"><div style="display:flex;gap:8px;align-items:center"><span class="ico ${x.bad ? 't-red' : 't-blue'}"><i data-lucide="${x.ic}" class="sm"></i></span><b style="font-size:13px">${x.n}</b></div><span class="t" style="color:${x.bad ? 'var(--red)' : 'var(--text)'}">${x.t}°</span><small>المسموح ${x.lo}° — ${x.hi}° • ${x.bad ? 'إنذار! المسؤول تبلّغ' : 'مستقر • حساس كل دقيقة'}</small></div>`).join('');
   UI.icons();
-  if (power && T.some(x => x.bad) && !power.alerted) { power.alerted = true; AB.update(d => { AB.log(d, 'thermometer', 'إنذار حرارة: ثلاجة التطعيمات وبنك الدم فوق 8° — المولد الاحتياطي ما اشتغلش', 'quality'); AB.wa(d, { to: HD.STAFF[58].phone, name: HD.STAFF[58].name, kind: 'report', text: '🚨 إنذار حرارة: ثلاجة التطعيمات وبنك الدم فوق الحد المسموح.\nالسبب: انقطاع كهرباء — المولد الاحتياطي ما اشتغلش.\nالإجراء: نقل المحتويات لثلاجة الطوارئ خلال 30 دقيقة.' }); }); UI.beep(440); UI.waToast('إنذار! المسؤولين وصلهم تنبيه على الواتساب'); }
+  if (power && T.some(x => x.bad) && !power.alerted) { power.alerted = true; AB.update(d => { AB.log(d, 'thermometer', 'إنذار حرارة: ثلاجة التطعيمات وبنك الدم فوق 8° — المولد الاحتياطي ما اشتغلش', 'quality'); AB.wa(d, { to: HD.who('boss').phone, name: HD.who('boss').name, kind: 'report', text: '🚨 إنذار حرارة: ثلاجة التطعيمات وبنك الدم فوق الحد المسموح.\nالسبب: انقطاع كهرباء — المولد الاحتياطي ما اشتغلش.\nالإجراء: نقل المحتويات لثلاجة الطوارئ خلال 30 دقيقة.' }); }); UI.beep(440); UI.waToast('إنذار! المسؤولين وصلهم تنبيه على الواتساب'); }
 }
 function render() {
   const L = items(), W = L.filter(x => x.left <= win && (cat === 'all' || x.c === cat));
@@ -83,7 +83,7 @@ document.addEventListener('click', e => {
     AB.update(d => AB.log(d, act === 'waste' ? 'trash-2' : act === 'ret' ? 'undo-2' : act === 'first' ? 'arrow-up' : 'bell', `${({ waste: 'إتلاف بمحضر', ret: 'إرجاع للمورد', first: 'أولوية استعمال (FEFO)', renew: 'تذكير/حجز تجديد' })[act]}: ${x.n}`, 'quality'));
     render(); return UI.toast({ waste: 'المحضر انطبع وتسجل — الصنف انسحب من المخزون', ret: 'طلب الإرجاع انبعت للمورد — رصيد دائن', first: 'الصيدلية والأقسام يصرفوا منه أول', renew: 'التذكير انبعت للمسؤول' }[act]); }
   if (t.id === 'power') { power = { at: Date.now() }; power.valueOf = () => power.at; t.disabled = true; UI.toast('الكهرباء طاحت — شوف الحرارة تطلع…'); return; }
-  if (t.id === 'pdf') { const L = items().filter(x => x.left <= 90); return PDF.doc({ file: 'تقرير-الصلاحية.pdf', title: 'تقرير مراقبة الصلاحية', no: 'EXP-' + new Date().getDate(), table: { head: ['الصنف', 'النوع', 'المكان', 'الكمية', 'باقي (يوم)'], rows: L.map(x => [x.n, CAT[x.c][0], x.where, x.q, x.left]) }, sigs: [{ label: 'مسؤول الجودة', name: 'د. فاطمة الورفلي' }, { label: 'رئيس الصيدلية', name: HD.STAFF.find(x => x.role === 'pharm').name }] }); }
+  if (t.id === 'pdf') { const L = items().filter(x => x.left <= 90); return PDF.doc({ file: 'تقرير-الصلاحية.pdf', title: 'تقرير مراقبة الصلاحية', no: 'EXP-' + new Date().getDate(), table: { head: ['الصنف', 'النوع', 'المكان', 'الكمية', 'باقي (يوم)'], rows: L.map(x => [x.n, CAT[x.c][0], x.where, x.q, x.left]) }, sigs: [{ label: 'مسؤول الجودة', name: 'د. فاطمة الورفلي' }, { label: 'رئيس الصيدلية', name: HD.who('pharm').name }] }); }
 });
 setInterval(drawFR, 1500);
 render();

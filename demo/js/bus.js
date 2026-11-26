@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const KEY = 'hosp.bus.v1';
-  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai'];
+  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'medcerts'];
   let mem = null;
   const norm = d => {
     d = d && typeof d === 'object' ? d : {};

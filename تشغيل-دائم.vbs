@@ -4,4 +4,4 @@ Set sh = CreateObject("WScript.Shell")
 Set fs = CreateObject("Scripting.FileSystemObject")
 dir = fs.GetParentFolderName(WScript.ScriptFullName)
 sh.CurrentDirectory = dir
-sh.Run "node """ & dir & "\server\app.js""", 0, False
+sh.Run "node """ & dir & "\server\run.js""", 0, False

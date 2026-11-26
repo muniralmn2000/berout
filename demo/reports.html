@@ -78,7 +78,7 @@ document.addEventListener('change', e => { if (e.target.id === 'sch') { SCHED[cu
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-r],[data-pdf],[data-xl],[data-wa]'); if (!t) return; const ds = t.dataset, d = AB.read(), [, title, , fn] = R[cur] || [], x = fn && fn(d);
   if (ds.r) { cur = ds.r; return render(); }
-  if ('pdf' in ds) return PDF.doc({ file: title + '.pdf', title, no: 'RPT-' + cur.toUpperCase() + '-' + new Date().getDate(), party: x.k.map(([n, v]) => [n, String(v)]), table: { head: x.head, rows: x.rows.map(r => r.map(String)) }, sigs: [{ label: 'أعدّه', name: 'المنظومة — أوتوماتيك' }, { label: 'المدير العام', name: HD.STAFF[58].name }] });
+  if ('pdf' in ds) return PDF.doc({ file: title + '.pdf', title, no: 'RPT-' + cur.toUpperCase() + '-' + new Date().getDate(), party: x.k.map(([n, v]) => [n, String(v)]), table: { head: x.head, rows: x.rows.map(r => r.map(String)) }, sigs: [{ label: 'أعدّه', name: 'المنظومة — أوتوماتيك' }, { label: 'المدير العام', name: HD.who('boss').name }] });
   if ('xl' in ds) return PDF.xlsx(title + '.xlsx', [{ name: title, rows: [x.head].concat(x.rows) }]);
   if ('wa' in ds) { AB.update(dd => { AB.wa(dd, { to: 'owner', name: 'المالك — ' + HOSP.short, kind: 'report', attach: title + '.pdf', text: `📊 ${title} — ${AB.dateLabel(Date.now())}\n${x.k.map(([n, v]) => '• ' + n + ': ' + v).join('\n')}\nالتقرير الكامل مرفق.` }); AB.log(dd, 'send', `تقرير "${title}" انبعت للمالك على الواتساب`, 'system'); }); return UI.waToast('التقرير انبعت للمالك على الواتساب مع ملف PDF'); }
 });

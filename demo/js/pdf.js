@@ -52,7 +52,7 @@
     return `<div class="abdoc ${o.small ? 'small' : ''}"><div class="hd"><span class="lg">${ARCH}</span><div><b>${(window.HOSP||{}).name||'المستشفى'}</b><small>${(window.HOSP||{}).en||''} • ${(window.HOSP||{}).city||''} • ${(window.HOSP||{}).site||''}</small></div>${o.no ? `<div class="no">رقم المستند<br><b>${esc(o.no)}</b><br>${date(o.date)}</div>` : ''}</div>
     ${o.stamp ? `<div class="stamp" style="color:${o.stamp.color || '#10b981'};border-color:${o.stamp.color || '#10b981'}">${esc(o.stamp.text)}</div>` : ''}
     <h1>${esc(o.title)}</h1>${o.subtitle ? `<div class="sub">${esc(o.subtitle)}</div>` : ''}${party}${o.htmlTop || ''}${tables}${o.html || ''}${o.notes ? `<div class="notes">${esc(o.notes)}</div>` : ''}${sigs}
-    <div class="ft"><span class="q">${qrSvg(ver)}</span><div>مستند إلكتروني صادر من منظومة ${(window.HOSP||{}).name||'المستشفى'} بتاريخ ${date()}.<br>للتحقق من صحة المستند امسح الرمز أو تواصل مع الإدارة. ${o.footer ? '<br>' + esc(o.footer) : ''}</div></div></div>`;
+    <div class="ft"><span class="q">${qrSvg(ver)}</span><div>مستند إلكتروني صادر من منظومة ${(window.HOSP||{}).name||'المستشفى'} بتاريخ ${date()}.<br>للتحقق من صحة المستند امسح الرمز بكاميرا الموبايل. ${o.footer ? '<br>' + esc(o.footer) : ''}</div></div></div>`;
   }
   /* html2canvas يلصق الكلمات العربية في بعض — نحطوا كل كلمة في span وحدها باش المسافات تبقى */
   function splitWords(root) {
@@ -86,6 +86,8 @@
     const toast = m => window.UI && UI.toast && UI.toast(m);
     toast('نجهزوا في المستند…');
     try {
+      // كل مستند يتسجّل في السيرفر برمز — الـ QR يفتح صفحة التحقق (صحيح / ملغي / مش موجود)
+      if (!o.qr && o.verify !== false) { try { const r = await fetch('/api/docs/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ no: o.no, title: o.title, party: o.party, kind: o.kind, mrn: o.mrn, validTo: o.validTo }) }); if (r.ok) { const j = await r.json(); o = Object.assign({}, o, { qr: j.url, footer: (o.footer ? o.footer + ' • ' : '') + 'رمز التحقق: ' + j.fmt }); if (o.onCode) o.onCode(j); } } catch (e) {} }
       const cv = await render(o, 2), W = 794, PH = o.small ? Math.round(cv.height / cv.width * (o.small ? 420 : W)) : 1123;
       const pw = o.small ? 420 : W, scale = cv.width / pw, pages = o.small ? 1 : Math.max(1, Math.ceil(cv.height / scale / PH - 0.02));
       const { jsPDF } = window.jspdf;

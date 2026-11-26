@@ -12,7 +12,7 @@ module.exports = function (ctx) {
   const setS = (k, v) => db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, JSON.stringify(v));
 
   // بيانات الموظفين (لربط رقم البصمة بالموظف)
-  const HD = (() => { const w = { HD: null }; try { new Function('window', fs.readFileSync(path.join(WEB, 'js', 'data.js'), 'utf8'))(w); } catch (e) { console.error('data.js', e.message); } return w.HD || { STAFF: [], staff: () => null }; })();
+  const HD = ctx.HD || (() => { const w = { HD: null }; try { new Function('window', fs.readFileSync(path.join(WEB, 'js', 'data.js'), 'utf8'))(w); } catch (e) { console.error('data.js', e.message); } return w.HD || { STAFF: [], staff: () => null }; })();
 
   /* ====================== واتساب ====================== */
   const WA_DEF = { mode: 'test', phoneId: '', token: '', appSecret: '', verify: crypto.randomBytes(12).toString('hex'), template: '', lang: 'ar', apiVer: 'v21.0' };

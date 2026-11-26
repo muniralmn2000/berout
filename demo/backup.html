@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>النسخ الاحتياطي — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.bx{display:flex;gap:14px;align-items:center;border-radius:16px;padding:16px 18px;margin-bottom:16px;font-size:14px;line-height:1.8}
+.bx.ok{background:#e7f7ee;color:#0e5c38}.bx.warn{background:#fff7e6;color:#7a4a00}.bx.bad{background:#fdecec;color:#9b1c1c}
+.bx b{display:block;font-size:15.5px}
+.sug{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sug button{border:1px solid #d6e2f2;background:#f5f8fc;border-radius:999px;padding:5px 12px;font:600 12.5px 'IBM Plex Sans Arabic';cursor:pointer;direction:ltr}
+.hint{font-size:12.5px;color:#6b7d99;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:1000px">
+    <header class="ph"><div><h1>النسخ الاحتياطي</h1><p>كل يوم نسخة كاملة من بيانات المستشفى — على الجهاز، ونسخة ثانية في مكان ثاني باش لو الجهاز خرب ما يضيع شي</p></div>
+      <div class="end"><button class="btn primary" id="now"><i data-lucide="hard-drive-download"></i>نسخة احتياطية توّا</button></div></header>
+    <div id="st"></div>
+    <section class="card" style="margin-bottom:18px"><div class="card-h"><h3><i data-lucide="hard-drive"></i>المكان الثاني للنسخ</h3></div><div class="card-b">
+      <p class="hint" style="margin-top:0">الأفضل: هارد خارجي أو فلاشة مركّبة ديما في السيرفر، أو فولدر OneDrive / Google Drive (يترفع للسحابة وحده)، أو فولدر مشارك على جهاز ثاني في الشبكة (مثلاً <span dir="ltr">\\PC2\Backups</span>).</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="dir" dir="ltr" placeholder="E:\" style="flex:1;min-width:240px"><button class="btn primary" id="sv"><i data-lucide="save"></i>حفظ وجرّب</button><button class="btn" id="off">إلغاء المكان الثاني</button></div>
+      <div class="sug" id="sug"></div>
+    </div></section>
+    <section class="card"><div class="card-h"><h3><i data-lucide="history"></i>النسخ الموجودة على الجهاز</h3><span class="meta" id="cnt"></span></div><div style="overflow-x:auto" id="list"></div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+const fmt = t => new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }), mb = n => (n / 1048576).toFixed(1) + ' MB';
+let B = null;
+async function post(u, b) { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }); const j = await r.json().catch(() => ({})); if (!r.ok) { UI.toast('⚠ ' + (j.error || 'ما نجحش')); return null; } return j; }
+async function load() {
+  const r = await fetch('/api/admin/backups'); if (!r.ok) { $('st').innerHTML = '<div class="bx bad">الشاشة هذي لمدير المنظومة بس.</div>'; return; }
+  B = await r.json(); render();
+}
+function render() {
+  const last = B.list[0], fresh = last && Date.now() - last.at < 26 * 36e5, mOk = B.dir && !B.mirrorErr && Date.now() - B.mirrorOk < 26 * 36e5;
+  const cls = !last ? 'bad' : B.mirrorErr ? 'bad' : mOk && fresh ? 'ok' : 'warn';
+  $('st').innerHTML = `<div class="bx ${cls}"><i data-lucide="${cls === 'ok' ? 'shield-check' : 'shield-alert'}" style="width:34px;height:34px;flex-shrink:0"></i><div>
+    <b>${cls === 'ok' ? 'البيانات محمية — نسختين كل يوم' : !last ? 'ما فيش ولا نسخة!' : B.mirrorErr ? 'النسخة الثانية فشلت' : B.dir ? 'النسخة الثانية ما تحدثتش اليوم' : 'كل النسخ على نفس الجهاز — لو خرب تضيع البيانات'}</b>
+    ${last ? 'آخر نسخة على الجهاز: ' + fmt(last.at) + ' (' + mb(last.size) + ')' : ''}${B.dir ? `<br>المكان الثاني: <span dir="ltr">${esc(B.dir)}</span> — ${B.mirrorCount} نسخة${B.mirrorOk ? '، آخرها ' + fmt(B.mirrorOk) : ''}` : ''}${B.mirrorErr ? '<br>⚠ ' + esc(B.mirrorErr) : ''}
+    ${B.supervised ? '' : '<br><small>ℹ السيرفر شغال بدون المشغّل — الاسترجاع يحتاج تشغيل المنظومة من «تشغيل-دائم.vbs»</small>'}</div></div>`;
+  if (document.activeElement !== $('dir')) $('dir').value = B.dir;
+  const sug = B.drives.filter(d => !/^C/i.test(d)).concat([B.home + '\\OneDrive', B.home + '\\Google Drive']);
+  $('sug').innerHTML = '<span class="hint">اقتراحات:</span>' + sug.map(d => `<button data-d="${esc(d)}">${esc(d)}</button>`).join('');
+  $('cnt').textContent = B.list.length + ' نسخة (آخر 30 تتحفظ)';
+  $('list').innerHTML = `<table class="table"><thead><tr><th>النسخة</th><th>الوقت</th><th>الحجم</th><th></th></tr></thead><tbody>${B.list.map((x, i) => `<tr><td dir="ltr" style="text-align:right"><small>${esc(x.f)}</small>${i === 0 ? ' <span class="chip">الأحدث</span>' : ''}</td><td>${fmt(x.at)}</td><td>${mb(x.size)}</td><td style="white-space:nowrap"><a class="btn sm" href="/api/admin/backup-file?f=${encodeURIComponent(x.f)}"><i data-lucide="download"></i>تنزيل</a> <button class="btn sm" data-rs="${esc(x.f)}"><i data-lucide="rotate-ccw"></i>استرجاع</button></td></tr>`).join('')}</tbody></table>`;
+  UI.icons();
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-d],[data-rs],#now,#sv,#off,#dors'); if (!t) return;
+  if (t.dataset.d) { $('dir').value = t.dataset.d; return; }
+  if (t.id === 'now') { t.disabled = true; const j = await post('/api/admin/backup'); t.disabled = false; if (j) UI.toast('✓ اتحفظت: ' + j.file); return load(); }
+  if (t.id === 'sv') { t.disabled = true; const j = await post('/api/admin/backup-dir', { dir: $('dir').value.trim() }); t.disabled = false; if (j) { B = j; render(); UI.toast(j.mirrorErr ? '⚠ ' + j.mirrorErr : '✓ انحفظ — أول نسخة اتحطت هناك'); } return; }
+  if (t.id === 'off') { if (!confirm('تلغي المكان الثاني؟ النسخ ترجع على الجهاز بس.')) return; const j = await post('/api/admin/backup-dir', { dir: '' }); if (j) { B = j; render(); } return; }
+  if (t.dataset.rs) {
+    const x = B.list.find(y => y.f === t.dataset.rs);
+    return UI.modal('rotate-ccw', 't-red', 'استرجاع نسخة ' + fmt(x.at), 'كل البيانات ترجع زي ما كانت وقتها', `<p style="line-height:1.9;font-size:14px;margin-top:0">⚠ أي شي تسجّل بعد <b>${fmt(x.at)}</b> (مرضى، فواتير، حضور…) يختفي من المنظومة.<br>قبل الاسترجاع ناخذو نسخة من الوضع الحالي باسم «قبل-الاسترجاع» — لو غلطت ترجعها.<br>المنظومة تعيد التشغيل وحدها (حوالي 5 ثواني) وكل الشاشات تتحدث.</p>
+      <div class="field"><label>للتأكيد اكتب: استرجاع</label><input class="input" id="rcf" autocomplete="off"></div>`, `<button class="btn" style="background:#d92d20;color:#fff" id="dors" data-f="${esc(x.f)}">استرجع النسخة</button>`);
+  }
+  if (t.id === 'dors') {
+    if ($('rcf').value.trim() !== 'استرجاع') return UI.toast('⚠ اكتب «استرجاع» بالضبط');
+    t.disabled = true; t.textContent = 'جاري الاسترجاع…';
+    const j = await post('/api/admin/restore', { f: t.dataset.f, confirm: 'استرجاع' }); if (!j) { t.disabled = false; t.textContent = 'استرجع النسخة'; return; }
+    UI.toast('✓ النسخة رجعت — المنظومة تعيد التشغيل…');
+    const wait = async () => { try { const r = await fetch('/api/me'); if (r.status < 500) return location.reload(); } catch (e) {} setTimeout(wait, 1500); }; setTimeout(wait, 3000);
+  }
+});
+load();
+</script>
+</body>
+</html>

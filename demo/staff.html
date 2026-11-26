@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجل الموظفين والأطباء — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.st-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-radius:16px;padding:14px 18px;margin-bottom:16px;font-size:14px;font-weight:600}
+.st-bar.demo{background:#fff7e6;color:#8a5300}.st-bar.real{background:#e7f7ee;color:#0e7c4a}.st-bar .btn{margin-inline-start:auto}
+.flt{display:flex;gap:6px;flex-wrap:wrap}.flt button{border:1px solid var(--line,#e3e9f2);background:#fff;border-radius:999px;padding:5px 12px;font:600 12.5px 'IBM Plex Sans Arabic';cursor:pointer;color:#4b5f80}.flt button.on{background:#0a1f44;color:#fff;border-color:#0a1f44}
+tr.off td{opacity:.45}
+.hint{font-size:12.5px;color:#6b7d99;line-height:1.8}
+.cols{font-size:12px;background:#f5f8fc;border-radius:10px;padding:8px 10px;line-height:1.9;color:#33476b}
+textarea.input{height:170px;padding:10px;font:13px/1.6 monospace;direction:ltr;text-align:left}
+.docbox{border:1px dashed #b9cbe6;border-radius:14px;padding:10px 12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>سجل الموظفين والأطباء</h1><p>القائمة الحقيقية للمستشفى — منها تتحسب الرواتب، وتتربط البصمة وتطبيق الموظف، وتطلع عيادات الأطباء للحجز</p></div>
+      <div class="end"><input class="input" id="q" placeholder="ابحث بالاسم أو الرقم…" style="width:200px;height:36px">
+        <button class="btn" id="imp"><i data-lucide="file-spreadsheet"></i>استيراد من إكسل</button>
+        <button class="btn primary" id="add"><i data-lucide="user-plus"></i>موظف جديد</button></div></header>
+    <div id="bar"></div>
+    <section class="kpis" id="kpis"></section>
+    <section class="card"><div class="card-h"><h3><i data-lucide="contact-round"></i>القائمة</h3><div class="flt" id="flt"></div><button class="btn sm end" id="tpl"><i data-lucide="download"></i>نموذج إكسل فاضي</button></div><div style="overflow-x:auto" id="list"></div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+let S = null, role = '', q = '';
+// أعمدة ملف الإكسل (بالترتيب) — نفس العناوين تنفع بالعربي أو الإنجليزي
+const COLS = [['id', 'الرقم الوظيفي', 'id'], ['name', 'الاسم', 'name'], ['dept', 'القسم', 'dept'], ['role', 'الفئة', 'role'], ['title', 'المسمى', 'title'], ['base', 'الراتب الأساسي', 'base'], ['risk', 'بدل خطر', 'risk'], ['shift', 'الوردية', 'shift'], ['female', 'الجنس', 'gender'], ['phone', 'الهاتف', 'phone'], ['bank', 'المصرف', 'bank'], ['iban', 'رقم الحساب', 'iban'], ['nid', 'الرقم الوطني', 'nid'], ['licExp', 'انتهاء الرخصة', 'license'], ['hired', 'سنة التعيين', 'hired'], ['clinic', 'العيادة', 'clinic'], ['fee', 'سعر الكشف', 'fee'], ['room', 'الغرفة', 'room'], ['pct', 'نسبة الطبيب', 'pct']];
+async function load() {
+  const r = await fetch('/api/staff/list'); if (!r.ok) { $('list').innerHTML = '<div class="card-b">الشاشة هذي لشؤون العاملين ومدير المنظومة بس.</div>'; return; }
+  S = await r.json(); render();
+}
+const clinicName = k => (S.clinics.find(c => c[0] === k) || [, ''])[1];
+function render() {
+  const L = S.list, act = L.filter(s => s.active), lic = act.filter(s => s.licExp && (new Date(s.licExp) - Date.now()) < 90 * 864e5);
+  $('bar').innerHTML = S.real
+    ? `<div class="st-bar real"><i data-lucide="badge-check"></i>القائمة الحقيقية مفعّلة — كل المنظومة تستعمل الـ ${act.length} موظف هذول (الرواتب، البصمة، الحجز)</div>`
+    : `<div class="st-bar demo"><i data-lucide="info"></i>المنظومة توّا تستعمل ${S.demoCount} اسم تجريبي. دخّل موظفين المستشفى هنا (أو استوردهم من إكسل) وبعدها فعّل القائمة.${L.length ? `<button class="btn primary sm" id="actv"><i data-lucide="power"></i>فعّل القائمة الحقيقية (${act.length})</button>` : ''}</div>`;
+  UI.kpis($('kpis'), [['users', 't-accent', 'الموظفين', act.length, L.length - act.length ? (L.length - act.length) + ' موقوف' : 'كلهم شغالين'], ['stethoscope', 't-blue', 'الأطباء', act.filter(s => s.role === 'doctor').length, act.filter(s => s.role === 'doctor' && s.clinic).length + ' عندهم عيادة للحجز'], ['banknote', 't-green', 'مجموع الأساسي', Math.round(act.reduce((a, s) => a + (+s.base || 0), 0)).toLocaleString('en-US') + '<small>د.ل</small>', 'قبل البدلات والخصومات'], ['id-card', 't-red', 'رخص تنتهي', lic.length, 'خلال 3 أشهر أو منتهية']]);
+  const R = Object.entries(S.roles);
+  $('flt').innerHTML = `<button class="${role ? '' : 'on'}" data-r="">الكل</button>` + R.map(([k, n]) => `<button class="${role === k ? 'on' : ''}" data-r="${k}">${n} <small>${L.filter(s => s.role === k).length}</small></button>`).join('');
+  const F = L.filter(s => (!role || s.role === role) && (!q || (s.name + s.id + s.dept + (s.nid || '') + (s.phone || '')).includes(q)));
+  $('list').innerHTML = !L.length ? `<div class="card-b" style="text-align:center;padding:40px"><b style="font-size:16px">القائمة فاضية</b><p class="hint">اضغط «استيراد من إكسل» والصق الأعمدة من ملف الموظفين، أو «موظف جديد» تدخّلهم واحد واحد.</p></div>`
+    : `<table class="table"><thead><tr><th>الموظف</th><th>القسم</th><th>الفئة</th><th>الوردية</th><th>الأساسي</th><th>الهاتف</th><th>الرخصة</th><th></th></tr></thead><tbody>${F.map(s => { const lx = s.licExp ? Math.round((new Date(s.licExp) - Date.now()) / 864e5) : null; return `<tr class="${s.active ? '' : 'off'}"><td><div style="display:flex;gap:10px;align-items:center">${UI.av(s.name.replace(/^د\.?\s*/, ''), 32)}<div><b style="font-weight:600">${esc(s.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${esc(s.title || '')} • ${s.id}${s.doc ? ' • ' + s.doc : ''}</small></div></div></td><td>${esc(s.role === 'doctor' && s.clinic ? 'عيادة ' + clinicName(s.clinic) : s.dept || '—')}</td><td>${esc(S.roles[s.role] || '')}</td><td>${esc(s.shift)}</td><td>${(+s.base || 0).toLocaleString('en-US')}</td><td dir="ltr" style="text-align:right">${esc(s.phone || '—')}</td><td>${lx == null ? '<small style="color:var(--text3)">—</small>' : `<span class="chip ${lx < 0 ? 'red' : lx < 90 ? 'amber' : ''}">${lx < 0 ? 'منتهية' : s.licExp}</span>`}</td><td style="white-space:nowrap"><button class="btn sm icon" data-ed="${s.id}" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon" data-on="${s.id}" title="${s.active ? 'إيقاف (ترك العمل)' : 'رجّعه'}"><i data-lucide="${s.active ? 'user-x' : 'user-check'}"></i></button></td></tr>`; }).join('')}</tbody></table>`;
+  UI.icons();
+}
+const opt = (L, v) => L.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('');
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function edit(id) {
+  const s = (id && S.list.find(x => x.id === id)) || { role: 'nurse', shift: 'صباح', days: [0, 1, 2, 3, 4], hours: [9, 14], pct: 60 };
+  const f = (k, l, v, ex = '') => `<div class="field"><label>${l}</label><input class="input" id="f_${k}" value="${esc(v == null ? '' : v)}" ${ex}></div>`;
+  UI.modal(id ? 'pencil' : 'user-plus', 't-accent', id ? 'تعديل ' + esc(s.name) : 'موظف جديد', id ? s.id + (s.doc ? ' • ' + s.doc : '') : 'الرقم الوظيفي يتولّد وحده (E001، E002…) — نفس رقم البصمة', `
+    <div class="grid2" style="gap:10px">${f('name', 'الاسم الثلاثي', s.name, 'data-must placeholder="مثلاً: سالم علي الفيتوري"')}${f('dept', 'القسم', s.dept, 'placeholder="مثلاً: التمريض — الباطنة"')}
+    <div class="field"><label>الفئة</label><select class="input" id="f_role">${opt(Object.entries(S.roles), s.role)}</select></div>${f('title', 'المسمى الوظيفي', s.title, 'placeholder="مثلاً: ممرضة رئيسية"')}
+    ${f('base', 'الراتب الأساسي (د.ل)', s.base, 'inputmode="decimal" data-must placeholder="مثلاً: 2100"')}${f('risk', 'بدل خطر/عدوى', s.risk, 'inputmode="decimal" placeholder="0"')}
+    <div class="field"><label>الوردية</label><select class="input" id="f_shift">${opt(S.shifts.map(x => [x, x]), s.shift)}</select></div><div class="field"><label>الجنس</label><select class="input" id="f_female"><option value="0">ذكر</option><option value="1" ${s.female ? 'selected' : ''}>أنثى</option></select></div>
+    ${f('phone', 'الهاتف (واتساب)', s.phone, 'inputmode="tel" placeholder="09xxxxxxxx"')}${f('nid', 'الرقم الوطني', s.nid, 'inputmode="numeric"')}
+    ${f('bank', 'المصرف', s.bank, 'placeholder="مثلاً: مصرف الجمهورية"')}${f('iban', 'رقم الحساب / IBAN', s.iban, 'dir="ltr"')}
+    ${f('licExp', 'انتهاء رخصة المزاولة', s.licExp, 'type="date"')}${f('hired', 'سنة التعيين', s.hired || new Date().getFullYear(), 'inputmode="numeric"')}</div>
+    <div class="docbox" id="docb" style="${s.role === 'doctor' ? '' : 'display:none'}"><b style="font-size:13.5px">عيادة الطبيب (تظهر في الحجز والاستقبال وتطبيق المريض)</b>
+      <div class="grid2" style="gap:10px;margin-top:8px"><div class="field"><label>العيادة</label><select class="input" id="f_clinic"><option value="">بدون عيادة (طبيب أقسام)</option>${opt(S.clinics, s.clinic)}</select></div>${f('fee', 'سعر الكشف (د.ل)', s.fee, 'inputmode="decimal"')}
+      ${f('room', 'رقم الغرفة', s.room)}${f('pct', 'نسبة الطبيب من الكشف %', s.pct, 'inputmode="decimal"')}
+      ${f('h1', 'يبدا الساعة', (s.hours || [9])[0], 'inputmode="numeric"')}${f('h2', 'يكمّل الساعة', (s.hours || [, 14])[1], 'inputmode="numeric"')}</div>
+      <div class="flt" style="margin-top:8px" id="f_days">${DAYS.map((n, i) => `<button type="button" class="${(s.days || []).includes(i) ? 'on' : ''}" data-day="${i}">${n}</button>`).join('')}</div></div>`,
+    `<button class="btn primary" id="sv" data-id="${id || ''}"><i data-lucide="save"></i>حفظ</button>`);
+  $('f_role').onchange = () => { $('docb').style.display = $('f_role').value === 'doctor' ? '' : 'none'; };
+  $('f_days').onclick = e => { const b = e.target.closest('[data-day]'); if (b) b.classList.toggle('on'); };
+}
+async function post(u, b) { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok) { UI.toast('⚠ ' + (j.error || 'ما نجحش')); return null; } return j; }
+async function saveOne(id) {
+  const g = k => ($('f_' + k) || {}).value, b = { id: id || undefined };
+  ['name', 'dept', 'role', 'title', 'base', 'risk', 'shift', 'phone', 'nid', 'bank', 'iban', 'licExp', 'hired', 'clinic', 'fee', 'room', 'pct'].forEach(k => b[k] = g(k));
+  b.female = g('female') === '1'; b.hours = [+g('h1') || 9, +g('h2') || 14]; b.days = [...document.querySelectorAll('#f_days .on')].map(x => +x.dataset.day);
+  const j = await post('/api/staff/save', b); if (!j) return; UI.close ? UI.close() : $('modal').classList.remove('open'); UI.toast('✓ انحفظ ' + j.id + (S.real ? ' — الشاشات تتحدث لما تنفتح من جديد' : '')); load();
+}
+/* ===== الاستيراد: لصق من إكسل (Tab) أو ملف CSV ===== */
+function parse(txt) {
+  const lines = txt.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim()); if (!lines.length) return [];
+  const sep = lines[0].includes('\t') ? '\t' : lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+  const split = l => { const out = []; let cur = '', qq = false; for (const ch of l) { if (ch === '"') qq = !qq; else if (ch === sep && !qq) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(x => x.trim()); };
+  const head = split(lines[0]), norm = h => h.replace(/[\s_]/g, '').toLowerCase();
+  const idx = COLS.map(([k, ar, en]) => head.findIndex(h => norm(h) === norm(ar) || norm(h) === norm(en) || norm(h) === norm(k) || (k === 'iban' && /iban|الحساب/i.test(h)) || (k === 'female' && /الجنس|gender|sex/i.test(h)) || (k === 'licExp' && /رخص/.test(h)) || (k === 'name' && /^الاسم/.test(h))));
+  const hasHead = idx[1] >= 0, rows = hasHead ? lines.slice(1) : lines, I = hasHead ? idx : COLS.map((_, i) => i);
+  return rows.map(l => { const c = split(l), o = {}; COLS.forEach(([k], i) => { if (I[i] >= 0 && c[I[i]] !== undefined && c[I[i]] !== '') o[k] = c[I[i]]; }); if (o.licExp && /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(o.licExp)) { const [d, m, y] = o.licExp.split(/[/-]/); o.licExp = y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0'); } return o; }).filter(o => o.name);
+}
+let ROWS = [];
+function importModal() {
+  ROWS = [];
+  UI.modal('file-spreadsheet', 't-green', 'استيراد الموظفين من إكسل', 'افتح ملف الموظفين في إكسل ← ظلّل الجدول مع العناوين ← نسخ (Ctrl+C) ← الصق هنا (Ctrl+V)', `
+    <div class="cols"><b>الأعمدة المعروفة (الترتيب مش مهم لو فيه سطر عناوين):</b><br>${COLS.map(c => c[1]).join(' • ')}<br><span class="hint">الاسم بس إجباري. الفئة: طبيب / تمريض / مختبر / صيدلية / استقبال / مالية / إسعاف / خدمات / إدارة. العيادة للأطباء: ${S.clinics.map(c => c[0] + '=' + c[1]).slice(0, 6).join('، ')}…</span></div>
+    <textarea class="input" id="paste" placeholder="الصق هنا…" style="margin-top:10px;width:100%"></textarea>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><label class="btn sm"><i data-lucide="upload"></i>أو اختار ملف إكسل<input type="file" id="csv" accept=".xlsx,.xls,.csv,.txt" hidden></label><span id="pv" class="hint"></span></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="repl"> امسح القائمة الحالية وابدأ من جديد (لو مش مختار: نفس الاسم أو الرقم الوطني يتحدّث، والجديد يتزاد)</label>`,
+    `<button class="btn primary" id="doimp" disabled><i data-lucide="check"></i>استيراد</button>`);
+  const pv = () => { ROWS = parse($('paste').value); $('pv').innerHTML = ROWS.length ? `✓ لقينا <b>${ROWS.length}</b> موظف — أول واحد: ${esc(ROWS[0].name)}${ROWS[0].base ? ' • ' + esc(ROWS[0].base) : ''}` : ''; $('doimp').disabled = !ROWS.length; };
+  $('paste').oninput = pv;
+  $('csv').onchange = async e => { const fl = e.target.files[0]; if (!fl) return;
+    if (/\.xlsx?$/i.test(fl.name)) { try { if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); }); const wb = XLSX.read(await fl.arrayBuffer(), { cellDates: true }); $('paste').value = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { FS: '\t', dateNF: 'yyyy-mm-dd' }); pv(); } catch (er) { UI.toast('⚠ ما قدرناش نقروا الملف — احفظه CSV أو انسخ والصق'); } return; }
+    const rd = new FileReader(); rd.onload = () => { $('paste').value = rd.result; pv(); }; rd.readAsText(fl, 'utf-8'); };
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-r],[data-ed],[data-on],#add,#imp,#tpl,#actv,#sv,#doimp'); if (!t) return; const ds = t.dataset;
+  if ('r' in ds) { role = ds.r; return render(); }
+  if (ds.ed) return edit(ds.ed);
+  if (t.id === 'add') return edit(null);
+  if (t.id === 'sv') return saveOne(ds.id);
+  if (ds.on) { const s = S.list.find(x => x.id === ds.on); if (s.active && !confirm('توقيف ' + s.name + '؟ (ترك العمل — يختفي من الرواتب والبصمة، وسجله يتحفظ)')) return; if (await post('/api/staff/active', { id: s.id, on: !s.active })) load(); return; }
+  if (t.id === 'imp') return importModal();
+  if (t.id === 'doimp') { if ($('repl').checked && S.list.length && !confirm('تمسح ' + S.list.length + ' موظف موجودين وتبدا من جديد؟')) return; t.disabled = true; const j = await post('/api/staff/import', { rows: ROWS, replace: $('repl').checked }); if (!j) { t.disabled = false; return; } $('modal').classList.remove('open'); UI.toast('✓ اتسجّل ' + j.n + ' موظف' + (j.errs.length ? ' — ' + j.errs.length + ' سطر فيه غلط' : '')); if (j.errs.length) alert(j.errs.join('\n')); return load(); }
+  if (t.id === 'tpl') { const csv = '﻿' + COLS.map(c => c[1]).join(',') + '\n' + ',سالم علي الفيتوري,التمريض,تمريض,ممرض,2100,250,تناوب,ذكر,0912345678,مصرف الجمهورية,,,2027-06-30,2020,,,,\n,هدى محمد العبيدي,,طبيب,أخصائية باطنة,4600,150,صباح,أنثى,0921234567,,,,2027-01-15,2018,int,60,105,55\n'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'نموذج-الموظفين.csv'; a.click(); return; }
+  if (t.id === 'actv') { if (!confirm('تفعيل القائمة الحقيقية؟\nالرواتب والبصمة وتطبيق الموظف وعيادات الحجز يصيروا على ' + S.list.filter(s => s.active).length + ' موظف حقيقي بدل الأسماء التجريبية.')) return; if (await post('/api/staff/activate', { on: true })) { UI.toast('✓ القائمة الحقيقية مفعّلة'); setTimeout(() => location.reload(), 900); } }
+});
+$('q').oninput = e => { q = e.target.value.trim(); if (S) render(); };
+load();
+</script>
+</body>
+</html>

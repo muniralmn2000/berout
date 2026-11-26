@@ -162,7 +162,7 @@
     if (UI.can('monitor.html')) { const mn = () => fetch('/api/mon/events').then(r => r.ok ? r.json() : null).then(j => { if (Array.isArray(j)) { MONX = j.filter(e => !e.ack_by).length; render(); } }).catch(() => {}); mn(); setInterval(mn, 60000); }
     if (UI.can('presence.html')) { const hr = () => fetch('/api/presence/hr/board').then(r => r.ok ? r.json() : null).then(j => { if (j) { HRX = { pendingDevices: j.pendingDevices, openRequests: j.openRequests }; render(); } }).catch(() => {}); hr(); setInterval(hr, 60000); }
   }
-  window.INBOX = { start, compute, search, where, RULES };
+  window.INBOX = { start, compute, search, where, patients, RULES };
   if (document.querySelector('.nav[href]')) start();
   document.addEventListener('ui:sidebar', start);
 })();

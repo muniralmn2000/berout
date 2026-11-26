@@ -23,7 +23,7 @@
     for (let x = new Date(t.getFullYear(), t.getMonth(), 1, 12); x < t; x = new Date(x.getTime() + DAY)) if (x.getDay() !== 5) out.push(x.getTime());
     return out;
   }
-  const idx = S => +S.id.slice(1);
+  const idx = S => +String(S.id).slice(1) || 0;
   /* حالة كل يوم فات: ثابتة لكل موظف (نفس الأرقام كل مرة تفتح) */
   function dayStatus(S, t) {
     const i = idx(S), day = new Date(t).getDate(); let r = (i * 7919 + day * 104729) % 233280; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
@@ -38,10 +38,10 @@
   function month(S, d) {
     // الموظف المسجّل في الحضور بالموقع: سجله الحقيقي من السيرفر (تأخير، خروج مبكر، غياب، إضافي)
     const R = d.attReal && d.attReal.month === new Date().getFullYear() + '-' + (new Date().getMonth() + 1) && d.attReal.staff && d.attReal.staff[S.id];
-    let days;
+    let days; const live = d.seeded === 'live'; // التشغيل الفعلي: ما فيش أيام محاكاة — بس البصمة الحقيقية واللي دخّلته شؤون العاملين
     if (R) days = R.days.filter(x => ['in', 'late', 'absent', 'extra', 'notyet-late'].includes(x.st)).map(x => ({ t: x.t, st: x.st === 'extra' ? 'in' : x.st === 'notyet-late' ? 'none' : x.st, late: x.late || 0, out: x.out, early: x.early || 0, real: true }));
     else {
-      days = pastDays().map(t => Object.assign({ t }, dayStatus(S, t)));
+      days = live ? [] : pastDays().map(t => Object.assign({ t }, dayStatus(S, t)));
       const a = d.att[S.id], today = { t: Date.now() };
       if (a && a.day === AB.todayKey()) Object.assign(today, a.status === 'leave' ? { st: 'leave', why: a.why } : a.status === 'absent' ? { st: 'absent' } : { st: a.late ? 'late' : 'in', late: a.late || 0, out: a.out }); else today.st = 'none';
       days.push(today);
@@ -58,8 +58,8 @@
       leave: days.filter(x => x.st === 'leave').length,
       lateMin: days.reduce((s, x) => s + (x.st === 'late' ? Math.max(0, x.late - RULES.grace) : 0), 0),
       lateDays: days.filter(x => x.st === 'late').length,
-      nights: rot ? 4 + (i % 5) : 0,
-      ot: R ? Math.round(R.otMin / 60) : rot ? 6 + (i * 3) % 14 : i % 6 === 0 ? 4 : 0,
+      nights: R ? R.nights || 0 : live ? 0 : rot ? 4 + (i % 5) : 0,
+      ot: R ? Math.round(R.otMin / 60) : live ? 0 : rot ? 6 + (i * 3) % 14 : i % 6 === 0 ? 4 : 0,
       earlyMin: R ? R.earlyMin || 0 : 0,
       real: !!R,
     };

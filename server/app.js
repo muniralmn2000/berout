@@ -32,15 +32,15 @@ const ORG = global.ORG;
 const EXTRA = {
   director: ['*'], it: ['*'],
   secretary: ['org.html'], media: ['complaints.html', 'queue.html'],
-  staff: ['payroll.html', 'attendance.html', 'org.html', 'presence.html', 'report-day.html'],
+  staff: ['staff.html', 'payroll.html', 'attendance.html', 'org.html', 'presence.html', 'report-day.html'],
   security: ['monitor.html'],
-  reception: ['patients.html', 'access.html', 'messages.html', 'care.html', 'checkups.html', 'queue.html', 'records.html'],
+  reception: ['certs.html', 'patients.html', 'access.html', 'messages.html', 'care.html', 'checkups.html', 'queue.html', 'records.html'],
   visitors: ['access.html'], maint: ['devices.html'],
   treasury: ['billing.html', 'payroll.html', 'reports.html'], accounts: ['reports.html', 'billing.html', 'payroll.html'], journal: ['accounting.html'], corp: ['billing.html'], bank: ['accounting.html'], diff: ['billing.html'],
   stores: ['expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
-  archive: ['records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'records.html'], cssd: ['surgery.html'],
+  archive: ['certs.html', 'records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'records.html'], cssd: ['surgery.html'],
   icu: ['records.html', 'medrec.html', 'nursing.html'], ipc: ['lab.html', 'icu.html', 'wards.html'], lab: ['records.html', 'bloodbank.html', 'lab.html?t=rad'], rad: ['lab.html?t=rad'],
-  opd: ['records.html', 'telemed.html', 'followup.html', 'chronic.html', 'physio.html', 'vaccines.html', 'dialysis.html', 'doctors.html'],
+  opd: ['certs.html', 'records.html', 'telemed.html', 'followup.html', 'chronic.html', 'physio.html', 'vaccines.html', 'dialysis.html', 'doctors.html'],
   pharm: ['medrec.html?t=ph', 'chronic.html', 'expiry.html', 'stores.html'], amb: ['ambulance.html', 'er.html'],
 };
 function unitAccounts() {
@@ -148,8 +148,9 @@ setInterval(() => { for (const c of clients) { try { c.res.write(': ping\n\n'); 
 /* ===== الربط الحقيقي: واتساب + البصمة ===== */
 // تعديل من السيرفر نفسه (رد واتساب، بصمة من الجهاز) يتحفظ ويوصل للشاشات لحظياً
 const serverOps = ops => { applyOps(ops); broadcast({ ver: VER, cid: 'server', by: 'system', ops }); };
+const HDATA = (() => { const w = {}; try { new Function('window', fs.readFileSync(path.join(WEB, 'js', 'data.js'), 'utf8'))(w); } catch (e) { console.error('data.js', e.message); } return w.HD || { STAFF: [] }; })();
 const INT = require('./integrations.js')({
-  db, WEB,
+  db, WEB, HD: HDATA,
   put: (c, v) => serverOps([{ c, op: 'put', id: String(v.id), v }]),
   setKv: (k, v) => serverOps([{ c: k, op: 'set', v }]),
   getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
@@ -157,7 +158,10 @@ const INT = require('./integrations.js')({
   audit: (u, a, c, r) => audit(u, a, c, r),
 });
 /* ===== الحضور والانصراف بالموقع ===== */
-const HDATA = (() => { const w = {}; try { new Function('window', fs.readFileSync(path.join(WEB, 'js', 'data.js'), 'utf8'))(w); } catch (e) { console.error('data.js', e.message); } return w.HD || { STAFF: [] }; })();
+/* سجل الموظفين الحقيقي (ياخذ مكان الأسماء التجريبية في كل المنظومة) */
+const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
+/* التحقق من المستندات بالـ QR */
+const DOCS = require('./docs.js')({ db, meta, audit: (u, a, c, r) => audit(u, a, c, r), HOSP: HDATA.HOSP || { name: 'المستشفى' }, port: PORT });
 const PRES = require('./presence.js')({
   db, DATA, HD: HDATA, hashPw, genPw,
   setKv: (k, v) => serverOps([{ c: k, op: 'set', v }]),
@@ -221,6 +225,8 @@ const handler = async (req, res) => {
     }
     /* ---------- شهادة المستشفى (عامة — تتثبت على الأجهزة باش الرابط الآمن ما يطلعش تحذير) ---------- */
     if (p === '/test.html' || p === '/test' || p === '/tests') { res.writeHead(302, { Location: '/testing.html' }); return res.end(); } // اختصار للوحة التجارب
+    // صفحة التحقق من مستند (مفتوحة بدون دخول — لجهة العمل أو التأمين)
+    if (p.startsWith('/v/')) { const r = DOCS.page(p.slice(3), ipOf(req)); res.writeHead(r.code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }); return res.end(r.html); }
     if (p === '/favicon.ico') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return fs.createReadStream(path.join(WEB, 'img', 'logo-mark.svg')).pipe(res); }
     if (p === '/ca.crt' || p === '/beirut-hospital-ca.crt') {
       const f = path.join(DATA, 'certs', 'ca.crt'); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
@@ -274,6 +280,8 @@ const handler = async (req, res) => {
       return fs.readFile(file, (err, data) => {
         if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('غير موجود'); }
         // دخول تجريبي: زر "رجوع للوحة التجارب" على كل شاشة
+        // القائمة الحقيقية للموظفين والأطباء تتحقن بعد البيانات الثابتة (الرواتب والحسابات المصرفية بس لشؤون العاملين والمالية)
+        if (rel === 'js/data.js' && me) { const P = STF.payload(me.admin || (me.pagesArr || []).includes('*') || ['payroll.html', 'hr.html', 'staff.html'].some(x => canPage(me, x))); if (P) data = Buffer.concat([data, Buffer.from('\n;(function(R){if(!window.HD)return;HD.STAFF.splice(0,HD.STAFF.length,...R.staff);if(R.doctors)HD.DOCTORS.splice(0,HD.DOCTORS.length,...R.doctors);HD.STAFF_REAL=true;var od=HD.doc,os=HD.staff;HD.doc=function(i){return od(i)||{id:i,name:\'طبيب\',full:\'طبيب\',dept:\'int\',title:\'\',fee:0,room:\'—\',days:[],hours:[9,14],pct:0,rating:5,yrs:0};};HD.staff=function(i){return os(i)||null;};})(' + JSON.stringify(P).replace(/</g, '\\u003c') + ');\n')]); }
         if (me && me.as_by && rel.endsWith('.html')) data = Buffer.from(String(data).replace('</body>', BACK_BTN.replace('__NAME__', String(me.name).replace(/[<>&"']/g, '')) + '</body>'));
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
       });
@@ -359,6 +367,21 @@ const handler = async (req, res) => {
       if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.create(me, await body(req, 1e5))); return send(res, 200, EMP.mine(me)); }
     }
     /* ---------- الحضور بالموقع: الموظف ---------- */
+    /* ===== المستندات المسجّلة (QR التحقق) ===== */
+    if (p === '/api/docs/register' && req.method === 'POST') return send(res, 200, DOCS.register(me, await body(req)));
+    if (p === '/api/docs/revoke' && req.method === 'POST') { const b = await body(req), r = DOCS.revoke(me, b.code, b.why); return send(res, r.error ? 400 : 200, r); }
+    if (p === '/api/docs/list') return send(res, 200, { base: DOCS.base(), list: DOCS.list(me, String(url.searchParams.get('q') || '').trim()) });
+    /* ===== سجل الموظفين الحقيقي (شؤون العاملين) ===== */
+    if (p.startsWith('/api/staff/')) {
+      if (!isHR(me)) return send(res, 403, { error: 'لشؤون العاملين بس' });
+      const sub = p.slice(11), b = req.method === 'POST' ? await body(req) : {}, done = r => { return send(res, r && r.error ? 400 : 200, r); };
+      if (sub === 'list') return send(res, 200, STF.info());
+      if (sub === 'save' && req.method === 'POST') return done(STF.save(b, me));
+      if (sub === 'active' && req.method === 'POST') return done(STF.setActive(String(b.id || ''), !!b.on, me));
+      if (sub === 'import' && req.method === 'POST') { if (!Array.isArray(b.rows) || !b.rows.length) return send(res, 400, { error: 'ما فيش صفوف' }); return done(STF.importRows(b.rows.slice(0, 3000), !!b.replace, me)); }
+      if (sub === 'activate' && req.method === 'POST') { if (!b.on && liveNow()) return send(res, 400, { error: 'المنظومة في التشغيل الفعلي — ما ينفعش ترجع للأسماء التجريبية' }); return done(STF.activate(!!b.on, me)); }
+      return send(res, 404, { error: 'مش موجود' });
+    }
     if (p === '/api/presence/me') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.me(me, req.headers['x-device'])); }
     if (p === '/api/presence/punch' && req.method === 'POST') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.punch(me, await body(req, 1e6), req)); }
     /* ---------- الحضور بالموقع: شؤون العاملين والمدير ---------- */
@@ -428,6 +451,36 @@ const handler = async (req, res) => {
       if (p === '/api/admin/wa-test' && req.method === 'POST') { const b = await body(req); return send(res, 200, await INT.testSend(String(b.phone || ''), String(b.text || ''), me)); }
       if (p === '/api/admin/att-import' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'الملف فاضي' }); return send(res, 200, INT.importRows(b.rows.slice(0, 50000), me)); }
       if (p === '/api/admin/backup' && req.method === 'POST') { const f = backup(); audit(me, 'backup', '', path.basename(f), req); return send(res, 200, { ok: true, file: path.basename(f) }); }
+      /* ===== النسخ الاحتياطي: مكان ثاني + تنزيل + استرجاع ===== */
+      if (p === '/api/admin/backups') return send(res, 200, backupsInfo());
+      if (p === '/api/admin/backup-dir' && req.method === 'POST') {
+        const b = await body(req), d = String(b.dir || '').trim();
+        if (!d) { meta('backup_dir', ''); meta('mirror_err', ''); audit(me, 'backup-dir', '', '(بدون)', req); return send(res, 200, backupsInfo()); }
+        if (!path.isAbsolute(d)) return send(res, 400, { error: 'اكتب المسار كامل، مثلاً E:\\ أو D:\\Backups' });
+        if (path.resolve(d).toLowerCase().startsWith(path.resolve(DATA).toLowerCase())) return send(res, 400, { error: 'اختار مكان برا فولدر المنظومة' });
+        try { fs.mkdirSync(path.join(d, 'نسخ-منظومة-مستشفى-بيروت'), { recursive: true }); const t = path.join(d, 'نسخ-منظومة-مستشفى-بيروت', '.test'); fs.writeFileSync(t, 'ok'); fs.rmSync(t); }
+        catch (e) { return send(res, 400, { error: 'ما نقدروش نكتبوا في المكان هذا: ' + e.message }); }
+        meta('backup_dir', d); audit(me, 'backup-dir', '', d, req); backup(); return send(res, 200, backupsInfo());
+      }
+      if (p === '/api/admin/backup-file') {
+        const n = path.basename(String(url.searchParams.get('f') || '')), f = path.join(DATA, 'backups', n);
+        if (!(n.startsWith('hospital-') && n.endsWith('.db')) || !fs.existsSync(f)) return send(res, 404, { error: 'مش موجودة' });
+        audit(me, 'backup-download', '', n, req);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + n + '"', 'Content-Length': fs.statSync(f).size }); return fs.createReadStream(f).pipe(res);
+      }
+      if (p === '/api/admin/restore' && req.method === 'POST') {
+        const b = await body(req), n = path.basename(String(b.f || '')), f = path.join(DATA, 'backups', n);
+        if (b.confirm !== 'استرجاع') return send(res, 400, { error: 'اكتب «استرجاع» للتأكيد' });
+        if (!(n.startsWith('hospital-') && n.endsWith('.db')) || !fs.existsSync(f)) return send(res, 404, { error: 'النسخة مش موجودة' });
+        if (!process.env.HOSP_SUPERVISED) return send(res, 400, { error: 'السيرفر شغال بدون المشغّل — طفّيه وشغّله من «تشغيل-دائم.vbs» وبعدها جرّب' });
+        try { const chk = new DatabaseSync(f, { readOnly: true }); const ok = chk.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('users','items','kv')").get().n === 3; chk.close(); if (!ok) throw new Error('الملف مش نسخة من المنظومة'); } catch (e) { return send(res, 400, { error: 'النسخة خربانة: ' + e.message }); }
+        const cur = backup('before-restore'); if (!fs.existsSync(cur)) return send(res, 500, { error: 'ما قدرناش ناخذو نسخة من الوضع الحالي — الاسترجاع اتلغى' }); audit(me, 'restore', '', n, req);
+        const tmp = path.join(DATA, 'restore-pending.db'); fs.copyFileSync(f, tmp); // نسخة ثابتة من النسخة المختارة قبل أي تنظيف
+        send(res, 200, { ok: true, saved: path.basename(cur) });
+        broadcast({ reload: true });
+        setTimeout(() => { try { db.close(); const D = path.join(DATA, 'hospital.db'); ['-wal', '-shm'].forEach(x => fs.rmSync(D + x, { force: true })); fs.copyFileSync(tmp, D); fs.rmSync(tmp, { force: true }); console.log('  ✓ استرجاع النسخة ' + n); } catch (e) { console.error('restore', e.message); } process.exit(75); }, 400);
+        return;
+      }
       /* ===== الجاهزية للتشغيل الفعلي ===== */
       if (p === '/api/admin/readiness') return send(res, 200, readiness());
       if (p === '/api/admin/go-live' && req.method === 'POST') {
@@ -463,6 +516,7 @@ const server = http.createServer(handler);
 
 /* ===== التشغيل الفعلي: اللي يتحفظ عند مسح البيانات التجريبية (حضور حقيقي وإعدادات) ===== */
 const LIVE_KEEP = ['attReal', 'onDuty', 'ls:hosp.perm', 'ls:hosp.users.act', 'ls:hosp.wa.rules', 'ls:hosp.rep.sched', 'ls:hosp.amb.unit'];
+const liveNow = () => (db.prepare("SELECT v FROM kv WHERE k='seeded'").get() || {}).v === '"live"';
 function readiness() {
   const c = PRES.cfg(), seeded = (db.prepare("SELECT v FROM kv WHERE k='seeded'").get() || {}).v, live = seeded === '"live"';
   const users = db.prepare("SELECT username, name, must_change FROM users WHERE active=1 AND staff_id IS NULL").all();
@@ -477,8 +531,9 @@ function readiness() {
   add('pw', 'كلمات مرور الأقسام', defPw.length ? 'warn' : 'ok', defPw.length ? defPw.length + ' حساب لسه على كلمة المرور المؤقتة (تتغير إجبارياً أول دخول)' : 'كل الأقسام غيّروها', 'سلّم كل قسم كرته — أول دخول يغيّرها', 'accounts.html');
   add('admin', 'كلمة مرور مدير المنظومة', admin && !admin.must_change ? 'ok' : 'bad', admin && !admin.must_change ? 'متغيّرة' : 'لسه الافتراضية', 'حسابي ← كلمة المرور', 'account.html');
   add('https', 'الرابط الآمن (للموبايلات: البصمة والـ GPS)', fs.existsSync(path.join(DATA, 'certs', 'server.crt')) ? 'ok' : 'bad', fs.existsSync(path.join(DATA, 'certs', 'server.crt')) ? 'شغال على 8443 — كل موبايل يركّب الشهادة مرة من cert.html' : 'ما فيش شهادة', 'node tools/make-cert.js', 'cert.html');
-  add('backup', 'النسخ الاحتياطي', lastBk && Date.now() - lastBk < 26 * 36e5 ? 'warn' : 'bad', lastBk ? 'آخر نسخة ' + new Date(lastBk).toLocaleString('en-GB') + ' — ' + bk.length + ' نسخة، كلها على نفس الجهاز' : 'ما فيش نسخ', 'لازم نسخة برا الجهاز (هارد خارجي أو سحابة) — لو الجهاز خرب تضيع كل البيانات');
-  add('staff', 'قائمة الموظفين والأطباء الحقيقية', meta('staff_real') ? 'ok' : 'todo', meta('staff_real') ? 'مستوردة' : 'الأسماء الحالية (' + (HDATA.STAFF || []).length + ' موظف) تجريبية — الرواتب والبصمة والحجز يعتمدوا عليها', 'نحتاجوا ملف الموظفين من المستشفى (الاسم، الرقم، القسم، الراتب، الوردية)');
+  const mOk = +meta('mirror_ok') || 0, mDir = meta('backup_dir'), mErr = meta('mirror_err');
+  add('backup', 'النسخ الاحتياطي', !lastBk ? 'bad' : mDir && !mErr && Date.now() - mOk < 26 * 36e5 ? 'ok' : mDir && mErr ? 'bad' : 'warn', !lastBk ? 'ما فيش نسخ' : mDir ? (mErr ? 'النسخة الثانية فشلت: ' + mErr : 'كل يوم نسختين: على الجهاز + ' + mDir + ' (آخر وحدة ' + new Date(mOk).toLocaleString('en-GB') + ')') : 'آخر نسخة ' + new Date(lastBk).toLocaleString('en-GB') + ' — ' + bk.length + ' نسخة، كلها على نفس الجهاز', 'حدد مكان ثاني للنسخ (هارد خارجي أو فولدر OneDrive) — لو الجهاز خرب تضيع كل البيانات', 'backup.html');
+  add('staff', 'قائمة الموظفين والأطباء الحقيقية', STF.isReal() ? 'ok' : 'todo', STF.isReal() ? 'مفعّلة — ' + HDATA.STAFF.length + ' موظف حقيقي' : 'الأسماء الحالية (' + (HDATA.STAFF || []).length + ' موظف) تجريبية — الرواتب والبصمة والحجز يعتمدوا عليها', 'شؤون العاملين ← سجل الموظفين: لصق من إكسل أو إدخال واحد واحد، وبعدها «فعّل القائمة»', 'staff.html');
   add('stock', 'جرد الصيدلية والمخازن وبنك الدم', 'todo', live ? 'المخزون يبدا صفر في التشغيل الفعلي — لازم يتدخل الجرد الحقيقي' : 'الكميات الحالية تجريبية — مع التشغيل الفعلي تتصفّر', 'الصيدلي وأمين المخزن يدخلوا الكميات من شاشاتهم أول يوم', 'pharmacy.html');
   add('wa', 'واتساب الرسمي', I.wa.mode === 'live' && I.wa.hasToken ? 'ok' : 'todo', I.wa.mode === 'live' ? 'مربوط' : 'وضع ' + (I.wa.mode || 'off') + ' — الرسايل ما تطلعش للمرضى', 'حساب Meta Business ورقم مخصص', 'integrations.html');
   add('zk', 'أجهزة البصمة', zkOk.length ? 'ok' : 'todo', zkOk.length ? zkOk.length + ' جهاز معتمد' : 'ما فيش جهاز مربوط — الموظفين يبصموا من التطبيق بس', 'نوع الجهاز من المستشفى', 'integrations.html');
@@ -489,12 +544,31 @@ function readiness() {
 }
 
 /* ===== النسخ الاحتياطي اليومي ===== */
-function backup() {
-  const f = path.join(DATA, 'backups', 'hospital-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.db');
+function backup(tag) { // الاسم فيه الثواني باش نسختين في نفس الدقيقة ما يكتبوش على بعض
+  const f = path.join(DATA, 'backups', 'hospital-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + (tag ? '-' + tag : '') + '.db');
   try { fs.rmSync(f, { force: true }); db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); } catch (e) { console.error('backup', e.message); }
   const all = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.endsWith('.db')).sort();
   all.slice(0, Math.max(0, all.length - 30)).forEach(x => fs.rmSync(path.join(DATA, 'backups', x), { force: true }));
+  mirror(f);
   return f;
+}
+/* نسخة ثانية برا الجهاز (هارد خارجي، فلاشة، فولدر OneDrive/Google Drive، أو جهاز ثاني على الشبكة) */
+const MIRROR_KEEP = 60;
+function mirrorDir() { const d = meta('backup_dir'); return d ? path.join(d, 'نسخ-منظومة-مستشفى-بيروت') : null; }
+function mirror(f) {
+  const d = mirrorDir(); if (!d || !fs.existsSync(f)) return;
+  try {
+    fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(f, path.join(d, path.basename(f)));
+    const L = fs.readdirSync(d).filter(x => /^hospital-.*\.db$/.test(x)).sort(); L.slice(0, Math.max(0, L.length - MIRROR_KEEP)).forEach(x => fs.rmSync(path.join(d, x), { force: true }));
+    meta('mirror_ok', Date.now()); meta('mirror_err', '');
+  } catch (e) { meta('mirror_err', new Date().toLocaleString('en-GB') + ' — ' + e.message); console.error('mirror', e.message); }
+}
+function backupsInfo() {
+  const B = path.join(DATA, 'backups'), list = fs.readdirSync(B).filter(x => x.endsWith('.db')).sort().reverse().map(x => { const st = fs.statSync(path.join(B, x)); return { f: x, size: st.size, at: st.mtimeMs }; });
+  const d = mirrorDir(); let ml = [];
+  try { if (d && fs.existsSync(d)) ml = fs.readdirSync(d).filter(x => x.endsWith('.db')); } catch (e) {}
+  const drives = process.platform === 'win32' ? 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(L => { try { return fs.existsSync(L + ':\\'); } catch (e) { return false; } }).map(L => L + ':\\') : [];
+  return { list, dir: meta('backup_dir') || '', mirrorOk: +meta('mirror_ok') || 0, mirrorErr: meta('mirror_err') || '', mirrorCount: ml.length, drives, home: os.homedir(), supervised: !!process.env.HOSP_SUPERVISED, local: B };
 }
 setInterval(backup, 24 * 36e5);
 setInterval(() => db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()), 36e5);

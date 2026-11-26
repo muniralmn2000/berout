@@ -206,6 +206,9 @@
   } });
   STAFF.forEach((s, i) => { s.phone = '09' + (1 + i % 5) + String(4410000 + i * 7919).slice(-7); s.badge = 'HSP-' + s.id; s.lic = s.role === 'doctor' || s.role === 'nurse' || s.role === 'lab' || s.role === 'pharm' || s.role === 'er' ? [26, 14, 2, 30, 1, 8, 22, 5, 11, 3, 18, 6][i % 12] : 0; s.bank = ['مصرف الجمهورية', 'المصرف التجاري الوطني', 'مصرف الصحاري', 'مصرف الوحدة'][i % 4]; s.iban = 'LY' + String(83002000 + i * 104729).padStart(10, '0') + String(1000 + i); s.hired = 2014 + (i * 7) % 11; });
   const staff = id => STAFF.find(s => s.id === id);
+  /* موظف بالدور (رئيس الحسابات، المدير العام…) — لو القائمة الحقيقية ما فيهاش، يرجع اسم الوظيفة بدل ما الشاشة تطيح */
+  const ROLE_NAME = { boss: 'المدير العام', admin: 'الإدارة', cash: 'قسم الحسابات', nurse: 'التمريض', doctor: 'الطبيب', lab: 'المختبر', pharm: 'الصيدلية', recep: 'الاستقبال', er: 'الإسعاف', support: 'الخدمات' };
+  const who = (role, i = 0) => (role === 'boss' ? STAFF.find(s => s.title === 'المدير العام') || STAFF.filter(s => s.role === 'admin')[0] : STAFF.filter(s => s.role === role)[i]) || { id: '', name: ROLE_NAME[role] || role, phone: '', dept: ROLE_NAME[role] || '', title: '', role, base: 0 };
 
   /* ===== خدمات البيت: ممرضات وقابلات وعلاج طبيعي وأطباء يجوا للبيت ===== */
   const CARE_SVC = [
@@ -245,5 +248,5 @@
   const partner = id => PARTNERS.find(p => p.id === id);
 
   window.HOSP = HOSP;
-  window.HD = { HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
+  window.HD = { HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
 })();
