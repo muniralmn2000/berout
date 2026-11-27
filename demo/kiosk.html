@@ -75,7 +75,7 @@ document.addEventListener('click', e => {
   if (ds.m === 'pay' || ds.m === 'results') { code = ''; return pad(ds.m === 'pay' ? 'ادفع فاتورتك' : 'اطبع نتيجتك', 'اكتب رقم ملفك الطبي (مثلاً 100245)', ds.m); }
   if (ds.m === 'map') return mapView();
   if (ds.m === 'walk') { mode = 'walk'; $('kb').innerHTML = `<h2>اختار العيادة</h2><p class="s">نعطيك أقرب طبيب متوفر توا</p><div class="depts">${HD.DEPTS.filter(x => x[0] !== 'er').map(([id, n, ic, c]) => `<button data-dept="${id}"><span class="ico ${c}"><i data-lucide="${ic}"></i></span>${n}</button>`).join('')}</div><button class="back2" data-m="home"><i data-lucide="arrow-right"></i>رجوع</button>`; return UI.icons(); }
-  if (ds.dept) { const D = HD.DOCTORS.find(x => x.dept === ds.dept); const b = AB.update(d => { const x = AB.book(d, { mrn: HD.PATIENTS[Math.floor(Math.random() * HD.PATIENTS.length)].mrn, doctor: D.id, source: 'kiosk' }); AB.checkin(d, x.id, 'الكشك'); return x; }); return ticket(b); }
+  if (ds.dept) { const D = HD.DOCTORS.find(x => x.dept === ds.dept); const b = AB.update(d => { const mrn = AB.newMrn ? AB.newMrn(d) : 'K' + Date.now().toString(36); d.guests[mrn] = { mrn, name: 'مراجع من الكشك', phone: '', age: '', sex: '', insurer: 'cash', allergies: [], chronic: [], guest: true, kiosk: true, registered: Date.now() }; const x = AB.book(d, { mrn, doctor: D.id, source: 'kiosk' }); AB.checkin(d, x.id, 'الكشك'); return x; }); return ticket(b); }
   if (ds.k) { if (ds.k === 'del') code = code.slice(0, -1); else if (ds.k !== 'ok') code = (code + ds.k).slice(0, 10);
     if (ds.k !== 'ok') { $('disp').textContent = code || '—'; return; }
     const d = AB.read();

@@ -175,6 +175,9 @@
   const dateLabel = t => { const k = todayKey(t); if (k === todayKey()) return 'اليوم'; if (k === todayKey(Date.now() + 864e5)) return 'بكرة'; const x = new Date(t); return `${dayName(t)} ${x.getDate()}/${x.getMonth() + 1}`; };
   const patName = (d, mrn) => person(d, mrn).name;
   const person = (d, mrn) => Object.assign({}, HD.pat(mrn) || (d.guests || {})[mrn] || { mrn, name: 'مريض', age: '', sex: '', insurer: 'cash', allergies: [], chronic: [] }, (d.pedit || {})[mrn] || {});
+  const docFor = (d, mrn, dept) => { d = d || read(); const b = (d.bookings || []).filter(x => x.mrn === mrn && x.doctor && HD.doc(x.doctor) && HD.doc(x.doctor).id === x.doctor).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (b) return b.doctor; const D = (dept && HD.DOCTORS.find(x => x.dept === dept)) || HD.DOCTORS[0]; return D ? D.id : ''; };
+  // كل المرضى: اللي في data.js (يختفوا في التشغيل الفعلي) + اللي اتسجلوا من الاستقبال — أي قائمة اختيار مريض تاخذ منها
+  const allPatients = d => { d = d || read(); const ids = new Set([...((window.HD && HD.PATIENTS) || []).map(p => p.mrn), ...Object.keys(d.guests || {})]); return [...ids].map(m => Object.assign({ phone: '', allergies: [], chronic: [] }, person(d, m))).sort((x, y) => String(x.name).localeCompare(String(y.name), 'ar')); };
 
   /* ===== الفواتير: فاتورة مفتوحة وحدة لكل مريض في اليوم وتتجمع فيها كل الخدمات ===== */
   // رقم المستند التالي (INV-2731، JE-5240…): الجهاز يقترح أكبر رقم + 1، والسيرفر يتأكد إنه ما تكررش ويصلحه لو جهازين اقترحوا نفس الرقم
@@ -847,7 +850,7 @@
 
   // أرقام العرض التجريبي: في التشغيل الفعلي (seeded = live) تصير صفر، والشاشات تعرض الأرقام الحقيقية بس
   const pad0 = n => (read().seeded === 'live' ? 0 : n);
-  window.AB = { newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
+  window.AB = { docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
   seed();
   addEventListener('DOMContentLoaded', () => renderAlert(read()));
   if (document.readyState !== 'loading') renderAlert(read());

@@ -54,10 +54,10 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-let sel = new URLSearchParams(location.search).get('mrn') || HD.ME, tab = 'tl', q = '';
+let sel = new URLSearchParams(location.search).get('mrn') || (AB.read().seeded === 'live' ? (AB.allPatients()[0] || {}).mrn : HD.ME) || HD.ME, tab = 'tl', q = '';
 
 function people(d) {
-  const ids = new Set(HD.PATIENTS.map(p => p.mrn));
+  const ids = new Set(AB.allPatients(d).map(p => p.mrn));
   [d.er.map(e => e.mrn), Object.values(d.beds).map(b => b.mrn), d.dialysis.map(s => s.mrn), d.checkups.map(c => c.mrn)].flat().filter(Boolean).forEach(m => ids.add(m));
   return [...ids].map(m => AB.person(d, m));
 }
@@ -123,7 +123,7 @@ document.addEventListener('click', e => {
   if (t.dataset.tab) { tab = t.dataset.tab; return render(); }
   if (t.id === 'share') return UI.modal('share-2', 't-accent', 'مشاركة الملف', 'لطبيب أو مستشفى من برا', `<p style="font-size:14px;line-height:1.9;margin:0">الرابط المؤقت للطبيب الخارجي يشتغل بعد ما المنظومة تطلع على الإنترنت (مرحلة السحابة).<br>توّا: اضغط «PDF» واطبع الملخص الطبي — عليه QR يتأكد منه الطبيب الثاني إنه صادر من المستشفى.</p>`, '<button class="btn primary" data-x onclick="setTimeout(() => document.getElementById(\'pdf\') && document.getElementById(\'pdf\').click(), 50)"><i data-lucide="file-down"></i>اطبع الملخص PDF</button>');
   if (t.id === 'pdf') { const d = AB.read(), p = AB.person(d, sel), E = events(d, sel).filter(x => !x.future).slice(0, 18);
-    return PDF.doc({ file: 'ملخص-طبي-' + p.mrn + '.pdf', title: 'ملخص الملف الطبي', no: 'EMR-' + p.mrn, party: [['المريض', p.name], ['رقم الملف', p.mrn], ['العمر', p.age + ' سنة'], ['الفصيلة', p.blood || '—'], ['الحساسية', (p.allergies || []).join('، ') || 'لا يوجد'], ['أمراض مزمنة', (p.chronic || []).join('، ') || 'لا يوجد']], table: { head: ['التاريخ', 'الحدث', 'التفاصيل'], rows: E.map(x => [AB.dateLabel(x.at) + ' ' + AB.fmt(x.at), x.t, x.s]) }, sigs: [{ label: 'الطبيب المعالج', name: HD.doc('D01').full }, { label: 'السجلات الطبية', name: HOSP.name }] }); }
+    return PDF.doc({ file: 'ملخص-طبي-' + p.mrn + '.pdf', title: 'ملخص الملف الطبي', no: 'EMR-' + p.mrn, party: [['المريض', p.name], ['رقم الملف', p.mrn], ['العمر', p.age + ' سنة'], ['الفصيلة', p.blood || '—'], ['الحساسية', (p.allergies || []).join('، ') || 'لا يوجد'], ['أمراض مزمنة', (p.chronic || []).join('، ') || 'لا يوجد']], table: { head: ['التاريخ', 'الحدث', 'التفاصيل'], rows: E.map(x => [AB.dateLabel(x.at) + ' ' + AB.fmt(x.at), x.t, x.s]) }, sigs: [{ label: 'الطبيب المعالج', name: HD.doc(AB.docFor(AB.read(), p.mrn)).full }, { label: 'السجلات الطبية', name: HOSP.name }] }); }
 });
 $('q').addEventListener('input', e => { q = e.target.value.trim(); render(); });
 AB.on(render); render();
