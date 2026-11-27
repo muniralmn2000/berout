@@ -27,7 +27,8 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-let tab = 'all', q = '';
+let tab = new URLSearchParams(location.search).get('t') === 'lic' ? 'lic' : 'all', q = '';
+document.querySelectorAll('#tab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
 function render() {
   const d = AB.read(), S = HD.STAFF.filter(s => !q || (s.name + s.dept + s.id).includes(q)), lic = HD.STAFF.filter(s => s.lic && s.lic <= 3);
   UI.kpis($('kpis'), [['users', 't-accent', 'الموظفين', HD.STAFF.length, HD.STAFF.filter(s => s.role === 'doctor').length + ' طبيب • ' + HD.STAFF.filter(s => s.role === 'nurse').length + ' تمريض • ' + HD.STAFF.filter(s => !['doctor', 'nurse'].includes(s.role)).length + ' فنيين وإداريين'], ['banknote', 't-green', 'كتلة الرواتب', Math.round(HR.payAll(d).reduce((s, p) => s + p.net, 0)).toLocaleString('en-US') + '<small>د.ل</small>', 'صافي هذا الشهر'], ['id-card', 't-red', 'رخص تنتهي قريب', lic.length, 'خلال 3 أشهر — التذكير أوتوماتيك'], ['calendar', 't-blue', 'متوسط الخدمة', (HD.STAFF.length ? new Date().getFullYear() - HD.STAFF.reduce((s, x) => s + (+x.hired || new Date().getFullYear()), 0) / HD.STAFF.length : 0).toFixed(1) + '<small>سنة</small>', 'معدل دوران منخفض']]);

@@ -44,6 +44,7 @@ async function load() {
   $('view').innerHTML = (R.live ? '<div class="livebox">✓ المنظومة في التشغيل الفعلي — البيانات اللي تشوفها حقيقية</div>' : '') +
     `<div class="sum"><div><b style="color:#0e7c4a">${c('ok')}</b><small>جاهز</small></div><div><b style="color:#d92d20">${c('bad')}</b><small>لازم يتصلّح قبل التسليم</small></div><div><b style="color:#d97706">${c('warn')}</b><small>يبي انتباه</small></div><div><b style="color:#64748b">${c('todo')}</b><small>ينتظر معلومات من المستشفى</small></div></div>
     <section class="card" style="margin-bottom:18px"><div class="card-h"><h3><i data-lucide="list-checks"></i>قائمة الفحص</h3></div><div>${R.items.map(x => `<div class="ck"><span class="st ${x.st}" title="${NM[x.st]}">${IC[x.st]}</span><div style="flex:1;min-width:0"><b>${esc(x.t)}</b><p>${esc(x.why)}</p>${x.st !== 'ok' && x.fix ? `<div class="fx">← ${esc(x.fix)}</div>` : ''}</div>${x.href ? `<a class="go" href="${esc(x.href)}">افتح</a>` : ''}</div>`).join('')}</div></section>` +
+    `<section class="card" style="margin-bottom:18px"><div class="card-h"><h3><i data-lucide="qr-code"></i>رابط التحقق العام للـ QR</h3></div><div class="card-b"><p style="margin:0 0 8px;font-size:13px;color:#4b5f80;line-height:1.8">فاضي = الـ QR يفتح من داخل شبكة المستشفى بس. بعد ما المنظومة تطلع على الإنترنت حط رابطها هنا (مثلاً https://system.beirut-hospital.ly) — المستندات الجديدة تطلع برابط يفتح من أي مكان.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="pu" dir="ltr" style="flex:1;min-width:240px" placeholder="https://…" value="${esc(R.publicUrl || '')}"><button class="btn primary" id="pus">حفظ</button></div></div></section>` +
     (R.live ? '' : `<section class="gl"><h3>🚀 ابدأ التشغيل الفعلي</h3>
       <p>الخطوة هذي تحوّل المنظومة من العرض للشغل الحقيقي:</p>
       <ul><li class="keep">✓ يتحفظ: الحسابات وكلمات المرور، صلاحيات الأقسام، إعدادات الواتساب والبصمة والكاميرات والتقارير، الحضور الحقيقي للموظفين، سجل العمليات.</li>
@@ -56,6 +57,7 @@ async function load() {
       <input type="text" id="cf" autocomplete="off" placeholder="تشغيل فعلي"><br>
       <button id="go" disabled>ابدأ التشغيل الفعلي</button></section>`);
   UI.icons();
+  $('pus').onclick = async () => { const r = await fetch('/api/admin/public-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: $('pu').value.trim() }) }); const j = await r.json().catch(() => ({})); UI.toast(r.ok ? '✓ انحفظ — الرابط: ' + j.base : '⚠ ' + (j.error || 'ما نجحش')); if (r.ok) load(); };
   const cf = $('cf'); if (cf) { cf.oninput = () => { $('go').disabled = cf.value.trim() !== 'تشغيل فعلي'; }; $('go').onclick = goLive; }
 }
 async function goLive() {

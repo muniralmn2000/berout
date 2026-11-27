@@ -48,14 +48,17 @@
     ['complaints.html', 'شكاوي جديدة ما اتوزعتش', 'inbox', d => N(d, 'feedback', x => x.status === 'new')],
     ['quality.html', 'حوادث سلامة مرضى جديدة', 'shield-alert', d => N(d, 'incidents', x => x.status === 'new'), 1],
     ['infection.html', 'حالات عدوى مفتوحة', 'bug', d => N(d, 'hai', x => x.status === 'open'), 1],
+    ['hr.html?t=lic', 'رخص مزاولة تنتهي خلال شهر أو منتهية', 'id-card', () => (window.HD && HD.STAFF || []).filter(s => s.lic && s.lic <= 1).length, 1],
+    ['certs.html', 'إجازات مرضية طالعة اليوم', 'file-badge', d => N(d, 'medcerts', x => x.kind === 'sick' && !x.revoked && today(x.at))],
     ['archive.html', 'ملفات معارة متأخرة', 'archive', d => N(d, 'arch', x => x.status === 'borrowed' && x.due < Date.now())],
   ];
   // من السيرفر (مش من المخزن): شؤون العاملين
-  let HRX = null, MONX = null;
+  let HRX = null, MONX = null, BKX = null;
   const SRV = [
     ['presence.html', 'أجهزة موظفين تنتظر الاعتماد', 'smartphone', () => HRX && HRX.pendingDevices, 1],
     ['presence.html', 'طلبات وشكاوي الموظفين المفتوحة', 'message-square-text', () => HRX && HRX.openRequests],
     ['monitor.html', 'تنبيهات كاميرات ما حدش استلمها', 'cctv', () => MONX, 1],
+    ['backup.html', 'النسخ الاحتياطي يحتاج انتباه', 'hard-drive', () => BKX, 1],
   ];
 
   let open = false, last = null, first = true;
@@ -160,6 +163,8 @@
     document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K') && canSearch()) { e.preventDefault(); search(); } });
     AB.on(() => render()); render(); setInterval(render, 30000);
     if (UI.can('monitor.html')) { const mn = () => fetch('/api/mon/events').then(r => r.ok ? r.json() : null).then(j => { if (Array.isArray(j)) { MONX = j.filter(e => !e.ack_by).length; render(); } }).catch(() => {}); mn(); setInterval(mn, 60000); }
+    // مدير المنظومة: لو النسخ الاحتياطي ما تحدّثش أو المكان الثاني فشل أو مش محدد
+    if (window.ME && ME.admin) { const bk = () => fetch('/api/admin/backups').then(r => r.ok ? r.json() : null).then(j => { if (j) { const last = j.list[0], ok = last && Date.now() - last.at < 26 * 36e5 && j.dir && !j.mirrorErr && Date.now() - j.mirrorOk < 26 * 36e5; BKX = ok ? 0 : 1; render(); } }).catch(() => {}); bk(); setInterval(bk, 30 * 60000); }
     if (UI.can('presence.html')) { const hr = () => fetch('/api/presence/hr/board').then(r => r.ok ? r.json() : null).then(j => { if (j) { HRX = { pendingDevices: j.pendingDevices, openRequests: j.openRequests }; render(); } }).catch(() => {}); hr(); setInterval(hr, 60000); }
   }
   window.INBOX = { start, compute, search, where, patients, RULES };

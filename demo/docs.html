@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>المستندات الصادرة والتحقق — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.chk{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.chk input{flex:1;min-width:200px;direction:ltr;text-transform:uppercase;letter-spacing:2px;font-weight:700}
+.hint{font-size:12.5px;color:#6b7d99;line-height:1.8}.rv td{opacity:.5}
+.code{font:700 13px monospace;letter-spacing:1px;direction:ltr;display:inline-block}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>المستندات الصادرة والتحقق</h1><p>كل PDF يطلع من المنظومة (فاتورة، قسيمة راتب، نتيجة تحليل، تقرير طبي، إجازة…) يتسجّل هنا برمز. الـ QR اللي عليه يأكد إنه صحيح — ولو انطبع غلط تلغيه من هنا.</p></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="card" style="margin-bottom:18px"><div class="card-h"><h3><i data-lucide="scan-search"></i>تحقق من مستند</h3></div><div class="card-b">
+      <div class="chk"><input class="input" id="code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off"><button class="btn primary" id="go"><i data-lucide="search-check"></i>تحقق</button></div>
+      <p class="hint" id="base"></p></div></section>
+    <section class="card"><div class="card-h"><h3><i data-lucide="files"></i>المستندات اللي طلعت</h3><span class="meta" id="cnt"></span><input class="input end" id="q" placeholder="ابحث بالرمز أو الاسم أو الرقم…" style="width:220px;height:34px"></div><div style="overflow-x:auto" id="list"></div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+let L = [], BASE = '', q = '';
+async function load() {
+  const r = await fetch('/api/docs/list' + (q ? '?q=' + encodeURIComponent(q) : '')); if (!r.ok) { $('list').innerHTML = '<div class="card-b">ما قدرناش نجيبوا القائمة.</div>'; return; }
+  const j = await r.json(); L = j.list; BASE = j.base; render();
+}
+function render() {
+  const t = new Date().toDateString(), today = L.filter(x => new Date(x.at).toDateString() === t);
+  UI.kpis($('kpis'), [['files', 't-accent', 'مستندات اليوم', today.length, 'من قسمك' + (window.ME && (ME.admin || (ME.pages || []).includes('*')) ? ' — وكل الأقسام' : '')], ['scan-line', 't-green', 'مرات التحقق بالـ QR', L.reduce((s, x) => s + (x.checks || 0), 0), 'جهات مسحت الرمز'], ['ban', 't-red', 'ملغية', L.filter(x => x.revoked).length, 'الـ QR يقول «ملغي»'], ['history', 't-blue', 'في القائمة', L.length, 'آخر 300']]);
+  $('base').innerHTML = `رابط التحقق اللي على الـ QR: <b dir="ltr">${esc(BASE)}/v/…</b>${/192\.168|10\.|localhost|172\./.test(BASE) ? '<br>ℹ الرابط هذا يفتح بس من داخل شبكة المستشفى. بعد النقل للسحابة يتحدد رابط عام من «الجاهزية» وأي حد في العالم يقدر يتحقق.' : ''}`;
+  $('cnt').textContent = L.length;
+  $('list').innerHTML = L.length ? `<table class="table"><thead><tr><th>المستند</th><th>الرمز</th><th>القسم</th><th>الوقت</th><th>تحقق</th><th></th></tr></thead><tbody>${L.map(x => `<tr class="${x.revoked ? 'rv' : ''}"><td><b style="font-weight:600">${esc(x.title)}</b><small style="display:block;color:var(--text3);font-size:12px">${esc(x.no || '')}${x.party.length ? ' • ' + esc(x.party.slice(0, 2).map(p => p[1]).join(' • ')) : ''}${x.revoked ? ' • <b style="color:#b42318">ملغي: ' + esc(x.revoked_why || '') + '</b>' : ''}</small></td><td><span class="code">${esc(x.fmt)}</span></td><td><small>${esc(x.uname || x.unit)}</small></td><td><small>${new Date(x.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</small></td><td>${x.checks || 0}</td><td style="white-space:nowrap"><a class="btn sm icon" href="/v/${esc(x.code)}" target="_blank" title="صفحة التحقق"><i data-lucide="external-link"></i></a>${x.revoked ? '' : `<button class="btn sm icon" data-rv="${esc(x.code)}" title="إلغاء"><i data-lucide="ban"></i></button>`}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="card-b hint" style="text-align:center;padding:30px">ما طلع حتى مستند لين توّا — أول ما تطبع PDF من أي شاشة يطلع هنا.</div>';
+  UI.icons();
+}
+let qt; $('q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim(); load(); }, 300); };
+$('code').oninput = e => { let v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); e.target.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v; };
+$('go').onclick = () => { const c = $('code').value.replace(/-/g, ''); if (c.length !== 8) return UI.toast('⚠ الرمز 8 حروف/أرقام (مكتوب تحت الـ QR)'); window.open('/v/' + c, '_blank'); };
+$('code').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-rv]'); if (!b) return;
+  const x = L.find(y => y.code === b.dataset.rv), why = prompt('سبب إلغاء «' + x.title + '»؟ (يظهر لأي حد يمسح الـ QR)', 'انطبع بالغلط'); if (why === null) return;
+  const r = await fetch('/api/docs/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: x.code, why }) }); const j = await r.json().catch(() => ({}));
+  if (!r.ok) return UI.toast('⚠ ' + (j.error || 'ما نجحش'));
+  UI.toast('✓ اتلغى'); load();
+});
+load();
+</script>
+</body>
+</html>

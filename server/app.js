@@ -50,6 +50,7 @@ function unitAccounts() {
     a.pages.add(d.href); d.items.forEach(i => a.pages.add(i[1]));
   }));
   Object.values(out).forEach(a => (EXTRA[a.unit] || []).forEach(p => a.pages.add(p)));
+  Object.values(out).forEach(a => a.pages.add('docs.html')); // كل قسم يشوف المستندات اللي طلعت منه ويلغي الغلط
   // صفحة فيها تبويبات: لو القسم بيته تبويب معيّن، الرابط العام للصفحة يتحول لتبويبه هو (السكرتارية ما تشوفش لوحة المدير)
   Object.values(out).forEach(a => { const [hf, hq] = a.home.split('?'); if (hq && a.pages.has(hf)) { a.pages.delete(hf); a.pages.add(a.home); } });
   out.screens = { unit: 'screens', name: 'شاشات الانتظار والكشك', grp: 'شاشات عامة', home: 'queue.html', pages: new Set(['queue.html', 'kiosk.html']) };
@@ -533,7 +534,13 @@ const handler = async (req, res) => {
     /* ---------- الحضور بالموقع: الموظف ---------- */
     /* ===== المستندات المسجّلة (QR التحقق) ===== */
     if (p === '/api/docs/register' && req.method === 'POST') return send(res, 200, DOCS.register(me, await body(req)));
-    if (p === '/api/docs/revoke' && req.method === 'POST') { const b = await body(req), r = DOCS.revoke(me, b.code, b.why); return send(res, r.error ? 400 : 200, r); }
+    if (p === '/api/docs/revoke' && req.method === 'POST') {
+      const b = await body(req), r = DOCS.revoke(me, b.code, b.why); if (r.error) return send(res, 400, r);
+      // لو المستند تقرير طبي/إجازة، شاشة التقارير تعرف إنه ملغي (حتى لو الإلغاء صار من سجل المستندات)
+      const code = String(b.code || '').replace(/-/g, '').toUpperCase();
+      for (const row of db.prepare("SELECT id, v FROM items WHERE coll='medcerts'").all()) { const v = JSON.parse(row.v); if (v.code === code && !v.revoked) { v.revoked = Date.now(); v.why = String(b.why || '').slice(0, 200); serverOps([{ c: 'medcerts', op: 'put', id: row.id, v }]); } }
+      return send(res, 200, r);
+    }
     if (p === '/api/docs/list') return send(res, 200, { base: DOCS.base(), list: DOCS.list(me, String(url.searchParams.get('q') || '').trim()) });
     /* ===== سجل الموظفين الحقيقي (شؤون العاملين) ===== */
     if (p.startsWith('/api/staff/')) {
@@ -674,6 +681,12 @@ const handler = async (req, res) => {
         setTimeout(() => { try { db.close(); const D = path.join(DATA, 'hospital.db'); ['-wal', '-shm'].forEach(x => fs.rmSync(D + x, { force: true })); fs.copyFileSync(tmp, D); fs.rmSync(tmp, { force: true }); console.log('  ✓ استرجاع النسخة ' + n); } catch (e) { console.error('restore', e.message); } process.exit(75); }, 400);
         return;
       }
+      // رابط التحقق العام (بعد النقل للسحابة) — الـ QR على المستندات الجديدة يستعمله
+      if (p === '/api/admin/public-url' && req.method === 'POST') {
+        const b = await body(req), u = String(b.url || '').trim().replace(/\/+$/, '');
+        if (u && !/^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(u)) return send(res, 400, { error: 'الرابط لازم يبدا بـ https:// مثلاً https://beirut-hospital.ly' });
+        meta('public_url', u); audit(me, 'public-url', '', u || '(شبكة المستشفى)', req); return send(res, 200, { ok: true, base: DOCS.base() });
+      }
       /* ===== الجاهزية للتشغيل الفعلي ===== */
       if (p === '/api/admin/readiness') return send(res, 200, readiness());
       if (p === '/api/admin/go-live' && req.method === 'POST') {
@@ -731,9 +744,11 @@ function readiness() {
   add('wa', 'واتساب الرسمي', I.wa.mode === 'live' && I.wa.hasToken ? 'ok' : 'todo', I.wa.mode === 'live' ? 'مربوط' : 'وضع ' + (I.wa.mode || 'off') + ' — الرسايل ما تطلعش للمرضى', 'حساب Meta Business ورقم مخصص', 'integrations.html');
   add('zk', 'أجهزة البصمة', zkOk.length ? 'ok' : 'todo', zkOk.length ? zkOk.length + ' جهاز معتمد' : 'ما فيش جهاز مربوط — الموظفين يبصموا من التطبيق بس', 'نوع الجهاز من المستشفى', 'integrations.html');
   add('cam', 'الكاميرات', realCams.length ? 'ok' : 'todo', realCams.length ? realCams.length + ' كاميرا حقيقية' : 'مجرّبة على فيديو تجريبي بس', 'روابط RTSP من المستشفى', 'cameras.html');
+  const pubU = meta('public_url');
+  add('qr', 'رابط التحقق من المستندات (QR)', pubU ? 'ok' : 'todo', pubU ? 'عام: ' + pubU : 'الـ QR يفتح بس من داخل شبكة المستشفى (' + DOCS.base() + ')', 'بعد النقل للسحابة حط الرابط العام تحت — جهة العمل أو التأمين يقدروا يتحققوا من أي مكان', 'docs.html');
   add('tg', 'تنبيهات تيليجرام', M.telegram && M.telegram.token ? 'ok' : 'todo', M.telegram && M.telegram.token ? 'مربوط' : 'مش مربوط — التقرير اليومي وتنبيهات الكاميرات ما يوصلوش للموبايل', 'بوت تيليجرام من المستشفى', 'cameras.html');
   const n = k => db.prepare('SELECT COUNT(*) n FROM ' + k).get().n;
-  return { live, items: R, counts: { items: n('items'), presence: n('presence_events'), requests: n('emp_requests'), wa: n('wa_log'), mon: n('mon_events'), pendingDevices: db.prepare("SELECT COUNT(*) n FROM emp_devices WHERE status!='approved'").get().n }, keep: LIVE_KEEP };
+  return { live, publicUrl: meta('public_url') || '', items: R, counts: { items: n('items'), presence: n('presence_events'), requests: n('emp_requests'), wa: n('wa_log'), mon: n('mon_events'), pendingDevices: db.prepare("SELECT COUNT(*) n FROM emp_devices WHERE status!='approved'").get().n }, keep: LIVE_KEEP };
 }
 
 /* ===== النسخ الاحتياطي اليومي ===== */
