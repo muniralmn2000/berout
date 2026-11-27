@@ -82,11 +82,13 @@ document.addEventListener('click', e => {
   if (ds.do) { const [id, act] = ds.do.split(':'), x = items().find(y => y.id === id); DONE[id] = act; UI.save('hosp.exp.done', DONE);
     AB.update(d => AB.log(d, act === 'waste' ? 'trash-2' : act === 'ret' ? 'undo-2' : act === 'first' ? 'arrow-up' : 'bell', `${({ waste: 'إتلاف بمحضر', ret: 'إرجاع للمورد', first: 'أولوية استعمال (FEFO)', renew: 'تذكير/حجز تجديد' })[act]}: ${x.n}`, 'quality'));
     render(); return UI.toast({ waste: 'المحضر انطبع وتسجل — الصنف انسحب من المخزون', ret: 'طلب الإرجاع انبعت للمورد — رصيد دائن', first: 'الصيدلية والأقسام يصرفوا منه أول', renew: 'التذكير انبعت للمسؤول' }[act]); }
+  if (t.id === 'power' && AB.read().seeded === 'live') return;
   if (t.id === 'power') { power = { at: Date.now() }; power.valueOf = () => power.at; t.disabled = true; UI.toast('الكهرباء طاحت — شوف الحرارة تطلع…'); return; }
   if (t.id === 'pdf') { const L = items().filter(x => x.left <= 90); return PDF.doc({ file: 'تقرير-الصلاحية.pdf', title: 'تقرير مراقبة الصلاحية', no: 'EXP-' + new Date().getDate(), table: { head: ['الصنف', 'النوع', 'المكان', 'الكمية', 'باقي (يوم)'], rows: L.map(x => [x.n, CAT[x.c][0], x.where, x.q, x.left]) }, sigs: [{ label: 'مسؤول الجودة', name: 'د. فاطمة الورفلي' }, { label: 'رئيس الصيدلية', name: HD.who('pharm').name }] }); }
 });
 setInterval(drawFR, 1500);
 render();
+if (AB.read().seeded === 'live') { const pw = document.getElementById('power'); if (pw) pw.remove(); }
 </script>
 </body>
 </html>

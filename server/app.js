@@ -308,6 +308,8 @@ const INT = require('./integrations.js')({
 const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* كتالوج الأدوية الحقيقي + جرد أول يوم */
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
+/* الأرشفة الرقمية: الملفات الورقية الممسوحة */
+const SCN = require('./scans.js')({ db, DATA, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* التحقق من المستندات بالـ QR */
 const DOCS = require('./docs.js')({ db, meta, audit: (u, a, c, r) => audit(u, a, c, r), HOSP: HDATA.HOSP || { name: 'المستشفى' }, port: PORT });
 const PRES = require('./presence.js')({
@@ -545,6 +547,15 @@ const handler = async (req, res) => {
       return send(res, 200, r);
     }
     if (p === '/api/docs/list') return send(res, 200, { base: DOCS.base(), list: DOCS.list(me, String(url.searchParams.get('q') || '').trim()) });
+    /* ===== الأرشفة الرقمية (الأرشيف والملف الطبي) ===== */
+    if (p.startsWith('/api/scans/')) {
+      if (!(isMgr(me) || canPage(me, 'archive.html') || canPage(me, 'records.html'))) return send(res, 403, { error: 'للأرشيف والملف الطبي بس' });
+      const sub = p.slice(11);
+      if (sub === 'upload' && req.method === 'POST') { const r = await SCN.upload(req, me, url.searchParams); return send(res, r.error ? 400 : 200, r); }
+      if (sub === 'list') return send(res, 200, { list: SCN.list(url.searchParams.get('mrn')), stats: SCN.stats() });
+      if (sub === 'file') { const x = SCN.file(url.searchParams.get('id')); if (!x) return send(res, 404, { error: 'مش موجود' }); audit(me, 'scan-view', 'scans', x.s.mrn + ' ' + x.s.title, req); res.writeHead(200, { 'Content-Type': x.s.mime, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(x.s.title + '.' + x.s.ext), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return fs.createReadStream(x.f).pipe(res); }
+      return send(res, 404, { error: 'مش موجود' });
+    }
     /* ===== كتالوج الأدوية والجرد (الصيدلية والمخازن) ===== */
     if (p.startsWith('/api/drugs/')) {
       if (!(isMgr(me) || canPage(me, 'pharmacy.html') || canPage(me, 'stores.html'))) return send(res, 403, { error: 'للصيدلية والمخازن بس' });
@@ -780,6 +791,8 @@ function mirror(f) {
   try {
     fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(f, path.join(d, path.basename(f)));
     const L = fs.readdirSync(d).filter(x => /^hospital-.*\.db$/.test(x)).sort(); L.slice(0, Math.max(0, L.length - MIRROR_KEEP)).forEach(x => fs.rmSync(path.join(d, x), { force: true }));
+    // الملفات الممسوحة (أرشيف المرضى) ما تدخلش في ملف القاعدة — تتنسخ وحدها للمكان الثاني (الجديد بس)
+    const SD = path.join(DATA, 'scans'); if (fs.existsSync(SD)) { const MD = path.join(d, 'scans'); fs.mkdirSync(MD, { recursive: true }); for (const x of fs.readdirSync(SD)) if (!fs.existsSync(path.join(MD, x))) fs.copyFileSync(path.join(SD, x), path.join(MD, x)); }
     meta('mirror_ok', Date.now()); meta('mirror_err', '');
   } catch (e) { meta('mirror_err', new Date().toLocaleString('en-GB') + ' — ' + e.message); console.error('mirror', e.message); }
 }

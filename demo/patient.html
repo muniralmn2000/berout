@@ -409,7 +409,7 @@ document.addEventListener('click', e => {
   if (ds.checkin) { const b = AB.update(d => AB.checkin(d, ds.checkin, 'تطبيق المريض')); UI.toast(`تم تسجيل وصولك — رقمك ${b.ticket}`); return render(); }
   if (ds.pay) { AB.update(d => AB.payRequest(d, ds.pay, ds.via, 'تطبيق المريض')); return UI.toast('طلب الدفع وصل الخزينة — أول ما يتأكد يوصلك الإيصال على الواتساب'); }
   if (ds.cancel) { AB.update(d => { const s = d.sos.find(x => x.id === ds.cancel); if (s && s.status === 'new') { s.status = 'cancel'; AB.log(d, 'x', `${s.name} لغى طلب الإسعاف ${s.no}`, 'sos'); } }); return UI.toast('تم إلغاء الطلب'); }
-  if ('call' in ds) return UI.toast('نتصلوا بالمسعف…');
+  if ('call' in ds) { location.href = 'tel:' + (HOSP.hotline || '1415'); return; }
   if (ds.rate) return UI.modal('star', 't-amber', 'قيّم الزيارة', 'رأيك يوصل للإدارة مباشرة', `<div style="display:flex;justify-content:center;gap:6px">${[1, 2, 3, 4, 5].map(k => `<button data-star="${k}"><i data-lucide="star" style="width:34px;height:34px;color:#f59e0b"></i></button>`).join('')}</div>`);
   if (ds.deliver) { AB.update(d => { const r = d.rx.find(x => x.id === ds.deliver); if (r) r.delivery = true; AB.log(d, 'bike', `طلب توصيل دواء للبيت — ${me.name}`, 'pharmacy'); }); return UI.toast('الطلب وصل الصيدلية — المندوب يوصلك خلال ساعة'); }
   if (ds.refill) { AB.update(d => AB.log(d, 'repeat', `طلب تجديد وصفة من التطبيق — ${me.name}`, 'pharmacy')); return UI.toast('طلب التجديد وصل للطبيب — نبلغوك لما تجهز'); }

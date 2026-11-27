@@ -107,7 +107,7 @@ function makeClaim(d, k) {
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-chase],[data-pa],[data-rej],[data-rejgo],[data-pago],[data-stmt],[data-claim],[data-clgo],[data-st],[data-stgo],[data-clpdf],#batch,#xls,#panew'); if (!t || t.disabled) return; const ds = t.dataset;
-  if (ds.chase) return UI.toast('تذكير انبعت لقسم الموافقات في الشركة');
+  if (ds.chase) { let n = 0; AB.update(d => { const p = d.preauth.find(x => x.id === ds.chase); if (!p) return; p.chased = (p.chased || 0) + 1; p.chasedAt = Date.now(); n = p.chased; AB.log(d, 'send', `متابعة موافقة «${p.svc}» مع ${HD.ins(p.ins).name} (مرة ${p.chased})`, 'insurance'); }); return UI.toast(`✓ المتابعة رقم ${n} اتسجلت — كلّم قسم الموافقات في الشركة`); }
   // الموافقة المسبقة: قرار يدوي من قسم التأمين حسب رد الشركة، ويتسجل
   const decide = (id, st, why) => { AB.update(d => { const p = d.preauth.find(x => x.id === id); if (!p || p.st !== 'pending') return; p.st = st; p.status = st; p.done = Date.now(); p.by = me(); if (why) p.why = why; AB.log(d, 'shield-check', `التأمين: ${p.svc} — ${st === 'approved' ? 'موافقة' : 'رفض'} من ${HD.ins(p.ins).name}${why ? ' (' + why + ')' : ''}`, 'insurance'); }); UI.close(); UI.toast(st === 'approved' ? 'الموافقة اتسجلت — الطبيب يقدر يكمّل الإجراء' : 'الرفض اتسجل — الطبيب يرفق تقرير ونعاودوا'); };
   if (ds.pa) { const [id, st] = ds.pa.split(':'); return decide(id, st); }
