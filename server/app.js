@@ -37,11 +37,11 @@ const EXTRA = {
   reception: ['certs.html', 'patients.html', 'access.html', 'messages.html', 'care.html', 'checkups.html', 'queue.html', 'records.html'],
   visitors: ['access.html'], maint: ['devices.html'],
   treasury: ['billing.html', 'payroll.html', 'reports.html'], accounts: ['reports.html', 'billing.html', 'payroll.html'], journal: ['accounting.html'], corp: ['billing.html'], bank: ['accounting.html'], diff: ['billing.html'],
-  stores: ['expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
+  stores: ['stock.html', 'expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
   archive: ['certs.html', 'records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'records.html'], cssd: ['surgery.html'],
   icu: ['records.html', 'medrec.html', 'nursing.html'], ipc: ['lab.html', 'icu.html', 'wards.html'], lab: ['records.html', 'bloodbank.html', 'lab.html?t=rad'], rad: ['lab.html?t=rad'],
   opd: ['certs.html', 'records.html', 'telemed.html', 'followup.html', 'chronic.html', 'physio.html', 'vaccines.html', 'dialysis.html', 'doctors.html'],
-  pharm: ['medrec.html?t=ph', 'chronic.html', 'expiry.html', 'stores.html'], amb: ['ambulance.html', 'er.html'],
+  pharm: ['stock.html', 'medrec.html?t=ph', 'chronic.html', 'expiry.html', 'stores.html'], amb: ['ambulance.html', 'er.html'],
 };
 function unitAccounts() {
   const out = {};
@@ -306,6 +306,8 @@ const INT = require('./integrations.js')({
 /* ===== الحضور والانصراف بالموقع ===== */
 /* سجل الموظفين الحقيقي (ياخذ مكان الأسماء التجريبية في كل المنظومة) */
 const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
+/* كتالوج الأدوية الحقيقي + جرد أول يوم */
+const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* التحقق من المستندات بالـ QR */
 const DOCS = require('./docs.js')({ db, meta, audit: (u, a, c, r) => audit(u, a, c, r), HOSP: HDATA.HOSP || { name: 'المستشفى' }, port: PORT });
 const PRES = require('./presence.js')({
@@ -442,6 +444,7 @@ const handler = async (req, res) => {
         // دخول تجريبي: زر "رجوع للوحة التجارب" على كل شاشة
         // القائمة الحقيقية للموظفين والأطباء تتحقن بعد البيانات الثابتة (الرواتب والحسابات المصرفية بس لشؤون العاملين والمالية)
         if (rel === 'js/data.js' && me) { const P = STF.payload(me.admin || (me.pagesArr || []).includes('*') || ['payroll.html', 'hr.html', 'staff.html'].some(x => canPage(me, x))); if (P) data = Buffer.concat([data, Buffer.from('\n;(function(R){if(!window.HD)return;HD.STAFF.splice(0,HD.STAFF.length,...R.staff);if(R.doctors)HD.DOCTORS.splice(0,HD.DOCTORS.length,...R.doctors);HD.STAFF_REAL=true;var od=HD.doc,os=HD.staff;HD.doc=function(i){return od(i)||{id:i,name:\'طبيب\',full:\'طبيب\',dept:\'int\',title:\'\',fee:0,room:\'—\',days:[],hours:[9,14],pct:0,rating:5,yrs:0};};HD.staff=function(i){return os(i)||null;};})(' + JSON.stringify(P).replace(/</g, '\\u003c') + ');\n')]); }
+        if (rel === 'js/data.js' && me) { const D = DRG.payload(); if (D) data = Buffer.concat([data, Buffer.from(';(function(L){if(window.HD)HD.DRUGS.splice(0,HD.DRUGS.length,...L);HD.DRUGS_REAL=true;})(' + JSON.stringify(D).replace(/</g, '\\u003c') + ');\n')]); }
         if (me && me.as_by && rel.endsWith('.html')) data = Buffer.from(String(data).replace('</body>', BACK_BTN.replace('__NAME__', String(me.name).replace(/[<>&"']/g, '')) + '</body>'));
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
       });
@@ -542,6 +545,15 @@ const handler = async (req, res) => {
       return send(res, 200, r);
     }
     if (p === '/api/docs/list') return send(res, 200, { base: DOCS.base(), list: DOCS.list(me, String(url.searchParams.get('q') || '').trim()) });
+    /* ===== كتالوج الأدوية والجرد (الصيدلية والمخازن) ===== */
+    if (p.startsWith('/api/drugs/')) {
+      if (!(isMgr(me) || canPage(me, 'pharmacy.html') || canPage(me, 'stores.html'))) return send(res, 403, { error: 'للصيدلية والمخازن بس' });
+      const sub = p.slice(11);
+      if (sub === 'list') return send(res, 200, DRG.info());
+      if (sub === 'import' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows) || !b.rows.length) return send(res, 400, { error: 'ما فيش صفوف' }); const r = DRG.importRows(b.rows.slice(0, 5000), !!b.replace, me); return send(res, r.error ? 400 : 200, r); }
+      if (sub === 'demo' && req.method === 'POST') { if (liveNow()) return send(res, 400, { error: 'المنظومة في التشغيل الفعلي — ما ينفعش ترجع للأصناف التجريبية' }); return send(res, 200, DRG.reset(me)); }
+      return send(res, 404, { error: 'مش موجود' });
+    }
     /* ===== سجل الموظفين الحقيقي (شؤون العاملين) ===== */
     if (p.startsWith('/api/staff/')) {
       if (!isHR(me)) return send(res, 403, { error: 'لشؤون العاملين بس' });
@@ -740,7 +752,7 @@ function readiness() {
   const mOk = +meta('mirror_ok') || 0, mDir = meta('backup_dir'), mErr = meta('mirror_err');
   add('backup', 'النسخ الاحتياطي', !lastBk ? 'bad' : mDir && !mErr && Date.now() - mOk < 26 * 36e5 ? 'ok' : mDir && mErr ? 'bad' : 'warn', !lastBk ? 'ما فيش نسخ' : mDir ? (mErr ? 'النسخة الثانية فشلت: ' + mErr : 'كل يوم نسختين: على الجهاز + ' + mDir + ' (آخر وحدة ' + new Date(mOk).toLocaleString('en-GB') + ')') : 'آخر نسخة ' + new Date(lastBk).toLocaleString('en-GB') + ' — ' + bk.length + ' نسخة، كلها على نفس الجهاز', 'حدد مكان ثاني للنسخ (هارد خارجي أو فولدر OneDrive) — لو الجهاز خرب تضيع كل البيانات', 'backup.html');
   add('staff', 'قائمة الموظفين والأطباء الحقيقية', STF.isReal() ? 'ok' : 'todo', STF.isReal() ? 'مفعّلة — ' + HDATA.STAFF.length + ' موظف حقيقي' : 'الأسماء الحالية (' + (HDATA.STAFF || []).length + ' موظف) تجريبية — الرواتب والبصمة والحجز يعتمدوا عليها', 'شؤون العاملين ← سجل الموظفين: لصق من إكسل أو إدخال واحد واحد، وبعدها «فعّل القائمة»', 'staff.html');
-  add('stock', 'جرد الصيدلية والمخازن وبنك الدم', 'todo', live ? 'المخزون يبدا صفر في التشغيل الفعلي — لازم يتدخل الجرد الحقيقي' : 'الكميات الحالية تجريبية — مع التشغيل الفعلي تتصفّر', 'الصيدلي وأمين المخزن يدخلوا الكميات من شاشاتهم أول يوم', 'pharmacy.html');
+  add('stock', 'جرد الصيدلية والمخازن وبنك الدم', DRG.isReal() && meta('stock_counted') ? 'ok' : 'todo', DRG.isReal() && meta('stock_counted') ? 'الأصناف الحقيقية (' + HDATA.DRUGS.length + ' صنف) — آخر جرد ' + new Date(+meta('stock_counted')).toLocaleDateString('en-GB') + ' • بنك الدم يتدخل من شاشته' : live ? 'المخزون يبدا صفر في التشغيل الفعلي — لازم يتدخل الجرد الحقيقي' : 'الأصناف والكميات الحالية تجريبية', 'الصيدلي أو أمين المخزن: «جرد وأصناف الأدوية» ← استيراد من إكسل', 'stock.html');
   add('wa', 'واتساب الرسمي', I.wa.mode === 'live' && I.wa.hasToken ? 'ok' : 'todo', I.wa.mode === 'live' ? 'مربوط' : 'وضع ' + (I.wa.mode || 'off') + ' — الرسايل ما تطلعش للمرضى', 'حساب Meta Business ورقم مخصص', 'integrations.html');
   add('zk', 'أجهزة البصمة', zkOk.length ? 'ok' : 'todo', zkOk.length ? zkOk.length + ' جهاز معتمد' : 'ما فيش جهاز مربوط — الموظفين يبصموا من التطبيق بس', 'نوع الجهاز من المستشفى', 'integrations.html');
   add('cam', 'الكاميرات', realCams.length ? 'ok' : 'todo', realCams.length ? realCams.length + ' كاميرا حقيقية' : 'مجرّبة على فيديو تجريبي بس', 'روابط RTSP من المستشفى', 'cameras.html');

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>جرد وأصناف الأدوية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.st-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-radius:16px;padding:14px 18px;margin-bottom:16px;font-size:14px;font-weight:600}
+.st-bar.demo{background:#fff7e6;color:#8a5300}.st-bar.real{background:#e7f7ee;color:#0e7c4a}
+.hint{font-size:12.5px;color:#6b7d99;line-height:1.8}.cols{font-size:12px;background:#f5f8fc;border-radius:10px;padding:8px 10px;line-height:1.9;color:#33476b}
+textarea.input{height:170px;padding:10px;font:13px/1.6 monospace;direction:ltr;text-align:left;width:100%}
+.low{color:#b42318;font-weight:700}.mid{color:#b45309;font-weight:700}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page">
+    <header class="ph"><div><h1>جرد وأصناف الأدوية</h1><p>الأصناف الحقيقية للمستشفى وجرد أول يوم — منها تطلع الأدوية في وصفات الأطباء، ومخزون الصيدلية، والمخازن، وتنبيهات النقص والصلاحية</p></div>
+      <div class="end"><input class="input" id="q" placeholder="ابحث عن صنف…" style="width:180px;height:36px"><button class="btn" id="tpl"><i data-lucide="download"></i>نموذج إكسل</button><button class="btn primary" id="imp"><i data-lucide="file-spreadsheet"></i>استيراد الجرد من إكسل</button></div></header>
+    <div id="bar"></div>
+    <section class="kpis" id="kpis"></section>
+    <section class="card"><div class="card-h"><h3><i data-lucide="package-search"></i>الأصناف</h3><span class="meta" id="cnt"></span></div><div style="overflow-x:auto" id="list"></div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+UI.sidebar($('side'));
+let I = null, q = '', ROWS = [];
+const COLS = [['name', 'اسم الصنف', 'name'], ['form', 'الشكل', 'form'], ['price', 'سعر البيع', 'price'], ['stock', 'كمية الصيدلية', 'pharmacy'], ['store', 'كمية المخزن الرئيسي', 'store'], ['min', 'الحد الأدنى', 'min'], ['exp', 'تاريخ الصلاحية', 'expiry'], ['batch', 'رقم التشغيلة', 'batch']];
+async function load() { const r = await fetch('/api/drugs/list'); if (!r.ok) { $('list').innerHTML = '<div class="card-b">الشاشة هذي للصيدلية والمخازن بس.</div>'; return; } I = await r.json(); render(); }
+function render() {
+  const ph = Object.fromEntries((I.pharm || []).map(x => [x.name, x.stock])), main = (I.stores || {}).main || {};
+  const L = I.list.filter(x => !q || x.name.includes(q)), low = I.list.filter(x => (ph[x.name] || 0) < x.min), exp = I.list.filter(x => x.exp <= 3);
+  $('bar').innerHTML = I.real ? `<div class="st-bar real"><i data-lucide="badge-check"></i>الأصناف الحقيقية مفعّلة — ${I.list.length} صنف • آخر جرد ${I.counted ? new Date(I.counted).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</div>`
+    : `<div class="st-bar demo"><i data-lucide="info"></i>المنظومة توّا تستعمل ${I.list.length} صنف تجريبي. استورد ملف أصناف المستشفى وكمياتها — الوصفات والصيدلية والمخازن يتحولوا عليه وحدهم.</div>`;
+  UI.kpis($('kpis'), [['pill', 't-accent', 'الأصناف', I.list.length, I.real ? 'حقيقية' : 'تجريبية'], ['package-x', 't-red', 'تحت الحد الأدنى', low.length, 'في الصيدلية'], ['calendar-x', 't-amber', 'تنتهي خلال 3 أشهر', exp.length, 'تطلع في مراقبة الصلاحية'], ['banknote', 't-green', 'قيمة مخزون الصيدلية', Math.round(I.list.reduce((s, x) => s + (ph[x.name] || 0) * (x.price || 0), 0)).toLocaleString('en-US') + '<small>د.ل</small>', 'بسعر البيع']]);
+  $('cnt').textContent = L.length + ' صنف';
+  $('list').innerHTML = `<table class="table"><thead><tr><th>الصنف</th><th>السعر</th><th>الصيدلية</th><th>المخزن الرئيسي</th><th>الحد الأدنى</th><th>الصلاحية</th></tr></thead><tbody>${L.map(x => { const s = ph[x.name] || 0; return `<tr><td><b style="font-weight:600">${esc(x.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${esc(x.form)}${x.batch ? ' • تشغيلة ' + esc(x.batch) : ''}</small></td><td>${x.price}</td><td class="${s < x.min ? 'low' : s < x.min * 1.5 ? 'mid' : ''}">${s}</td><td>${main[x.name] || 0}</td><td>${x.min}</td><td class="${x.exp <= 3 ? 'low' : ''}">${x.expDate || ''}${x.expDate ? ' — ' : ''}${x.exp} شهر</td></tr>`; }).join('')}</tbody></table>`;
+  UI.icons();
+}
+function parse(txt) {
+  const lines = txt.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim()); if (!lines.length) return [];
+  const sep = lines[0].includes('\t') ? '\t' : lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+  const split = l => { const o = []; let c = '', qq = false; for (const ch of l) { if (ch === '"') qq = !qq; else if (ch === sep && !qq) { o.push(c); c = ''; } else c += ch; } o.push(c); return o.map(x => x.trim()); };
+  const head = split(lines[0]), nz = h => h.replace(/[\s_]/g, '').toLowerCase();
+  const idx = COLS.map(([k, ar, en]) => head.findIndex(h => nz(h) === nz(ar) || nz(h) === nz(en) || nz(h) === k || (k === 'name' && /اسم|الصنف|الدواء/.test(h)) || (k === 'exp' && /صلاحي|انتهاء|exp/i.test(h)) || (k === 'stock' && /الصيدلي/.test(h)) || (k === 'store' && /المخزن/.test(h)) || (k === 'price' && /سعر/.test(h)) || (k === 'min' && /الحد|أدنى|ادنى/.test(h)) || (k === 'batch' && /تشغيل|batch|lot/i.test(h))));
+  const hasHead = idx[0] >= 0, I2 = hasHead ? idx : COLS.map((_, i) => i);
+  return (hasHead ? lines.slice(1) : lines).map(l => { const c = split(l), o = {}; COLS.forEach(([k], i) => { if (I2[i] >= 0 && c[I2[i]] !== undefined && c[I2[i]] !== '') o[k] = c[I2[i]]; }); return o; }).filter(o => o.name);
+}
+function importModal() {
+  ROWS = [];
+  UI.modal('file-spreadsheet', 't-green', 'استيراد الأصناف والجرد', 'افتح ملف الجرد في إكسل ← ظلّل الجدول مع العناوين ← نسخ ← الصق هنا، أو اختار الملف نفسه', `
+    <div class="cols"><b>الأعمدة:</b> ${COLS.map(c => c[1]).join(' • ')}<br><span class="hint">اسم الصنف بس إجباري. الصلاحية تنكتب تاريخ (2027-06 أو 30/06/2027). الكمية اللي ما تنكتبش تبقى زي ما هي.</span></div>
+    <textarea class="input" id="paste" placeholder="الصق هنا…" style="margin-top:10px"></textarea>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><label class="btn sm"><i data-lucide="upload"></i>أو اختار ملف إكسل<input type="file" id="fl" accept=".xlsx,.xls,.csv,.txt" hidden></label><span id="pv" class="hint"></span></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="repl" ${I.real ? '' : 'checked'}> القائمة هذي هي كل أصناف المستشفى (تمسح الأصناف القديمة)</label>`,
+    `<button class="btn primary" id="doimp" disabled><i data-lucide="check"></i>استيراد واعتماد الجرد</button>`);
+  const pv = () => { ROWS = parse($('paste').value); $('pv').innerHTML = ROWS.length ? `✓ لقينا <b>${ROWS.length}</b> صنف — أول واحد: ${esc(ROWS[0].name)}${ROWS[0].stock ? ' (' + esc(ROWS[0].stock) + ')' : ''}` : ''; $('doimp').disabled = !ROWS.length; };
+  $('paste').oninput = pv;
+  $('fl').onchange = async e => { const f = e.target.files[0]; if (!f) return;
+    if (/\.xlsx?$/i.test(f.name)) { try { if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); }); const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true }); $('paste').value = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { FS: '\t', dateNF: 'yyyy-mm-dd' }); pv(); } catch (er) { UI.toast('⚠ ما قدرناش نقروا الملف — احفظه CSV أو انسخ والصق'); } return; }
+    const rd = new FileReader(); rd.onload = () => { $('paste').value = rd.result; pv(); }; rd.readAsText(f, 'utf-8'); };
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('#imp,#tpl,#doimp'); if (!t) return;
+  if (t.id === 'imp') return importModal();
+  if (t.id === 'tpl') { const csv = '﻿' + COLS.map(c => c[1]).join(',') + '\nباراسيتامول 500,أقراص,5,900,3000,200,2027-06,B2311\nأموكسيسيلين 500,كبسولات,18,45,400,80,2026-12,\n'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'نموذج-جرد-الأدوية.csv'; a.click(); return; }
+  if (t.id === 'doimp') {
+    if ($('repl').checked && I.real && !confirm('تمسح الأصناف الحالية (' + I.list.length + ') وتحط القائمة الجديدة بدالها؟')) return;
+    t.disabled = true;
+    const r = await fetch('/api/drugs/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: ROWS, replace: $('repl').checked }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok) { t.disabled = false; return UI.toast('⚠ ' + (j.error || 'ما نجحش')); }
+    $('modal').classList.remove('open'); UI.toast(`✓ ${j.n} صنف — كميات الصيدلية: ${j.pharm} • المخزن: ${j.store}`); if (j.errs.length) alert(j.errs.join('\n'));
+    setTimeout(() => location.reload(), 900);
+  }
+});
+$('q').oninput = e => { q = e.target.value.trim(); if (I) render(); };
+load();
+</script>
+</body>
+</html>
