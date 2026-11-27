@@ -104,8 +104,10 @@
 <script>
 const $ = id => document.getElementById(id);
 // في التشغيل الفعلي المرضى التجريبيين مش موجودين: التطبيق يحتاج دخول المريض الحقيقي (برقم هاتفه) — لين يتفعّل يطلع شرح بدل شاشة فاضية
-const NOPAT = !HD.pat(HD.ME);
-const ME = HD.ME, me = HD.pat(ME) || { mrn: ME, name: 'مريض', phone: '-' }, FAMILY = HD.PATIENTS.filter(p => p.phone === me.phone);
+// مريض حقيقي داخل بحسابه (رقم الملف + الرمز من الاستقبال) — السيرفر يبعتله ملفه وملفات عيلته بس
+const PM = window.ME && window.ME.patient_mrn;
+const NOPAT = !PM && !HD.pat(HD.ME);
+const ME = PM || HD.ME, me = PM ? Object.assign({ phone: '', age: '', blood: '' }, AB.person(AB.read(), PM)) : (HD.pat(ME) || { mrn: ME, name: 'مريض', phone: '-' }), FAMILY = PM ? AB.allPatients().filter(p => p.mrn === PM || (me.phone && p.phone === me.phone)) : HD.PATIENTS.filter(p => p.phone === me.phone);
 let cur = 'home', flow = null;
 const seenKey = 'hosp.patient.seen';
 const seen = UI.load(seenKey, { res: [] });
@@ -243,12 +245,13 @@ function bills(d) {
 
 /* ===== ملفي ===== */
 function profile(d) {
+  setTimeout(() => { const el = document.getElementById('s-me'); if (PM && el && !document.getElementById('pOut')) { const b = document.createElement('button'); b.id = 'pOut'; b.className = 'btn'; b.style.cssText = 'margin:14px auto;display:flex'; b.innerHTML = 'تسجيل الخروج من التطبيق'; b.onclick = async () => { await fetch('/api/logout', { method: 'POST' }).catch(() => {}); location.replace('/login.html?p=1'); }; el.appendChild(b); } }, 0);
   $('s-me').innerHTML = `<div class="back">ملفي الطبي</div>
-    <div class="m-card" style="padding:16px;display:flex;gap:14px;align-items:center">${UI.av(me.name, 56)}<div><b style="font-size:17px">${me.name}</b><small style="display:block;color:var(--text3)">ملف ${me.mrn} • ${me.age} سنة • ${me.phone}</small></div></div>
+    <div class="m-card" style="padding:16px;display:flex;gap:14px;align-items:center">${UI.av(me.name, 56)}<div><b style="font-size:17px">${me.name}</b><small style="display:block;color:var(--text3)">ملف ${me.mrn}${me.age !== '' && me.age != null ? ' • ' + me.age + ' سنة' : ''}${me.phone ? ' • ' + me.phone : ''}</small></div></div>
     <div class="qa" style="grid-template-columns:repeat(3,1fr)">
       <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الفصيلة</small><b style="display:block;font-size:20px;color:var(--red)">${me.blood}</b></div>
-      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الوزن</small><b style="display:block;font-size:20px">86 <small style="font-size:12px">كجم</small></b></div>
-      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الضغط</small><b style="display:block;font-size:20px">128/82</b></div>
+      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الوزن</small><b style="display:block;font-size:20px">${PM ? (me.weight ? me.weight + ' <small style="font-size:12px">كجم</small>' : '—') : '86 <small style="font-size:12px">كجم</small>'}</b></div>
+      <div class="m-card" style="padding:12px;text-align:center"><small class="muted">الضغط</small><b style="display:block;font-size:20px">${PM ? (me.bp || '—') : '128/82'}</b></div>
     </div>
     <div class="m-card"><div class="res"><span class="ico t-red"><i data-lucide="triangle-alert"></i></span><div><b>الحساسية</b><small>${me.allergies.join('، ') || 'لا يوجد'}</small></div></div><div class="res"><span class="ico t-amber"><i data-lucide="activity"></i></span><div><b>الأمراض المزمنة</b><small>${me.chronic.join('، ')}</small></div></div><div class="res"><span class="ico t-green"><i data-lucide="syringe"></i></span><div><b>التطعيمات</b><small>الإنفلونزا الموسمية — أكتوبر 2026</small></div></div></div>
     <div class="m-sec">العائلة على نفس الحساب</div>
@@ -369,7 +372,7 @@ function homeFlow() {
 }
 
 function render() {
-  if (NOPAT) { document.body.innerHTML = '<div style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:IBM Plex Sans Arabic,Tahoma,sans-serif;background:#eef3f9;direction:rtl"><div style="max-width:420px;background:#fff;border-radius:22px;padding:28px;text-align:center;box-shadow:0 12px 30px rgba(10,31,68,.08);line-height:1.9;color:#33476a"><div style="font-size:40px">📱</div><h2 style="color:#0a1f44;margin:6px 0">تطبيق المريض</h2><p>المنظومة في التشغيل الفعلي، وتطبيق المريض يتفعّل لما يتربط دخول المرضى برقم الهاتف.</p><p style="font-size:13px;color:#6b7d99">للحجز وطلب الإسعاف توّا: الاستقبال، أو خط الطوارئ ' + (HOSP.hotline || '') + '</p></div></div>'; return; }
+  if (NOPAT) { document.body.innerHTML = '<div style="min-height:100vh;display:grid;place-items:center;padding:24px;font-family:IBM Plex Sans Arabic,Tahoma,sans-serif;background:#eef3f9;direction:rtl"><div style="max-width:420px;background:#fff;border-radius:22px;padding:28px;text-align:center;box-shadow:0 12px 30px rgba(10,31,68,.08);line-height:1.9;color:#33476a"><div style="font-size:40px">📱</div><h2 style="color:#0a1f44;margin:6px 0">تطبيق المريض</h2><p>ادخل برقم ملفك والرمز اللي عطاك الاستقبال.</p><p><a href="/login.html?p=1" style="display:inline-block;background:#0a1f44;color:#fff;border-radius:12px;padding:10px 22px;text-decoration:none;font-weight:700">دخول المريض</a></p><p style="font-size:13px;color:#6b7d99">للحجز وطلب الإسعاف توّا: الاستقبال، أو خط الطوارئ ' + (HOSP.hotline || '') + '</p></div></div>'; return; }
   const d = AB.read();
   if (!flow) { if (cur === 'home') home(d); if (cur === 'appts') appts(d); if (cur === 'results') results(d); if (cur === 'bills') bills(d); if (cur === 'me') profile(d); }
   const nr = d.orders.filter(o => o.mrn === ME && o.status === 'ready' && !seen.res.includes(o.id)).length;

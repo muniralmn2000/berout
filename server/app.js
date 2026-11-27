@@ -110,7 +110,7 @@ function userOf(req) {
 const testingOn = () => { const r = db.prepare("SELECT v FROM meta WHERE k='testing'").get(); return !!r && r.v === 'on'; };
 const isMgr = u => !!u && (u.admin || (u.pagesArr || []).includes('*')); // يشوف كل شي (المدير العام، التقنية، الحساب الأعلى)
 const BACK_BTN = '<div id="as-back" style="position:fixed;top:10px;left:10px;z-index:99999;display:flex;gap:6px;align-items:center;background:#7c2d12;color:#fff;border-radius:14px;padding:6px 6px 6px 12px;font:600 13px \'IBM Plex Sans Arabic\',Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)">🧪 تجربة: __NAME__<button onclick="fetch(\'/api/as-back\',{method:\'POST\'}).then(r=>r.json()).then(j=>location.replace(j.go||\'/\'))" style="border:0;border-radius:10px;background:#fff;color:#7c2d12;font:700 12.5px inherit;font-family:inherit;padding:6px 10px;cursor:pointer">↩ رجوع للوحة التجارب</button></div>';
-const pub = u => ({ id: u.id, staff_id: u.staff_id || null, doctor_id: u.doctor_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, super: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
+const pub = u => ({ id: u.id, patient_mrn: u.patient_mrn || null, staff_id: u.staff_id || null, doctor_id: u.doctor_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, super: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
 const TABBED = { 'finance.html': 'tr', 'director.html': 'dash', 'security.html': 'sec', 'support.html': 'it', 'lab.html': 'lab', 'medrec.html': 'rec' };
 function canPage(u, file, t) {
   if (u.admin || u.pagesArr.includes('*')) return true;
@@ -285,7 +285,8 @@ function guard(me, ops) {
 const clients = new Set();
 function broadcast(msg) { // كل جهاز يوصله بس اللي من صلاحية حسابه
   for (const c of clients) {
-    let m = msg; if (msg.ops && c.keys) { const ops = msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); }
+    let m = msg;
+    if (msg.ops && c.pm) { const ops = PAT.filterOps(c.pm, msg.ops); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); } else if (msg.ops && c.keys) { const ops = msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); }
     try { c.res.write('data: ' + JSON.stringify(m) + '\n\n'); } catch (e) {}
   }
 }
@@ -308,6 +309,8 @@ const INT = require('./integrations.js')({
 const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* كتالوج الأدوية الحقيقي + جرد أول يوم */
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
+/* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
+const PAT = require('./patients.js')({ db, hashPw, audit: (u, a, c, r) => audit(u, a, c, r), HD: HDATA, kv: k => kvOf(k) });
 /* الأرشفة الرقمية: الملفات الورقية الممسوحة */
 const SCN = require('./scans.js')({ db, DATA, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* التحقق من المستندات بالـ QR */
@@ -428,6 +431,17 @@ const handler = async (req, res) => {
       audit(user, 'login', '', '', req);
       return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}` });
     }
+    if (p === '/api/plogin' && req.method === 'POST') {
+      const ip = ipOf(req), f = fails.get('p:' + ip) || { n: 0, until: 0 };
+      if (f.until > Date.now()) return send(res, 429, { error: 'محاولات كثيرة — استنى دقيقة وجرّب' });
+      const b = await body(req), r = PAT.login(b.mrn, b.pin);
+      if (r.error) { f.n++; if (f.n >= 10) { f.until = Date.now() + 60000; f.n = 0; } fails.set('p:' + ip, f); audit(null, 'patient-login-fail', 'patients', String(b.mrn || '').slice(0, 20), req); return send(res, 401, { error: r.error }); }
+      fails.delete('p:' + ip);
+      const token = crypto.randomBytes(32).toString('hex'), days = 30;
+      db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip) VALUES(?,?,?,?,?)').run(token, r.user.id, Date.now(), Date.now() + days * 864e5, ip);
+      db.prepare('UPDATE users SET last_login=? WHERE id=?').run(Date.now(), r.user.id); audit(r.user, 'patient-login', 'patients', r.user.patient_mrn, req);
+      return send(res, 200, { ok: true, home: 'patient.html' }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${days * 86400}` });
+    }
     const me = userOf(req);
     if (p === '/api/logout') { if (me) { db.prepare('DELETE FROM sessions WHERE token=?').run(me.token); audit(me, 'logout', '', '', req); } return send(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' }); }
 
@@ -454,6 +468,7 @@ const handler = async (req, res) => {
 
     /* ---------- كل الـ API بعدها تحتاج دخول ---------- */
     if (!me) return send(res, 401, { error: 'لازم تسجّل دخول' });
+    if (me.patient_mrn && !PAT.API_OK.has(p)) return send(res, 403, { error: 'مش متاح من تطبيق المريض' });
     if (p === '/api/me') return send(res, 200, Object.assign(pub(me), { as_by: me.as_by || null }));
     /* ---------- لوحة التجارب ---------- */
     if (p === '/api/as-back' && req.method === 'POST') {
@@ -466,7 +481,7 @@ const handler = async (req, res) => {
     if (p === '/api/test/list') {
       if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'لوحة التجارب للحساب الأعلى بس' });
       if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
-      return send(res, 200, db.prepare("SELECT username, name, grp, home, staff_id FROM users WHERE active=1 AND admin=0 AND username NOT LIKE 'qa-%' ORDER BY id").all());
+      return send(res, 200, db.prepare("SELECT username, name, grp, home, staff_id FROM users WHERE active=1 AND admin=0 AND patient_mrn IS NULL AND username NOT LIKE 'qa-%' ORDER BY id").all());
     }
     if ((p === '/api/admin/as' || p === '/api/test/as') && req.method === 'POST') {
       if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'لوحة التجارب للحساب الأعلى بس' });
@@ -537,6 +552,12 @@ const handler = async (req, res) => {
       if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.create(me, await body(req, 1e5))); return send(res, 200, EMP.mine(me)); }
     }
     /* ---------- الحضور بالموقع: الموظف ---------- */
+    /* ===== رمز تطبيق المريض (الاستقبال وسجل المرضى) ===== */
+    if (p === '/api/patient-pin' && req.method === 'POST') {
+      if (!(isMgr(me) || canPage(me, 'patients.html') || canPage(me, 'reception.html'))) return send(res, 403, { error: 'للاستقبال بس' });
+      const b = await body(req), r = PAT.issue(String(b.mrn || ''), me); if (r.ok) r.app = (meta('public_url') || DOCS.base().replace(/^http:\/\/([^:/]+):\d+/, 'https://$1:' + HTTPS_PORT)).replace(/\/+$/, '') + '/login.html?p=1'; return send(res, r.error ? 400 : 200, r);
+    }
+    if (p === '/api/patient-pin') { if (!(isMgr(me) || canPage(me, 'patients.html') || canPage(me, 'reception.html'))) return send(res, 403, {}); return send(res, 200, { info: PAT.info(url.searchParams.get('mrn')) }); }
     /* ===== المستندات المسجّلة (QR التحقق) ===== */
     if (p === '/api/docs/register' && req.method === 'POST') return send(res, 200, DOCS.register(me, await body(req)));
     if (p === '/api/docs/revoke' && req.method === 'POST') {
@@ -593,13 +614,14 @@ const handler = async (req, res) => {
       if (sub === 'settings') { if (req.method === 'POST') PRES.saveCfg(await body(req), me); return send(res, 200, Object.assign({ myIp: PRES.clientIp(req) }, PRES.cfg())); }
       if (sub === 'accounts') { if (req.method === 'POST') { const b = await body(req); return send(res, 200, b.reset ? { reset: PRES.resetEmp(String(b.reset), me) } : { created: PRES.makeAccounts(Array.isArray(b.ids) ? b.ids : null, me) }); } return send(res, 200, PRES.accounts()); }
     }
-    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: state(keysOf(me)), hot: { days: HOT_DAYS, final: FINAL } }); }
+    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: me.patient_mrn ? PAT.state(me.patient_mrn) : state(keysOf(me)), hot: { days: HOT_DAYS, final: FINAL } }); }
     if (p === '/api/hist') { const r = hist(keysOf(me), url.searchParams); return send(res, r.error ? (r.status || 400) : 200, r); }
     if (p === '/api/patch' && req.method === 'POST') {
       const { cid, ops, ifVer, seed } = await body(req);
       if (!Array.isArray(ops) || !ops.length) return send(res, 200, { ver: VER });
       if (ifVer !== undefined && ifVer !== VER) return send(res, 409, { error: 'البيانات اتغيرت', ver: VER });
-      const keys = keysOf(me), allowed = ops.filter(o => ACCESS.allowed(keys, o.c)), noPerm = ops.length - allowed.length;
+      const PG = me.patient_mrn ? PAT.guard(me, ops) : null; // المريض: إضافات لملفه هو بس
+      const keys = keysOf(me), allowed = PG ? PG.ok : ops.filter(o => ACCESS.allowed(keys, o.c)), noPerm = ops.length - allowed.length;
       const demoSeed = seed && isMgr(me) && !me.as_by && (kvOf('seeded') || '') !== 'live'; // تجديد بيانات العرض اليومي: يستبدل كل شي، ما يمشيش على قواعد العمل اليومي
       const G = demoSeed ? { ok: allowed, why: [] } : guard(me, allowed), okOps = G.ok, dropped = ops.length - okOps.length, why = G.why.slice();
       if (noPerm) { why.push('بيانات مش من صلاحية حسابك'); audit(me, 'denied-write', [...new Set(ops.filter(o => !allowed.includes(o)).map(o => o.c))].slice(0, 6).join(','), noPerm + ' تغيير مرفوض', req); }
@@ -616,7 +638,7 @@ const handler = async (req, res) => {
     }
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      res.write('retry: 3000\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me) }; clients.add(c); req.on('close', () => clients.delete(c)); return;
+      res.write('retry: 3000\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me), pm: me.patient_mrn || null }; clients.add(c); req.on('close', () => clients.delete(c)); return;
     }
     if (p === '/api/online') return send(res, 200, [...clients].map(c => c.user));
 
@@ -624,7 +646,7 @@ const handler = async (req, res) => {
     if (p.startsWith('/api/admin/')) {
       if (me.as_by) return send(res, 403, { error: 'الإعدادات الحساسة مقفولة في الدخول التجريبي' });
       if (!me.admin) return send(res, 403, { error: 'هذا لمدير المنظومة بس' });
-      if (p === '/api/admin/users') return send(res, 200, db.prepare('SELECT id,username,name,unit,grp,pages,home,admin,active,must_change,last_login,staff_id,doctor_id FROM users ORDER BY id').all().map(u => Object.assign(u, { pages: JSON.parse(u.pages), online: [...clients].some(c => c.uid === u.id) })));
+      if (p === '/api/admin/users') return send(res, 200, db.prepare('SELECT id,username,name,unit,grp,pages,home,admin,active,must_change,last_login,staff_id,doctor_id FROM users WHERE patient_mrn IS NULL ORDER BY id').all().map(u => Object.assign(u, { pages: JSON.parse(u.pages), online: [...clients].some(c => c.uid === u.id) })));
       if (p === '/api/admin/audit') {
         const q = url.searchParams; if (!q.has('limit')) return send(res, 200, db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(Math.min(1000, +q.get('n') || 300)));
         // سجل العمليات بالصفحات: بحث (حساب، عملية، تفاصيل، جهاز) + من/إلى تاريخ

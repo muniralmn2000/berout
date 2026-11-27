@@ -25,29 +25,46 @@ input.en{direction:ltr;text-align:left}
 .go{width:100%;height:54px;margin-top:22px;border:0;border-radius:15px;background:linear-gradient(135deg,#173d7d,#2a6fc4);color:#fff;font:700 17px 'IBM Plex Sans Arabic';cursor:pointer;box-shadow:0 12px 26px rgba(29,95,180,.35)}
 .go:disabled{opacity:.6}
 .err{display:none;margin-top:14px;background:#fdecec;color:#b42318;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}
+.tabs{display:flex;background:#eef3f9;border-radius:14px;padding:4px;margin-bottom:18px}.tabs button{flex:1;height:40px;border:0;border-radius:11px;background:none;font:700 14px 'IBM Plex Sans Arabic';color:#4b5f80;cursor:pointer}.tabs button.on{background:#fff;color:#0a1f44;box-shadow:0 3px 10px rgba(10,31,68,.1)}
+.pin{letter-spacing:10px;text-align:center;font-size:22px;font-weight:700}
 .foot{margin-top:18px;text-align:center;font-size:12px;color:#8a9bb5}
 </style>
 </head>
 <body>
 <form class="box" id="f" autocomplete="on">
   <div class="brand"><img src="img/logo-full.jpg" alt=""><div><b>Beirut Hospital</b><small>منظومة مستشفى بيروت الإلكترونية</small></div></div>
+  <div class="tabs"><button type="button" class="on" data-m="st">موظف</button><button type="button" data-m="pt">مريض</button></div>
+  <div id="stBox">
   <h1>تسجيل الدخول</h1>
   <p class="s">ادخل بحساب قسمك — كل قسم يشوف شاشاته وشغله</p>
   <label for="u">اسم المستخدم</label>
   <input id="u" class="en" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
   <label for="p">كلمة المرور</label>
   <div class="pw"><input id="p" class="en" type="password" name="password" autocomplete="current-password" required><button type="button" id="sh">إظهار</button></div>
+  </div>
+  <div id="ptBox" style="display:none">
+  <h1>تطبيق المريض</h1>
+  <p class="s">مواعيدك ونتائجك وفواتيرك وزر الإسعاف — برقم ملفك والرمز اللي عطاك الاستقبال</p>
+  <label for="pm">رقم الملف</label>
+  <input id="pm" class="en" inputmode="numeric" autocomplete="username" placeholder="مثلاً 100701">
+  <label for="pp">الرمز (6 أرقام)</label>
+  <input id="pp" class="en pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+  </div>
   <button class="go" id="go">دخول</button>
   <div class="err" id="err"></div>
-  <p class="foot">نسيت كلمة المرور؟ كلّم مدير المنظومة (تقنية المعلومات)</p>
+  <p class="foot" id="ft">نسيت كلمة المرور؟ كلّم مدير المنظومة (تقنية المعلومات)</p>
 </form>
 <script>
 const $ = id => document.getElementById(id);
 $('sh').onclick = () => { const p = $('p'); p.type = p.type === 'password' ? 'text' : 'password'; $('sh').textContent = p.type === 'password' ? 'إظهار' : 'إخفاء'; };
-$('u').focus();
+let MODE = new URLSearchParams(location.search).get('p') ? 'pt' : 'st';
+function setMode(m) { MODE = m; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('stBox').style.display = m === 'st' ? '' : 'none'; $('ptBox').style.display = m === 'pt' ? '' : 'none'; $('u').required = $('p').required = m === 'st'; $('ft').textContent = m === 'st' ? 'نسيت كلمة المرور؟ كلّم مدير المنظومة (تقنية المعلومات)' : 'ما عندكش رمز أو نسيته؟ الاستقبال يعطيك رمز جديد في دقيقة'; $('err').style.display = 'none'; (m === 'st' ? $('u') : $('pm')).focus(); }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+setMode(MODE);
 $('f').onsubmit = async e => {
   e.preventDefault(); $('go').disabled = true; $('err').style.display = 'none';
   try {
+    if (MODE === 'pt') { const r = await fetch('/api/plogin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mrn: $('pm').value.trim(), pin: $('pp').value.trim() }) }), j = await r.json(); if (!r.ok) throw new Error(j.error || 'ما نجحش الدخول'); return location.replace('/patient.html'); }
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: $('u').value, pw: $('p').value }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'ما نجحش الدخول');

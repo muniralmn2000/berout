@@ -184,7 +184,7 @@
   const nextNo = (list, prefix, base) => { let max = base; for (const x of list || []) { const s = String((x && (x.no || x.id)) || ''); if (s.startsWith(prefix)) { const n = +s.slice(prefix.length); if (Number.isFinite(n) && n > max) max = n; } } return prefix + (max + 1); };
   const invNo = i => i.no || i.id;
   // رقم ملف مريض جديد: الرقم اللي بعد أكبر رقم (كان عشوائي من 4 أرقام ← مريضين ياخذوا نفس الرقم وواحد يمسح الثاني). السيرفر يرفض لو اتسجل رقم مستخدم لمريض ثاني
-  const newMrn = (d, pre) => { pre = pre || ''; let max = pre ? 1000 : 100700; for (const k of Object.keys(d.guests || {}).concat((HD.PATIENTS || []).map(p => p.mrn))) { if (pre ? String(k).startsWith(pre) : /^d+$/.test(k)) { const n = +String(k).slice(pre.length); if (Number.isFinite(n) && n > max) max = n; } } return pre + (max + 1); }; // الفواتير القديمة رقمها في id، الجديدة في no
+  const newMrn = (d, pre) => { pre = pre || ''; let max = pre ? 1000 : 100700; for (const k of Object.keys(d.guests || {}).concat((HD.PATIENTS || []).map(p => p.mrn))) { if (pre ? String(k).startsWith(pre) : /^\d+$/.test(k)) { const n = +String(k).slice(pre.length); if (Number.isFinite(n) && n > max) max = n; } } return pre + (max + 1); }; // الفواتير القديمة رقمها في id، الجديدة في no
   function charge(d, mrn, name, amt, kind) {
     let inv = d.invoices.find(i => i.mrn === mrn && i.status === 'open' && todayKey(i.at) === todayKey());
     if (!inv) { inv = { id: uid('INV'), no: nextNo(d.invoices, 'INV-', 2600), mrn, at: Date.now(), items: [], status: 'open', insurer: person(d, mrn).insurer || 'cash' }; d.invoices.push(inv); }
