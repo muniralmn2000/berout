@@ -141,7 +141,7 @@
   const close = () => { const m = document.getElementById('modal'); if (m) m.classList.remove('open'); };
   // أول مرة البيانات تتجهز تتحفظ وحدها، باش كل الصفحات (والمساعد الذكي) يشوفوا نفس الأرقام
   // إعدادات الجهاز نفسه (أي سرير هذا التابلت، أي قسم هذي الممرضة) تبقى على الجهاز — والباقي كله في قاعدة البيانات المشتركة
-  const LOCAL_KEYS = ['hosp.room.bed', 'hosp.nurse.ward', 'hosp.mar.me', 'hosp.nurse.pro', 'hosp.tele.doc', 'hosp.clinic.doc']; // إعدادات الجهاز نفسه (ما تتشاركش بين الأجهزة)
+  const LOCAL_KEYS = ['hosp.patient.seen', 'hosp.room.bed', 'hosp.nurse.ward', 'hosp.mar.me', 'hosp.nurse.pro', 'hosp.tele.doc', 'hosp.clinic.doc']; // إعدادات الجهاز نفسه (ما تتشاركش بين الأجهزة)
   const shared = k => window.AB && !LOCAL_KEYS.includes(k) && !String(k).startsWith('hosp.dev.');
   // التشغيل الفعلي: القيم الافتراضية التجريبية ما ترجعش — السجلات تبدا فاضية، والمخزون والعدّادات صفر لين يتدخل الجرد الحقيقي
   const zero = v => Array.isArray(v) ? v.map(zero) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, zero(b)])) : typeof v === 'number' ? 0 : v;

@@ -315,7 +315,7 @@
     if (to === 'enroute') { const m = Math.max(3, Math.round(dist([st.x, st.y], [s.x, s.y]) / SPEED + 2)); s.leg = { fx: st.x, fy: st.y, tx: s.x, ty: s.y, t0: now, dur: DUR.go, mins: m }; s.enroute = now; }
     if (to === 'onscene') { st.x = s.x; st.y = s.y; s.onscene = now; s.leg = null; }
     if (to === 'transport') {
-      s.vitals = s.vitals || (extra && extra.vitals) || { hr: 112, bp: '150/95', spo2: 93, rr: 22, gcs: 15, temp: 37.4 };
+      s.vitals = s.vitals || (extra && extra.vitals) || (d.seeded === 'live' ? null : { hr: 112, bp: '150/95', spo2: 93, rr: 22, gcs: 15, temp: 37.4 });
       s.triage = (extra && extra.triage) || s.triage || 2; s.dx = (extra && extra.dx) || s.dx || s.reason;
       s.leg = { fx: s.x, fy: s.y, tx: HD.HOSP_POS[0], ty: HD.HOSP_POS[1], t0: now, dur: DUR.back, mins: Math.max(3, Math.round(dist([s.x, s.y], HD.HOSP_POS) / SPEED + 2)) }; s.transport = now;
       if (!d.er.some(e => e.sos === s.id)) d.er.push({ id: uid('ER'), sos: s.id, mrn: s.mrn, name: s.name, age: (HD.pat(s.mrn) || {}).age || '', complaint: s.dx, triage: s.triage, vitals: s.vitals, at: now, status: 'incoming', src: 'ambulance', unit: s.unit });
