@@ -28,7 +28,7 @@
   <aside class="side" id="side"></aside>
   <main class="page">
     <header class="ph"><div><h1>الصيدلية والمخزن</h1><p>الوصفات الإلكترونية من الأطباء، والصرف يخصم من المخزون ويضيف للفاتورة، وتنبيه الصلاحية والنواقص</p></div>
-      <div class="end"><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>جرد Excel</button><button class="btn primary" id="po"><i data-lucide="truck"></i>طلب شراء للنواقص</button></div></header>
+      <div class="end"><button class="btn" id="xls"><i data-lucide="file-spreadsheet"></i>جرد Excel</button><button class="btn primary" id="direct"><i data-lucide="pill"></i>صرف لمريض</button><button class="btn" id="po"><i data-lucide="truck"></i>طلب شراء للنواقص</button></div></header>
     <section class="kpis" id="kpis"></section>
     <section class="grid2">
       <div class="card"><div class="card-h"><h3><i data-lucide="file-text"></i>الوصفات</h3><div class="end"><div class="seg" id="flt"><button class="on" data-f="open">للصرف</button><button data-f="done">صُرفت اليوم</button></div></div></div><div id="rxs" style="max-height:640px;overflow:auto"></div></div>
@@ -40,6 +40,9 @@
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 let flt = 'open';
+function pickHtml(id) { return '<div class="field"><label>المريض</label><input class="input" id="' + id + '" list="' + id + 'L" data-must placeholder="اكتب الاسم أو رقم الملف…" autocomplete="off"><datalist id="' + id + 'L">' + AB.allPatients().map(p => '<option value="' + UI.esc(p.mrn) + ' — ' + UI.esc(p.name) + '">').join('') + '</datalist></div>'; }
+function pickVal(id) { const v = (document.getElementById(id) || {}).value || '', m = v.split(' — ')[0].trim(); return AB.allPatients().find(p => p.mrn === m || p.name === v.trim()) || null; }
+
 let S = UI.load('hosp.pharm.stock', () => HD.DRUGS.map(x => Object.assign({}, x)));
 const drug = n => S.find(x => x.name === n) || { price: 10, stock: 99, min: 0, exp: 12 };
 function render() {
@@ -58,7 +61,9 @@ function render() {
   UI.icons();
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-f],[data-ready],[data-give],[data-lbl],#po,#xls'); if (!t) return;
+  const t = e.target.closest('[data-f],[data-ready],[data-give],[data-lbl],[data-dgo],#direct,#po,#xls'); if (!t) return;
+  if (t.id === 'direct') return UI.modal('pill', 't-green', 'صرف لمريض', 'أدوية بدون وصفة طبيب — تطلع في قائمة الصرف وتنزل على فاتورة المريض لما تتصرف', pickHtml('dpP') + '<div class="grid2" style="gap:10px"><div class="field"><label>الدواء</label><select class="input" id="dpD">' + S.map(x => '<option value="' + UI.esc(x.name) + '"' + (x.stock < 1 ? ' disabled' : '') + '>' + UI.esc(x.name) + ' — متوفر ' + x.stock + '</option>').join('') + '</select></div><div class="field"><label>الكمية</label><input class="input" id="dpQ" inputmode="numeric" value="1"></div></div><div class="field"><label>طريقة الاستعمال</label><input class="input" id="dpU" placeholder="مثلاً: حبة كل 8 ساعات بعد الأكل"></div>', '<button class="btn primary" data-dgo><i data-lucide="check"></i>أضف لقائمة الصرف</button>');
+  if ('dgo' in t.dataset) { const p = pickVal('dpP'), q = Math.max(1, parseInt(document.getElementById('dpQ').value, 10) || 1), dr = document.getElementById('dpD').value; if (!p) return UI.toast('⚠ اختار المريض من القائمة'); AB.update(d => { const r = AB.prescribe(d, p.mrn, '', [{ drug: dr, dose: document.getElementById('dpU').value.trim() || '—', qty: q, days: 0 }]); r.source = 'pharmacy'; AB.log(d, 'pill', 'صرف مباشر من الصيدلية: ' + dr + ' × ' + q + ' — ' + p.name, 'pharmacy'); }); UI.close(); flt = 'open'; UI.toast('✓ ' + p.name + ' انضاف لقائمة الصرف — جهّز الدواء وسلّمه'); return render(); }
   if (t.dataset.f) { flt = t.dataset.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
   if (t.dataset.ready) { AB.update(d => { const r = d.rx.find(x => x.id === t.dataset.ready); r.status = 'ready'; AB.log(d, 'package-check', `الصيدلية جهزت ${r.no} — ${AB.patName(d, r.mrn)} وصله إشعار`, 'pharmacy'); }); return UI.toast('المريض وصله إشعار إن دواه جاهز'); }
   if (t.dataset.give) { AB.update(d => { const r = d.rx.find(x => x.id === t.dataset.give); r.status = 'done'; r.doneAt = Date.now(); r.items.forEach(i => { const s = drug(i.drug); s.stock = Math.max(0, s.stock - (i.qty || 1)); AB.charge(d, r.mrn, 'دواء: ' + i.drug, s.price * (i.qty || 1), 'pharmacy'); }); AB.log(d, 'pill', `صرف ${r.no} — ${AB.patName(d, r.mrn)}`, 'pharmacy'); }); UI.save('hosp.pharm.stock', S); return UI.toast('انصرفت — المخزون اتحدث والمبلغ في فاتورة المريض'); }

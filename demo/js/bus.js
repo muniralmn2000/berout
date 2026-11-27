@@ -175,7 +175,7 @@
   const dateLabel = t => { const k = todayKey(t); if (k === todayKey()) return 'اليوم'; if (k === todayKey(Date.now() + 864e5)) return 'بكرة'; const x = new Date(t); return `${dayName(t)} ${x.getDate()}/${x.getMonth() + 1}`; };
   const patName = (d, mrn) => person(d, mrn).name;
   const person = (d, mrn) => Object.assign({}, HD.pat(mrn) || (d.guests || {})[mrn] || { mrn, name: 'مريض', age: '', sex: '', insurer: 'cash', allergies: [], chronic: [] }, (d.pedit || {})[mrn] || {});
-  const docFor = (d, mrn, dept) => { d = d || read(); const b = (d.bookings || []).filter(x => x.mrn === mrn && x.doctor && HD.doc(x.doctor) && HD.doc(x.doctor).id === x.doctor).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (b) return b.doctor; const D = (dept && HD.DOCTORS.find(x => x.dept === dept)) || HD.DOCTORS[0]; return D ? D.id : ''; };
+  const docFor = (d, mrn, dept) => { d = d || read(); const b = (d.bookings || []).filter(x => x.mrn === mrn && x.doctor && HD.doc(x.doctor).id === x.doctor).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (b) return b.doctor; const D = (dept && HD.DOCTORS.find(x => x.dept === dept)) || HD.DOCTORS[0]; return D ? D.id : ''; };
   // كل المرضى: اللي في data.js (يختفوا في التشغيل الفعلي) + اللي اتسجلوا من الاستقبال — أي قائمة اختيار مريض تاخذ منها
   const allPatients = d => { d = d || read(); const ids = new Set([...((window.HD && HD.PATIENTS) || []).map(p => p.mrn), ...Object.keys(d.guests || {})]); return [...ids].map(m => Object.assign({ phone: '', allergies: [], chronic: [] }, person(d, m))).sort((x, y) => String(x.name).localeCompare(String(y.name), 'ar')); };
 

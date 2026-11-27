@@ -30,7 +30,8 @@
     { id: 'D13', name: 'د. علي', full: 'د. علي ناصر', dept: 'er', title: 'طبيب طوارئ — وردية', fee: 50, room: 'ER', days: [0, 1, 2, 3, 4, 5, 6], hours: [0, 24], pct: 0, rating: 4.7, yrs: 6 },
     { id: 'D14', name: 'د. منى', full: 'د. منى خليل', dept: 'er', title: 'طبيبة طوارئ — وردية', fee: 50, room: 'ER', days: [0, 1, 2, 3, 4, 5, 6], hours: [0, 24], pct: 0, rating: 4.8, yrs: 5 },
   ];
-  const doc = id => DOCTORS.find(d => d.id === id);
+  // طبيب مش موجود (صرف مباشر من الصيدلية، أو طبيب اتشال من القائمة) — بدل ما الشاشة تطيح
+  const doc = id => DOCTORS.find(d => d.id === id) || { id: '', name: id ? 'طبيب' : 'الصيدلية', full: id ? 'طبيب' : 'صرف مباشر من الصيدلية', dept: 'int', title: '', fee: 0, room: '—', days: [], hours: [9, 14], pct: 0, rating: 5, yrs: 0 };
 
   /* شركات التأمين والجهات المتعاقدة: نسبة التغطية */
   const INSURERS = [
