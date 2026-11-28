@@ -52,7 +52,7 @@
   function sidebar(el, badges = {}) {
     const here = (location.pathname.split('/').pop() || 'index.html') + location.search, M = window.ME;
     const nav = NAV.map(([t, items]) => [t, items.filter(([h]) => can(h))]).filter(([, items]) => items.length);
-    if (M && M.admin) nav.push(['إدارة المنظومة', [['accounts.html', 'key-round', 'الحسابات والصلاحيات'], ['integrations.html', 'plug', 'الربط: واتساب والبصمة'], ['cameras.html', 'cctv', 'الكاميرات والمناطق'], ['testing.html', 'flask-conical', '🧪 لوحة التجارب'], ['backup.html', 'hard-drive', 'النسخ الاحتياطي'], ['golive.html', 'rocket', 'الجاهزية والتشغيل الفعلي']]]);
+    if (M && M.admin) nav.push(['إدارة المنظومة', [['accounts.html', 'key-round', 'الحسابات والصلاحيات'], ['integrations.html', 'plug', 'الربط: واتساب والبصمة'], ['cameras.html', 'cctv', 'الكاميرات والمناطق'], ['testing.html', 'flask-conical', '🧪 لوحة التجارب'], ['backup.html', 'hard-drive', 'النسخ الاحتياطي'], ['catalog.html', 'list-checks', 'القوائم الأساسية (الأسعار والتأمين)'], ['golive.html', 'rocket', 'الجاهزية والتشغيل الفعلي']]]);
     const home = M && !M.admin && !(M.pages || []).includes('*') ? M.home : 'index.html';
     el.innerHTML = `<a class="logo" href="${home}"><span class="lm">${ARCHES}</span><div><b class="lgB">Beirut</b><b class="lgH">Hospital</b><small>${HOSP.name} • #صحتكم_تهمنا</small></div></a>` +
       nav.map(([t, items]) => (t ? `<div class="nav-t">${t}</div>` : '<div style="flex:1"></div>') + items.map(([href, ic, l]) =>

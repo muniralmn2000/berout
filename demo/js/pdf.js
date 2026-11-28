@@ -47,6 +47,9 @@
     const party = o.party ? `<div class="party">${o.party.map(([k, v]) => `<div><em>${esc(k)}</em><b>${esc(v)}</b></div>`).join('')}</div>` : '';
     const tbl = t => `<table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>${t.foot ? `<tfoot>${t.foot.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}</table>`;
     const tables = (o.tables || (o.table ? [o.table] : [])).map(t => (t.title ? `<h3>${esc(t.title)}</h3>` : '') + tbl(t)).join('');
+    // التشغيل الفعلي: أسماء التوقيع التجريبية ما تطلعش — يبقى سطر التوقيع للتوقيع باليد
+    const DEMO_SIG = ['أ. رحاب', 'أ. سميرة', 'أسماء', 'د. حمزة', 'د. فاطمة الورفلي', 'د. فتحي', 'سلوى', 'شيف رمضان', 'عبدالله', 'ممرضة سلوى', 'هدى', 'م. عبدالحكيم الفيتوري', 'الممرضة سلوى'], LIVE = window.AB && AB.read && AB.read().seeded === 'live';
+    if (o.sigs && LIVE) o.sigs = o.sigs.map(s => DEMO_SIG.includes(s.name) ? Object.assign({}, s, { name: '' }) : s);
     const sigs = o.sigs ? `<div class="sigs">${o.sigs.map(s => `<div class="sig">${s.img ? `<img src="${s.img}">` : ''}${esc(s.label)}${s.name ? `<br><b style="color:#0f172a">${esc(s.name)}</b>` : ''}</div>`).join('')}</div>` : '';
     const ver = o.qr || `HSP-DOC:${o.no || ''}:${Date.now().toString(36)}`;
     return `<div class="abdoc ${o.small ? 'small' : ''}"><div class="hd"><span class="lg">${ARCH}</span><div><b>${(window.HOSP||{}).name||'المستشفى'}</b><small>${(window.HOSP||{}).en||''} • ${(window.HOSP||{}).city||''} • ${(window.HOSP||{}).site||''}</small></div>${o.no ? `<div class="no">رقم المستند<br><b>${esc(o.no)}</b><br>${date(o.date)}</div>` : ''}</div>

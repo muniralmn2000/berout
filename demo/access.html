@@ -50,7 +50,7 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-const TEAM = [['عبدالرزاق', 'مرافق ونقل مرضى'], ['منصور', 'مرافق ونقل مرضى'], ['زكية', 'مرافقة كبار السن'], ['أ. هالة', 'مترجمة لغة إشارة (فيديو)']];
+const TEAM = AB.read().seeded === 'live' ? HD.STAFF.filter(s => /مرافق|نقل|خدمات|استقبال/.test((s.dept || '') + ' ' + (s.title || ''))).map(s => [s.name, s.title || s.dept || 'مرافق']) : [['عبدالرزاق', 'مرافق ونقل مرضى'], ['منصور', 'مرافق ونقل مرضى'], ['زكية', 'مرافقة كبار السن'], ['أ. هالة', 'مترجمة لغة إشارة (فيديو)']];
 function render() {
   const d = AB.read(), A = d.assist.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.at - a.at), K = AB.ASSIST;
   UI.kpis($('kpis'), [['accessibility', 't-blue', 'طلبات اليوم', A.length + AB.pad(21), 'كرسي، مرافقة، لغة إشارة'], ['timer', 't-green', 'متوسط الوصول للباب', '3.5<small>دقيقة</small>', 'الهدف أقل من 5'], ['id-card', 't-violet', 'مرافقين بتصريح', d.comp.filter(c => c.until > Date.now()).length + AB.pad(34), `${d.comp.filter(c => c.night).length + AB.pad(12)} مبيت الليلة`], ['person-standing', 't-amber', 'كبار السن اليوم', d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey() && AB.person(d, b.mrn).age >= 60).length + AB.pad(18), 'أولوية في كل الطوابير']]);

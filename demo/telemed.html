@@ -52,7 +52,7 @@ UI.sidebar($('side'));
 const MYDOC = window.ME && ME.doctor_id; // حساب طبيب: يشوف استشاراته هو بس
 let doctor = MYDOC || UI.load('hosp.tele.doc', 'all'), sel = null, V = { dx: '', rx: [], labs: [], notes: '' }, mic = true, cam = true;
 const DX = ['التهاب حلق فيروسي', 'حساسية جلدية', 'حب شباب', 'ارتفاع ضغط', 'متابعة سكري', 'صداع نصفي', 'نزلة معوية', 'متابعة نتائج تحاليل'];
-const RX = ['باراسيتامول 500', 'أموكسيسيلين 500', 'أملوديبين 5', 'ميتفورمين 500', 'إيبوبروفين 400', 'أوميبرازول 20'];
+const RX = AB.read().seeded === 'live' && HD.DRUGS.length ? HD.DRUGS.map(x => x.name) : ['باراسيتامول 500', 'أموكسيسيلين 500', 'أملوديبين 5', 'ميتفورمين 500', 'إيبوبروفين 400', 'أوميبرازول 20'];
 if (MYDOC) $('dsel').disabled = true;
 $('dsel').innerHTML = (MYDOC ? '' : '<option value="all">كل الأطباء</option>') + HD.DOCTORS.filter(x => x.dept !== 'er' && (!MYDOC || x.id === MYDOC)).map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.full}</option>`).join('');
 const mine = d => d.tele.filter(t => doctor === 'all' || t.doctor === doctor).sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.at - b.at);

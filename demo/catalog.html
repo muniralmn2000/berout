@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>القوائم الأساسية — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+.ct{width:100%;border-collapse:collapse;font-size:13.5px}
+.ct th{text-align:start;font-weight:600;color:var(--text3);font-size:12.5px;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ct td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.ct .input{height:36px;font-size:13.5px;min-width:70px}
+.ct select[multiple]{height:84px;min-width:150px}
+.ct .x{color:var(--red)}
+.st{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;border-radius:999px;padding:3px 10px}
+.st.ok{background:#e7f7ee;color:#0e5c38}.st.todo{background:#fff7e6;color:#7a4a00}
+.scroll{overflow-x:auto}
+.hint{font-size:12.5px;color:var(--text3);line-height:1.9;margin:0 0 12px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:1200px">
+    <header class="ph"><div><h1>القوائم الأساسية</h1><p>بيانات المستشفى الحقيقية اللي تعتمد عليها كل الشاشات: الأسعار، شركات التأمين، الأجهزة، الشركاء، الباقات</p></div>
+      <div class="end"><button class="btn primary" id="save"><i data-lucide="save"></i>احفظ القسم هذا</button></div></header>
+    <div class="seg" id="tab" style="margin-bottom:14px;flex-wrap:wrap"></div>
+    <section class="card"><div class="card-h"><h3 id="ttl"></h3><span id="stt"></span></div><div class="card-b">
+      <p class="hint" id="hint"></p>
+      <div class="scroll"><table class="ct" id="tb"></table></div>
+      <div style="display:flex;gap:8px;margin-top:12px" id="foot"></div>
+    </div></section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const esc = UI.esc;
+let INFO = null, tab = new URLSearchParams(location.search).get('t') || 'prices', ROWS = [];
+const PT = Object.entries(HD.PTYPE).map(([k, v]) => [k, v[0]]);
+const TESTS = () => HD.LAB.map(x => [x[0], x[1]]).concat(HD.RAD.map(x => [x[0], x[1]]));
+const S = {
+  prices: { ic: 'banknote', name: 'أسعار التحاليل والأشعة', hint: 'السعر اللي ينزل على فاتورة المريض لما الطبيب يطلب الفحص (بالدينار). اتركه زي ما هو لو صحيح.', fixed: true,
+    cols: [['name', 'الفحص', 'ro'], ['kind', 'النوع', 'ro'], ['ref', 'الطبيعي', 'ro'], ['price', 'السعر (د.ل)', 'num']],
+    rows: () => HD.LAB.map(x => ({ id: x[0], name: x[1], kind: 'تحليل', ref: x[4] || '', price: x[2] })).concat(HD.RAD.map(x => ({ id: x[0], name: x[1], kind: 'أشعة', ref: '', price: x[2] }))) },
+  insurers: { ic: 'shield-check', name: 'شركات التأمين والجهات المتعاقدة', hint: 'نسبة التغطية = كم في المية تدفع الشركة من الفاتورة، والباقي على المريض. "نقدي" موجود ديما.',
+    cols: [['name', 'اسم الشركة / الجهة', 'text'], ['cover', 'نسبة التغطية %', 'num'], ['limit', 'سقف سنوي (د.ل)', 'num']],
+    rows: () => HD.INSURERS.filter(x => x.id !== 'cash').map(x => Object.assign({}, x)), blank: { name: '', cover: 80, limit: '' } },
+  devices: { ic: 'cpu', name: 'الأجهزة الطبية والصيانة', hint: 'كل جهاز وموعد صيانته الدورية — شاشة الأجهزة والتنبيهات تحسب الموعد الجاي من آخر صيانة.',
+    cols: [['id', 'الرمز', 'text'], ['name', 'الجهاز', 'text'], ['dept', 'القسم', 'text'], ['brand', 'الشركة', 'text'], ['every', 'صيانة كل (يوم)', 'num'], ['lastDate', 'آخر صيانة', 'date'], ['st', 'الحالة', 'sel', [['ok', 'شغال'], ['repair', 'في الصيانة'], ['down', 'عطلان']]]],
+    rows: () => HD.DEVICES.map(x => Object.assign({}, x, { lastDate: x.lastDate || new Date(Date.now() - (x.last || 0) * 864e5).toISOString().slice(0, 10) })), blank: { id: '', name: '', dept: '', brand: '', every: 90, lastDate: new Date().toISOString().slice(0, 10), st: 'ok' } },
+  partners: { ic: 'share-2', name: 'الشركاء: مختبرات وصيدليات ومراكز', hint: 'الجهات اللي تحوّل لها المرضى — تطلع في شاشة الإحالات وبوابة الشركاء.',
+    cols: [['type', 'النوع', 'sel', PT], ['name', 'الاسم', 'text'], ['area', 'المنطقة', 'text'], ['phone', 'الهاتف', 'text'], ['disc', 'خصم لمرضانا %', 'num'], ['wait', 'وقت الانتظار', 'text']],
+    rows: () => HD.PARTNERS.map(x => Object.assign({}, x)), blank: { type: 'lab', name: '', area: '', phone: '', disc: 0, wait: '' } },
+  packages: { ic: 'clipboard-check', name: 'باقات الفحص الشامل', hint: 'اختار التحاليل والأشعة اللي في كل باقة (Ctrl + ضغط لاختيار أكثر من وحدة).',
+    cols: [['name', 'الباقة', 'text'], ['sub', 'الوصف', 'text'], ['tests', 'الفحوصات', 'multi', TESTS()], ['price', 'السعر (د.ل)', 'num']],
+    rows: () => HD.PACKAGES.map(x => Object.assign({}, x, { tests: x.tests.slice() })), blank: { name: '', sub: '', tests: [], price: 0 } },
+  carepros: { ic: 'heart-handshake', name: 'مقدّمي الرعاية المنزلية', hint: 'الممرضات والقابلات اللي يطلعوا للمرضى في تطبيق الرعاية المنزلية.',
+    cols: [['name', 'الاسم', 'text'], ['title', 'الصفة', 'text'], ['svcs', 'الخدمات', 'multi', HD.CARE_SVC.map(x => [x.id, x.name])], ['area', 'المنطقة', 'text'], ['phone', 'الهاتف', 'text'], ['female', 'أنثى', 'chk']],
+    rows: () => HD.CARE_PROS.map(x => Object.assign({}, x, { svcs: (x.svcs || []).slice() })), blank: { name: '', title: '', svcs: [], area: '', phone: '', female: true } },
+};
+async function api(u, b) { const r = await fetch('/api/catalog/' + u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}); const j = await r.json().catch(() => ({})); if (!r.ok) { UI.toast('⚠ ' + (j.error || 'خطأ')); return null; } return j; }
+function cell(c, r, i) { const [k, , t, o] = c, v = r[k] == null ? '' : r[k];
+  if (t === 'ro') return `<td>${esc(v)}</td>`;
+  if (t === 'sel') return `<td><select class="input" data-i="${i}" data-k="${k}">${o.map(([a, b]) => `<option value="${a}"${a === v ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></td>`;
+  if (t === 'multi') return `<td><select class="input" multiple data-i="${i}" data-k="${k}">${o.map(([a, b]) => `<option value="${a}"${(v || []).includes(a) ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></td>`;
+  if (t === 'chk') return `<td><input type="checkbox" data-i="${i}" data-k="${k}"${v ? ' checked' : ''}></td>`;
+  return `<td><input class="input" data-i="${i}" data-k="${k}" type="${t === 'date' ? 'date' : 'text'}"${t === 'num' ? ' inputmode="decimal" style="width:100px"' : ''} value="${esc(v)}"></td>`; }
+function render() {
+  const s = S[tab], sec = INFO && INFO.sections.find(x => x.id === tab);
+  $('tab').innerHTML = Object.entries(S).map(([k, v]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}"><i data-lucide="${v.ic}" class="sm"></i>${v.name.split(':')[0]}</button>`).join('');
+  $('ttl').innerHTML = `<i data-lucide="${s.ic}"></i>${s.name}`; $('hint').textContent = s.hint;
+  $('stt').innerHTML = sec && sec.real ? `<span class="st ok"><i data-lucide="circle-check" class="sm"></i>الحقيقية — آخر حفظ ${sec.at ? AB.ago(sec.at) : ''}</span>` : '<span class="st todo"><i data-lucide="triangle-alert" class="sm"></i>لسه القائمة التجريبية — عدّلها واحفظ</span>';
+  $('tb').innerHTML = `<tr>${s.cols.map(c => `<th>${c[1]}</th>`).join('')}${s.fixed ? '' : '<th></th>'}</tr>` + ROWS.map((r, i) => `<tr>${s.cols.map(c => cell(c, r, i)).join('')}${s.fixed ? '' : `<td><button class="btn sm icon x" data-del="${i}" title="احذف"><i data-lucide="trash-2"></i></button></td>`}</tr>`).join('');
+  $('foot').innerHTML = (s.fixed ? '' : '<button class="btn" id="add"><i data-lucide="plus"></i>أضف صف</button>') + (!s.fixed && ROWS.length ? '<button class="btn" id="clr"><i data-lucide="eraser"></i>فضّي القائمة (نبدا من الصفر)</button>' : '');
+  UI.icons(); }
+function readRows() { document.querySelectorAll('#tb [data-k]').forEach(el => { const r = ROWS[+el.dataset.i]; if (!r) return; const k = el.dataset.k; r[k] = el.type === 'checkbox' ? el.checked : el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value; }); }
+function load(t) { tab = t; ROWS = S[t].rows(); render(); }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-t],[data-del],#add,#clr,#save'); if (!b) return;
+  if (b.dataset.t) { readRows(); return load(b.dataset.t); }
+  if (b.dataset.del) { readRows(); ROWS.splice(+b.dataset.del, 1); return render(); }
+  if (b.id === 'add') { readRows(); ROWS.push(JSON.parse(JSON.stringify(S[tab].blank))); render(); const L = document.querySelectorAll('#tb tr'); const f = L[L.length - 1].querySelector('input.input'); if (f) f.focus(); return; }
+  if (b.id === 'clr') { if (!confirm('نفضّوا القائمة كلها؟ (ما تتحفظ لين تضغط حفظ)')) return; ROWS = []; return render(); }
+  if (b.id === 'save') { readRows(); b.disabled = true; const r = await api('save', { section: tab, rows: ROWS }); b.disabled = false; if (!r) return; UI.toast('✓ انحفظت ' + r.count + (tab === 'prices' ? ' سعر' : ' صف') + ' — الشاشات تاخذها لما تتفتح من جديد'); INFO = await api('get'); setTimeout(() => location.replace('catalog.html?t=' + tab), 900); }
+});
+(async () => { INFO = await api('get'); load(S[tab] ? tab : 'prices'); })();
+</script>
+</body>
+</html>

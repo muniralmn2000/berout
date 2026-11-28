@@ -308,6 +308,7 @@ const INT = require('./integrations.js')({
 /* سجل الموظفين الحقيقي (ياخذ مكان الأسماء التجريبية في كل المنظومة) */
 const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* كتالوج الأدوية الحقيقي + جرد أول يوم */
+const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
 const PAT = require('./patients.js')({ db, hashPw, audit: (u, a, c, r) => audit(u, a, c, r), HD: HDATA, kv: k => kvOf(k) });
@@ -460,6 +461,7 @@ const handler = async (req, res) => {
         // دخول تجريبي: زر "رجوع للوحة التجارب" على كل شاشة
         // القائمة الحقيقية للموظفين والأطباء تتحقن بعد البيانات الثابتة (الرواتب والحسابات المصرفية بس لشؤون العاملين والمالية)
         if (rel === 'js/data.js' && me) { const P = STF.payload(me.admin || (me.pagesArr || []).includes('*') || ['payroll.html', 'hr.html', 'staff.html'].some(x => canPage(me, x))); if (P) data = Buffer.concat([data, Buffer.from('\n;(function(R){if(!window.HD)return;HD.STAFF.splice(0,HD.STAFF.length,...R.staff);if(R.doctors)HD.DOCTORS.splice(0,HD.DOCTORS.length,...R.doctors);HD.STAFF_REAL=true;var od=HD.doc,os=HD.staff;HD.doc=function(i){return od(i)||{id:i,name:\'طبيب\',full:\'طبيب\',dept:\'int\',title:\'\',fee:0,room:\'—\',days:[],hours:[9,14],pct:0,rating:5,yrs:0};};HD.staff=function(i){return os(i)||null;};})(' + JSON.stringify(P).replace(/</g, '\\u003c') + ');\n')]); }
+        if (rel === 'js/data.js' && me) { const K = CAT.inject(); if (K) data = Buffer.concat([data, Buffer.from(K)]); }
         if (rel === 'js/data.js' && me) { const D = DRG.payload(); if (D) data = Buffer.concat([data, Buffer.from(';(function(L){if(window.HD)HD.DRUGS.splice(0,HD.DRUGS.length,...L);HD.DRUGS_REAL=true;})(' + JSON.stringify(D).replace(/</g, '\\u003c') + ');\n')]); }
         if (me && me.as_by && rel.endsWith('.html')) data = Buffer.from(String(data).replace('</body>', BACK_BTN.replace('__NAME__', String(me.name).replace(/[<>&"']/g, '')) + '</body>'));
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data);
@@ -575,6 +577,15 @@ const handler = async (req, res) => {
       if (sub === 'upload' && req.method === 'POST') { const r = await SCN.upload(req, me, url.searchParams); return send(res, r.error ? 400 : 200, r); }
       if (sub === 'list') return send(res, 200, { list: SCN.list(url.searchParams.get('mrn')), stats: SCN.stats() });
       if (sub === 'file') { const x = SCN.file(url.searchParams.get('id')); if (!x) return send(res, 404, { error: 'مش موجود' }); audit(me, 'scan-view', 'scans', x.s.mrn + ' ' + x.s.title, req); res.writeHead(200, { 'Content-Type': x.s.mime, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(x.s.title + '.' + x.s.ext), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return fs.createReadStream(x.f).pipe(res); }
+      return send(res, 404, { error: 'مش موجود' });
+    }
+    /* ===== القوائم الأساسية: الأسعار والتأمين والأجهزة والشركاء والباقات (المدير والإدارة) ===== */
+    if (p.startsWith('/api/catalog/')) {
+      const sub = p.slice(13);
+      if (!(me.admin || isMgr(me) || canPage(me, 'catalog.html'))) return send(res, 403, { error: 'للإدارة بس' });
+      if (sub === 'get') return send(res, 200, CAT.info());
+      if (sub === 'save' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'ما فيش صفوف' }); const r = CAT.save(String(b.section || ''), b.rows.slice(0, 2000), me); return send(res, r.error ? 400 : 200, r); }
+      if (sub === 'reset' && req.method === 'POST') { const b = await body(req); if (liveNow()) return send(res, 400, { error: 'المنظومة في التشغيل الفعلي — ما ترجعش للقوائم التجريبية' }); return send(res, 200, CAT.reset(String(b.section || ''), me)); }
       return send(res, 404, { error: 'مش موجود' });
     }
     /* ===== كتالوج الأدوية والجرد (الصيدلية والمخازن) ===== */
@@ -786,6 +797,7 @@ function readiness() {
   add('backup', 'النسخ الاحتياطي', !lastBk ? 'bad' : mDir && !mErr && Date.now() - mOk < 26 * 36e5 ? 'ok' : mDir && mErr ? 'bad' : 'warn', !lastBk ? 'ما فيش نسخ' : mDir ? (mErr ? 'النسخة الثانية فشلت: ' + mErr : 'كل يوم نسختين: على الجهاز + ' + mDir + ' (آخر وحدة ' + new Date(mOk).toLocaleString('en-GB') + ')') : 'آخر نسخة ' + new Date(lastBk).toLocaleString('en-GB') + ' — ' + bk.length + ' نسخة، كلها على نفس الجهاز', 'حدد مكان ثاني للنسخ (هارد خارجي أو فولدر OneDrive) — لو الجهاز خرب تضيع كل البيانات', 'backup.html');
   add('staff', 'قائمة الموظفين والأطباء الحقيقية', STF.isReal() ? 'ok' : 'todo', STF.isReal() ? 'مفعّلة — ' + HDATA.STAFF.length + ' موظف حقيقي' : 'الأسماء الحالية (' + (HDATA.STAFF || []).length + ' موظف) تجريبية — الرواتب والبصمة والحجز يعتمدوا عليها', 'شؤون العاملين ← سجل الموظفين: لصق من إكسل أو إدخال واحد واحد، وبعدها «فعّل القائمة»', 'staff.html');
   add('stock', 'جرد الصيدلية والمخازن وبنك الدم', DRG.isReal() && meta('stock_counted') ? 'ok' : 'todo', DRG.isReal() && meta('stock_counted') ? 'الأصناف الحقيقية (' + HDATA.DRUGS.length + ' صنف) — آخر جرد ' + new Date(+meta('stock_counted')).toLocaleDateString('en-GB') + ' • بنك الدم يتدخل من شاشته' : live ? 'المخزون يبدا صفر في التشغيل الفعلي — لازم يتدخل الجرد الحقيقي' : 'الأصناف والكميات الحالية تجريبية', 'الصيدلي أو أمين المخزن: «جرد وأصناف الأدوية» ← استيراد من إكسل', 'stock.html');
+  { const miss = ['prices', 'insurers', 'partners'].filter(x => !CAT.isReal(x)); add('catalog', 'الأسعار وشركات التأمين والشركاء', miss.length ? 'todo' : 'ok', miss.length ? 'لسه تجريبية: ' + miss.map(x => ({ prices: 'أسعار التحاليل والأشعة', insurers: 'شركات التأمين', partners: 'الشركاء' })[x]).join('، ') : 'الحقيقية مدخلة', 'catalog.html'); }
   add('wa', 'واتساب الرسمي', I.wa.mode === 'live' && I.wa.hasToken ? 'ok' : 'todo', I.wa.mode === 'live' ? 'مربوط' : 'وضع ' + (I.wa.mode || 'off') + ' — الرسايل ما تطلعش للمرضى', 'حساب Meta Business ورقم مخصص', 'integrations.html');
   add('zk', 'أجهزة البصمة', zkOk.length ? 'ok' : 'todo', zkOk.length ? zkOk.length + ' جهاز معتمد' : 'ما فيش جهاز مربوط — الموظفين يبصموا من التطبيق بس', 'نوع الجهاز من المستشفى', 'integrations.html');
   add('cam', 'الكاميرات', realCams.length ? 'ok' : 'todo', realCams.length ? realCams.length + ' كاميرا حقيقية' : 'مجرّبة على فيديو تجريبي بس', 'روابط RTSP من المستشفى', 'cameras.html');

@@ -235,7 +235,7 @@
     ['P09', 'د. إدريس المنفي', 'طبيب باطنة — زيارات منزلية', ['homedoc', 'elder'], 4.6, 16, 'بوعطني', false, 'متابعة السكر والضغط والقلب'],
     ['P10', 'ممرضة أسماء الكوافي', 'ممرضة مرافقة', ['nurse12', 'elder', 'postnatal'], 4.6, 5, 'الليثي', true, 'ورديات 12 و24 ساعة'],
   ].map(([id, name, title, svcs, rating, yrs, area, female, bio]) => ({ id, name, title, svcs, rating, yrs, area, female, bio, reviews: 40 + yrs * 9 }));
-  const carePro = id => CARE_PROS.find(p => p.id === id);
+  const carePro = id => CARE_PROS.find(p => p.id === id) || { id, name: 'مقدّم خدمة', title: '', svcs: [], rating: 0, yrs: 0, area: '', female: true, bio: '', reviews: 0 };
 
   /* ===== شبكة الشركاء: مستشفيات ومختبرات وصيدليات ومراكز أشعة وعلاج طبيعي ===== */
   const PARTNERS = [
@@ -246,7 +246,7 @@
     ['T1', 'physio', 'مركز الحركة للعلاج الطبيعي', 'قاريونس', 0, 'بكرة', 4.9], ['D1', 'doc', 'د. فرج العبيدي — استشاري عظام', 'الفويهات', 0, '3 أيام', 4.9],
   ].map(([id, type, name, area, disc, wait, rating]) => ({ id, type, name, area, disc, wait, rating }));
   const PTYPE = { lab: ['مختبر', 'flask-conical', 't-violet'], rad: ['مركز أشعة', 'scan', 't-blue'], pharm: ['صيدلية', 'pill', 't-green'], hosp: ['مستشفى', 'hospital', 't-red'], physio: ['علاج طبيعي', 'activity', 't-accent'], doc: ['طبيب استشاري', 'stethoscope', 't-amber'] };
-  const partner = id => PARTNERS.find(p => p.id === id);
+  const partner = id => PARTNERS.find(p => p.id === id) || { id, type: 'lab', name: 'جهة محذوفة من القائمة', area: '', disc: 0, wait: '', rating: 0 };
 
   window.HOSP = HOSP;
   window.HD = { HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
