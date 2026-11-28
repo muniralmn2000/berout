@@ -94,7 +94,7 @@ document.addEventListener('click', e => {
   if ('end' in ds) { if (!V.dx) return UI.toast('اختار التشخيص قبل ما تقفل');
     AB.update(d => { const x = d.tele.find(y => y.id === sel); x.status = 'done'; x.done = Date.now(); x.dx = V.dx;
       if (V.rx.length) { const r = AB.prescribe(d, x.mrn, x.doctor, V.rx.map(n => ({ drug: n, dose: 'حسب تعليمات الطبيب', days: 7, qty: 1 }))); r.delivery = true; }
-      if (V.labs.length) AB.homeReq(d, { mrn: x.mrn, kind: 'lab', area: HD.AREAS[Math.floor(Math.random() * HD.AREAS.length)][0], tests: V.labs, notes: 'من استشارة الفيديو' });
+      if (V.labs.length) AB.homeReq(d, { mrn: x.mrn, kind: 'lab', area: (AB.person(d, x.mrn).area) || (d.seeded === 'live' ? 'العنوان يتأكد بالتلفون' : HD.AREAS[Math.floor(Math.random() * HD.AREAS.length)][0]), tests: V.labs, notes: 'من استشارة الفيديو' });
       AB.log(d, 'video', `انتهت استشارة الفيديو: ${AB.patName(d, x.mrn)} — ${V.dx}${V.rx.length ? ' • الوصفة للصيدلية (توصيل)' : ''}${V.labs.length ? ' • سحب دم بالبيت' : ''}`, 'tele'); });
     V = { dx: '', rx: [], labs: [] }; return UI.toast('الاستشارة تسجلت في الملف — الوصفة للصيدلية والتحاليل للرعاية المنزلية'); }
 });

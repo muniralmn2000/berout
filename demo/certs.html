@@ -45,7 +45,7 @@ const KINDS = {
   visit: ['calendar-check', 'إفادة مراجعة', 'المريض (أو مرافقه) كان في المستشفى اليوم'],
   fit: ['badge-check', 'شهادة لياقة صحية', 'للعمل، الدراسة، أو رخصة القيادة'],
 };
-let kind = 'sick', MRN = new URLSearchParams(location.search).get('mrn') || '', q = '';
+const QS = new URLSearchParams(location.search); let kind = ['sick', 'report', 'visit', 'fit'].includes(QS.get('k')) ? QS.get('k') : 'sick', MRN = QS.get('mrn') || '', q = '';
 const today = () => new Date().toISOString().slice(0, 10), addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const patients = d => window.INBOX && INBOX.patients ? INBOX.patients(d) : [...(HD.PATIENTS || []), ...Object.entries(d.guests || {}).map(([k, p]) => Object.assign({ mrn: k }, p))];
 const docs = () => HD.DOCTORS.filter(x => x.id);
@@ -117,6 +117,7 @@ document.addEventListener('click', async e => {
 $('q').oninput = e => { q = e.target.value.trim(); list(); };
 AB.on && AB.on(list);
 form(); list(); PDF.preload();
+if (QS.get('dx')) { const x = document.getElementById(kind === 'report' ? 'hx' : 'dx'); if (x && !x.value) x.value = QS.get('dx'); }
 </script>
 </body>
 </html>

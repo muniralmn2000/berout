@@ -407,7 +407,7 @@
   }
   function homeReq(d, o) {
     const A = HD.AREAS.find(a => a[0] === o.area) || HD.AREAS[0], S = HD.HOME_SVC[o.kind] || HD.HOME_SVC.visit;
-    const h = { id: uid('HC'), no: nextNo(d.homecare, 'HC-', 500), mrn: o.mrn, kind: o.kind, area: A[0], x: A[1] + 8, y: A[2] - 6, tests: o.tests || [], notes: o.notes || '', when: o.when || 'توا', at: Date.now(), status: 'new', price: S[1] };
+    const h = { id: uid('HC'), no: nextNo(d.homecare, 'HC-', 500), mrn: o.mrn, kind: o.kind, area: o.area || A[0], x: A[1] + 8, y: A[2] - 6, tests: o.tests || [], notes: o.notes || '', when: o.when || 'توا', at: Date.now(), status: 'new', price: S[1] };
     d.homecare.push(h); log(d, 'house-plus', `طلب رعاية منزلية: ${S[0]} — ${patName(d, o.mrn)} (${h.area})`, 'home'); return h;
   }
   function homeAdvance(d, id, to, team) {
