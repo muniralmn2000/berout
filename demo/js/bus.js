@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const KEY = 'hosp.bus.v1';
-  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth', 'medcerts'];
+  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth', 'medcerts', 'surgreq'];
   let mem = null;
   const norm = d => {
     d = d && typeof d === 'object' ? d : {};
@@ -519,12 +519,12 @@
     if (!o.quiet) wa(d, { to: p.phone, name: p.name, kind: 'booking', text: `تم تحويلك لـ ${P.name} (${P.area}) ✅\n${r.items.length ? 'المطلوب: ' + r.items.map(t => (HD.test(t) || { name: t }).name).join('، ') + '\n' : ''}${P.disc ? 'عندك خصم ' + P.disc + '% كمريض ' + HOSP.short + '\n' : ''}وريهم الكود، والنتيجة ترجع لملفك عندنا وحدها.`, qr: 'HSP-REF:' + r.no + ':' + r.code });
     return r;
   }
-  function refAdvance(d, id, to) {
+  function refAdvance(d, id, to, txt) {
     const r = d.refs.find(x => x.id === id), P = HD.partner(r.to), p = person(d, r.mrn); r.status = to; r[to + 'At'] = Date.now();
     if (to === 'received') log(d, 'user-check', `${P.name} استلم المريض ${p.name} (${r.no})`, 'refs');
     if (to === 'done') {
-      if (r.kind === 'lab' || r.kind === 'rad') r.items.forEach(t => { const T = HD.test(t); if (!T) return; const o = { id: uid('O'), no: 'EX' + (7000 + d.orders.length), mrn: r.mrn, test: t, kind: T.kind, doctor: r.doctor, at: r.at, status: 'ready', ready: Date.now(), ext: P.name }; o.result = result(o); d.orders.push(o); });
-      r.result = r.kind === 'pharm' ? 'الدواء انصرف للمريض' : r.kind === 'hosp' ? 'المريض استُقبل وتم تنويمه' : r.kind === 'doc' || r.kind === 'physio' ? 'تم الكشف — التقرير مرفق' : 'النتائج رجعت للملف';
+      if (r.kind === 'lab' || r.kind === 'rad') r.items.forEach(t => { const T = HD.test(t); if (!T) return; const o = { id: uid('O'), no: 'EX' + (7000 + d.orders.length), mrn: r.mrn, test: t, kind: T.kind, doctor: r.doctor, at: r.at, status: 'ready', ready: Date.now(), ext: P.name }; o.result = txt ? { text: txt, flag: 'ok' } : d.seeded === 'live' ? { text: 'النتيجة عند ' + P.name + ' — شوف التقرير الورقي', flag: 'ok' } : result(o); d.orders.push(o); });
+      r.result = txt ? txt : r.kind === 'pharm' ? 'الدواء انصرف للمريض' : r.kind === 'hosp' ? 'المريض استُقبل وتم تنويمه' : r.kind === 'doc' || r.kind === 'physio' ? 'تم الكشف — التقرير مرفق' : 'النتائج رجعت للملف';
       log(d, 'circle-check', `رجع من ${P.name}: ${r.result} — ${p.name}`, 'refs');
       wa(d, { to: HD.doc(r.doctor).id, name: HD.doc(r.doctor).full, kind: 'doctor', text: `نتيجة الإحالة ${r.no} لـ ${p.name} وصلت من ${P.name} ✅ — موجودة في الملف الموحد.` });
     }

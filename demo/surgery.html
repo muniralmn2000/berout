@@ -39,7 +39,7 @@
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>غرف العمليات</h1><p>جدول الغرف اليوم، وقائمة السلامة الجراحية، وشاشة لأهل المريض يتابعوا فيها بكود بدون أسماء</p></div>
       <div class="end"><button class="btn primary" id="add"><i data-lucide="calendar-plus"></i>جدولة عملية</button></div></header>
-    <section class="kpis" id="kpis"></section>
+    <div id="sreq"></div><section class="kpis" id="kpis"></section>
     <section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="calendar-range"></i>جدول اليوم</h3><span class="meta">8:00 الصبح — 8:00 الليل</span></div><div class="tl" id="tl"></div></section>
     <section class="grid2">
       <div class="fam"><div style="display:flex;align-items:center;gap:10px"><i data-lucide="tv"></i><b style="font-size:16px">شاشة صالة انتظار الأهل</b><small style="opacity:.6;margin-inline-start:auto">الأهل يتابعوا بالكود اللي وصلهم على الواتساب</small></div><div id="fam"></div></div>
@@ -63,7 +63,10 @@ const stage = o => { const h = (Date.now() - base.getTime()) / 36e5; if (h < o.s
 const COL = { D11: '#475569', D06: '#d97706', D05: '#7c3aed', D03: '#dc2626' };
 const CHK = ['تأكيد هوية المريض والعملية والجهة', 'موافقة المريض موقعة', 'تحديد مكان العملية بالعلامة', 'فحص جهاز التخدير والأدوية', 'الحساسية معروفة ومراجعة', 'خطر النزيف ومتوفر دم', 'عدّ الشاش والأدوات قبل وبعد', 'المضاد الحيوي قبل الشق بساعة'];
 let sel = OPS.find(o => stage(o) >= 0 && stage(o) < 3) || OPS[0];
-function render() {
+// طلبات العمليات العاجلة (من الطوارئ) — تطلع فوق لين تتجدول
+function reqs() { const Q = (AB.read().surgreq || []).filter(q => q.status === 'new');
+  document.getElementById('sreq').innerHTML = Q.map(q => `<div class="card" style="border:2px solid var(--red);margin-bottom:12px;display:flex;gap:12px;align-items:center;padding:12px 16px"><i data-lucide="siren" style="color:var(--red)"></i><div style="flex:1"><b>طلب عاجل من ${UI.esc(q.from)}: ${UI.esc(q.name)}</b><small style="display:block;color:var(--text3)">${UI.esc(q.note)} • ${AB.ago(q.at)}</small></div><button class="btn primary sm" data-sq="${q.id}"><i data-lucide="calendar-plus"></i>جدولها</button></div>`).join(''); }
+function render() { reqs();
   const nowH = (Date.now() - base.getTime()) / 36e5, done = OPS.filter(o => stage(o) >= 3).length, live = OPS.filter(o => [1, 2].includes(stage(o)));
   UI.kpis($('kpis'), [['scissors', 't-accent', 'عمليات اليوم', OPS.length, `${done} خلصت`], ['activity', 't-red', 'جارية توا', live.length, live.map(o => o.room).join('، ') || 'ما فيش'], ['gauge', 't-green', 'استغلال الغرف', '78%', 'الهدف 75%'], ['timer', 't-amber', 'متوسط وقت التجهيز', '22<small>دقيقة</small>', 'بين العمليتين']]);
   const pct = h => (h - H0) / (H1 - H0) * 100;
@@ -75,7 +78,8 @@ function render() {
   UI.icons();
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-op],[data-c],[data-opgo],#add'); if (!t) return;
+  const t = e.target.closest('[data-op],[data-c],[data-opgo],[data-sq],#add'); if (!t) return;
+  if (t.dataset.sq) { const q = AB.read().surgreq.find(x => x.id === t.dataset.sq); window._sq = q.id; document.getElementById('add').click(); const p = document.getElementById('op'), n = document.getElementById('on'); if (p) p.value = q.name; if (n && q.note) n.value = 'عاجل: ' + q.note; return; }
   if (t.dataset.op) { sel = OPS.find(o => o.id === t.dataset.op); return render(); }
   if (t.dataset.c) { const i = +t.dataset.c; sel.chk = sel.chk.includes(i) ? sel.chk.filter(x => x !== i) : sel.chk.concat(i); UI.save('hosp.or.' + AB.todayKey(), OPS); return render(); }
   if (t.id === 'add') { const sg = HD.DOCTORS.filter(x => ['surg', 'orth', 'obg', 'card', 'ent', 'eye', 'neuro', 'dent'].includes(x.dept)); UI.modal('calendar-plus', 't-accent', 'جدولة عملية', 'المنظومة تقترح أول وقت فاضي في الغرف', `<div class="grid2" style="gap:10px"><div class="field"><label>العملية</label><input class="input" id="on" data-must placeholder="مثلاً: استئصال الغدة الدرقية"></div><div class="field"><label>المريض</label><input class="input" id="op" data-must placeholder="اسم المريض أو رقم الملف"></div><div class="field"><label>الجراح</label><select class="input" id="od">${(sg.length ? sg : HD.DOCTORS).map(x => `<option value="${x.id}">${x.full}</option>`).join('')}</select></div><div class="field"><label>اليوم</label><select class="input" id="oday"><option value="0">اليوم</option><option value="1" selected>بكرة</option><option value="2">بعد بكرة</option><option value="3">بعد 3 أيام</option></select></div><div class="field"><label>المدة</label><select class="input" id="odu"><option value="1">ساعة</option><option value="1.5">ساعة ونص</option><option value="2" selected>ساعتين</option><option value="3">3 ساعات</option><option value="4">4 ساعات</option></select></div><div class="field"><label>الوقت والغرفة</label><select class="input" id="oslot"></select></div></div><div id="ohint" style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:13px;color:#102c5e"></div>`, '<button class="btn primary" data-opgo><i data-lucide="check"></i>احجز</button>');
@@ -91,6 +95,7 @@ document.addEventListener('click', e => {
     if (L.some(o => o.room === room && op.s < o.e && op.e > o.s)) return UI.toast('⚠ الغرفة محجوزة في الوقت هذا');
     L.push(op); UI.save(key, L); if (!off) { OPS = L; sel = op; }
     AB.update(d => AB.log(d, 'calendar-plus', `جدولة عملية: ${op.name} — ${op.pat} • ${['اليوم', 'بكرة', 'بعد بكرة', 'بعد 3 أيام'][off]} ${Math.floor(op.s)}:${op.s % 1 ? '30' : '00'} غرفة ${room.split('-')[1]} • ${(HD.doc(op.doc) || {}).full || ''}`, 'or'));
+    if (window._sq) { const sq = window._sq; window._sq = null; AB.update(d => { const q = d.surgreq.find(x => x.id === sq); if (q) { q.status = 'scheduled'; q.op = op.id; } }); }
     UI.close(); UI.toast('✓ العملية اتجدولت' + (off ? ' — تطلع في جدول يومها' : '')); return render(); }
 });
 setInterval(render, 30000); render();

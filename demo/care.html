@@ -169,7 +169,7 @@ function done(d) {
   const c = d.care.find(x => x.id === V.id);
   return `<div class="okc"><i data-lucide="check"></i></div><h2 style="text-align:center;font-size:20px">تم الحجز!</h2><p style="text-align:center;color:var(--text2);font-size:13.5px;margin-top:-8px">${HD.carePro(c.pro).name} وصلها الطلب، والتأكيد انبعتلك على الواتساب</p>
     ${ticket(c)}
-    <div style="display:flex;gap:8px"><button class="btn" style="flex:1" onclick="UI.toast('انضاف لتقويم الموبايل مع تذكير قبل ساعة')"><i data-lucide="calendar-plus"></i>للتقويم</button><button class="btn primary" style="flex:1" data-track="${c.id}"><i data-lucide="map-pin"></i>تتبع الحجز</button></div>`;
+    <div style="display:flex;gap:8px"><button class="btn" style="flex:1" data-ics="${c.id}"><i data-lucide="calendar-plus"></i>للتقويم</button><button class="btn primary" style="flex:1" data-track="${c.id}"><i data-lucide="map-pin"></i>تتبع الحجز</button></div>`;
 }
 function track(d) {
   const c = d.care.find(x => x.id === V.id), P = HD.carePro(c.pro), [hx, hy] = (() => { const A = HD.AREAS.find(a => a[0] === c.area); return [A[1] + 6, A[2] - 6]; })();
@@ -229,8 +229,12 @@ document.addEventListener('click', e => {
   if (ds.slot) { keep(); B.slot = ds.slot; return render(); }
   if (ds.pay) { keep(); B.pay = ds.pay; return render(); }
   if ('confirm' in ds) { keep(); const when = B.day === 0 ? 'اليوم' : B.day === 1 ? 'بكرة' : AB.dayName(Date.now() + B.day * 864e5);
-    const c = AB.update(d => { const c = AB.careBook(d, { mrn: ME, svc: B.svc, pro: B.pro, area: B.area || MY_AREA, when, slot: B.slot === 'توا' ? AB.fmt(Date.now()) : B.slot, days: B.pkg, notes: B.notes }); if (B.slot === 'توا') AB.careAdvance(d, c.id, 'enroute'); if ((B.pay || 'online') === 'online') { const inv = d.invoices.filter(i => i.mrn === ME && i.status === 'open').pop(); if (inv) { inv.status = 'paid'; inv.paidVia = 'سداد'; inv.paidAt = Date.now(); } } return c; });
+    const c = AB.update(d => { const c = AB.careBook(d, { mrn: ME, svc: B.svc, pro: B.pro, area: B.area || MY_AREA, when, slot: B.slot === 'توا' ? AB.fmt(Date.now()) : B.slot, days: B.pkg, notes: B.notes }); c.dayOff = B.day || 0; if (B.slot === 'توا') AB.careAdvance(d, c.id, 'enroute'); if ((B.pay || 'online') === 'online' && d.seeded !== 'live') { const inv = d.invoices.filter(i => i.mrn === ME && i.status === 'open').pop(); if (inv) { inv.status = 'paid'; inv.paidVia = 'سداد'; inv.paidAt = Date.now(); } } return c; });
     UI.waToast('التأكيد وكود الـ QR انبعتوا على الواتساب'); return go('done', { id: c.id }); }
+  if (ds.ics) { const c = AB.read().care.find(x => x.id === ds.ics), S = HD.careSvc(c.svc), off = c.dayOff || 0, dt = new Date(c.at + off * 864e5), m = /(\d{1,2}):(\d{2})/.exec(c.slot || ''); dt.setHours(m ? +m[1] : 9, m ? +m[2] : 0, 0, 0);
+    const z = n => String(n).padStart(2, '0'), f = x => x.getFullYear() + z(x.getMonth() + 1) + z(x.getDate()) + 'T' + z(x.getHours()) + z(x.getMinutes()) + '00', end = new Date(dt.getTime() + 36e5);
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Beirut Hospital//AR', 'BEGIN:VEVENT', 'UID:' + c.id + '@beirut', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(dt), 'DTEND:' + f(end), 'SUMMARY:' + S.name + ' — ' + c.no, 'LOCATION:' + (c.area || ''), 'DESCRIPTION:كود الزيارة ' + c.code, 'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:تذكير', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join(String.fromCharCode(13, 10));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = c.no + '.ics'; a.click(); return UI.toast('✓ افتح الملف وينضاف لتقويم الموبايل مع تذكير قبل ساعة'); }
   if (ds.track) return go('track', { id: ds.track });
   if (ds.showqr) { const c = AB.read().care.find(x => x.id === ds.showqr); return UI.modal('qr-code', 't-accent', 'كود الزيارة', 'وريه للممرضة لما توصل — تمسحه من تطبيقها', `<div style="display:flex;justify-content:center">${UI.qr('HSP-CARE:' + c.no + ':' + c.code, 220)}</div><div style="text-align:center;font-size:24px;font-weight:700;letter-spacing:.15em">${c.code.slice(0, 3)} ${c.code.slice(3)}</div>`); }
   if (ds.doc) { tab = 'docs'; return go('tab'); }
