@@ -44,7 +44,15 @@ const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 let flt = 'open', sel = null;
 const SRC = { app: ['تطبيق المريض', 'smartphone'], room: ['تابلت الغرفة', 'tablet'], whatsapp: ['الواتساب', 'message-circle'], kiosk: ['كشك المدخل', 'monitor'], call: ['الهاتف', 'phone'] };
-const OWN = { 'العيادات': 'د. أحمد سالم', 'الصيانة': 'م. عادل', 'الخزينة': 'أسماء علي', 'الإدارة': 'م. عبدالحكيم', 'خدمة المرضى': 'مروان صالح', 'الإسعاف': 'مسعف حمزة', 'التمريض': 'رئيسة التمريض نادية' };
+const OWN_DEMO = { 'العيادات': 'د. أحمد سالم', 'الصيانة': 'م. عادل', 'الخزينة': 'أسماء علي', 'الإدارة': 'م. عبدالحكيم', 'خدمة المرضى': 'مروان صالح', 'الإسعاف': 'مسعف حمزة', 'التمريض': 'رئيسة التمريض نادية' };
+// التشغيل الفعلي: المسؤول من قائمة الموظفين الحقيقية — رئيس/مدير/مشرف القسم، وإلا أول موظف في القسم، وإلا اسم القسم نفسه
+const OWN = AB.read().seeded !== 'live' ? OWN_DEMO : (() => {
+  const SR = /رئيس|مدير|مشرف|مسؤول/, txt = s => (s.title || '') + ' ' + (s.dept || '');
+  const pick = (role, rx) => { const L = (HD.STAFF || []).filter(s => s.role === role && (!rx || rx.test(txt(s)))); return (L.find(s => SR.test(s.title || '')) || L[0] || {}).name; };
+  const boss = HD.who && HD.who('boss');
+  const R = { 'العيادات': pick('doctor'), 'الصيانة': pick('support', /صيانة|هندسة|فني/), 'الخزينة': pick('cash'), 'الإدارة': (boss && boss.name) || pick('admin'), 'خدمة المرضى': pick('recep', /خدمة|علاقات|استقبال/) || pick('recep'), 'الإسعاف': pick('er'), 'التمريض': pick('nurse') };
+  return Object.fromEntries(Object.keys(OWN_DEMO).map(k => [k, R[k] || 'مسؤول ' + k]));
+})();
 const ST = { new: ['جديدة', 'red'], assigned: ['عند المسؤول', 'amber'], resolved: ['اتحلت', 'green'], closed: ['مقفولة', ''] };
 const stars = n => '★'.repeat(n) + '<span style="color:#e2e8f0">' + '★'.repeat(5 - n) + '</span>';
 function sla(f) { if (['resolved', 'closed'].includes(f.status)) return ''; const lim = AB.FB_SLA[f.prio] * 36e5, left = f.at + lim - Date.now(), h = Math.round(Math.abs(left) / 36e5 * 10) / 10; return left < 0 ? `<span class="sla" style="background:var(--red);color:#fff">متأخرة ${h} س</span>` : `<span class="sla" style="background:${left < 36e5 ? 'var(--amber-bg)' : 'var(--soft2)'};color:${left < 36e5 ? 'var(--amber-t)' : 'var(--text2)'}">باقي ${h < 1 ? Math.round(left / 6e4) + ' د' : h + ' س'}</span>`; }
@@ -61,7 +69,7 @@ function render() {
     <div class="card-b" style="display:flex;flex-direction:column;gap:12px"><div class="msg"><b style="font-weight:600">${UI.esc(f.name)}</b> ${f.stars ? `<span class="stars">${stars(f.stars)}</span>` : ''}<br>${UI.esc(f.text)}</div>
       ${f.reply ? `<div class="msg me"><b style="font-weight:600">رد المستشفى</b><br>${UI.esc(f.reply)}</div>` : ''}
       ${f.kind !== 'praise' && !['resolved', 'closed'].includes(f.status) ? `<div class="grid2" style="gap:10px"><div class="field"><label>القسم المسؤول</label><select class="input" id="dp">${Object.keys(OWN).map(k => `<option ${k === f.dept ? 'selected' : ''}>${k}</option>`).join('')}</select></div><div class="field"><label>الأولوية</label><select class="input" id="pr">${[[1, 'عاجلة — 4 ساعات'], [2, 'عادية — 24 ساعة'], [3, 'منخفضة — 3 أيام']].map(([v, n]) => `<option value="${v}" ${v === f.prio ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-        ${f.status === 'new' ? `<button class="btn" data-as><i data-lucide="user-check"></i>حوّل للمسؤول: ${OWN[f.dept] || 'مروان صالح'}</button>` : `<div class="chip amber" style="height:auto;padding:8px 12px">عند ${f.owner || OWN[f.dept]} — وصله إشعار وتذكير قبل انتهاء الوقت</div>`}
+        ${f.status === 'new' ? `<button class="btn" data-as><i data-lucide="user-check"></i>حوّل للمسؤول: ${UI.esc(OWN[f.dept] || OWN['خدمة المرضى'])}</button>` : `<div class="chip amber" style="height:auto;padding:8px 12px">عند ${UI.esc(f.owner || OWN[f.dept] || '')} — وصله إشعار وتذكير قبل انتهاء الوقت</div>`}
         <div class="field"><label>الرد على المريض (يوصله واتساب)</label><textarea class="input" id="rp">${f.cat === 'الانتظار' ? 'نعتذروا على التأخير. تم مراجعة جدول العيادة وزدنا طبيب في ساعات الذروة، ورجعنالك قيمة الكشف كرصيد في التطبيق.' : f.cat === 'الفواتير' ? 'راجعنا الفاتورة ولقينا التحليل انضاف بالغلط، تم إلغاؤه والمبلغ رجع لحسابك.' : 'شكراً على ملاحظتك، تم التواصل مع القسم المختص وحل المشكلة.'}</textarea></div>
         <button class="btn primary" data-res><i data-lucide="check-check"></i>أرسل الرد واقفل الشكوى</button>` : ''}
       ${f.mrn ? `<a class="btn sm" href="records.html?mrn=${f.mrn}"><i data-lucide="folder-heart"></i>ملف المريض</a>` : ''}</div>`;
@@ -75,7 +83,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-s],[data-f],[data-as],[data-res]'); if (!t) return; const ds = t.dataset;
   if (ds.s) { sel = ds.s; return render(); }
   if (ds.f) { flt = ds.f; sel = null; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
-  if ('as' in ds) { const dp = $('dp').value, pr = +$('pr').value; AB.update(d => { const f = d.feedback.find(x => x.id === sel); f.dept = dp; f.prio = pr; f.status = 'assigned'; f.owner = OWN[dp]; AB.log(d, 'user-check', `الشكوى ${f.no} تحولت لـ ${f.owner} (${dp})`, 'feedback'); }); return UI.toast('تحولت — المسؤول وصله إشعار'); }
+  if ('as' in ds) { const dp = $('dp').value, pr = +$('pr').value; AB.update(d => { const f = d.feedback.find(x => x.id === sel); f.dept = dp; f.prio = pr; f.status = 'assigned'; f.owner = OWN[dp] || 'مسؤول ' + dp; AB.log(d, 'user-check', `الشكوى ${f.no} تحولت لـ ${f.owner} (${dp})`, 'feedback'); }); return UI.toast('تحولت — المسؤول وصله إشعار'); }
   if ('res' in ds) { const rp = $('rp').value; AB.update(d => { const f = d.feedback.find(x => x.id === sel); f.status = 'resolved'; f.reply = rp; f.resolvedAt = Date.now(); AB.log(d, 'check-check', `الشكوى ${f.no} اتحلت — الرد انبعت لـ ${f.name}`, 'feedback'); }); return UI.toast('الرد انبعت على الواتساب، والمريض يوصله طلب تقييم للحل'); }
 });
 AB.on(render); setInterval(render, 30000); render();
