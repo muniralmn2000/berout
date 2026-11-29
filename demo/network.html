@@ -81,6 +81,7 @@ document.addEventListener('click', e => {
   if ('go' in ds) { const it = [...document.querySelectorAll('.nit:checked')].map(x => x.value); if (!it.length) return UI.toast('اختار المطلوب'); const to = $('nto').value; AB.update(d => AB.refer(d, { mrn: $('nm').value, to, items: it, doctor: $('nd').value, note: $('nn').value, urgent: $('nu').checked })); me = to; UI.save('hosp.portal', me); UI.close(); return UI.waToast('المريض وصله كود الإحالة على الواتساب — والشريك شافها في بوابته'); }
 });
 AB.on(render); render();
+{ const R = new URLSearchParams(location.search).get('ref'); if (R) { const b = document.getElementById('new'); if (b) { b.click(); const s = document.getElementById('nm'); if (s) s.value = R; } } }
 </script>
 </body>
 </html>

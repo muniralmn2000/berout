@@ -40,7 +40,7 @@
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 let tab = 'in', sel = 'G9002';
-const D = 864e5, NURSE = ['ممرضة سلوى', 'ممرضة هاجر', 'ممرضة إيمان'];
+const D = 864e5, NURSE = AB.read().seeded === 'live' ? [...new Set([(window.ME && ME.name) || '', ...HD.STAFF.filter(s => s.role === 'nurse').map(s => s.name)].filter(Boolean))] : ['ممرضة سلوى', 'ممرضة هاجر', 'ممرضة إيمان'];
 const KIDS = ['G9002', 'G9003', 'G9004', 'G9005', '100612', '100492'];
 // في التشغيل الفعلي: الأطفال المسجلين حقيقياً (بتاريخ ميلاد) واللي عندهم تطعيمات — مش القائمة التجريبية
 const kids = d => d.seeded === 'live' ? [...new Set([...Object.keys(d.guests || {}).filter(m => (d.guests[m] || {}).born), ...d.vax.map(x => x.mrn)])] : KIDS;

@@ -106,7 +106,7 @@ function render() {
 🏥 العيادات: ${today.length} زيارة
 🚑 الطوارئ: ${d.er.length + AB.pad(23)} حالة • الإسعاف ${sos.length + AB.pad(11)} مهمة
 🛏 الإشغال: ${Math.round(occ / all.length * 100)}% • العناية ${icuOcc}/${icu.length}
-${AB.pad(11) ? '🔪 العمليات: 11 (كلها ناجحة)\n' : ''}${stars ? '⭐ رضا المرضى: ' + stars + '\n' : ''}${fu.length ? '⚠️ يحتاج متابعة:\n' + fu.map(x => '• ' + x).join('\n') + '\n' : ''}تصبح على خير 🤍</div><button class="btn primary" onclick="UI.toast('انبعت توا على الواتساب')"><i data-lucide="send"></i>ابعته توا</button>`; }
+${AB.pad(11) ? '🔪 العمليات: 11 (كلها ناجحة)\n' : ''}${stars ? '⭐ رضا المرضى: ' + stars + '\n' : ''}${fu.length ? '⚠️ يحتاج متابعة:\n' + fu.map(x => '• ' + x).join('\n') + '\n' : ''}تصبح على خير 🤍</div><button class="btn primary" onclick="const B=HD.who('boss');if(!B.phone)return UI.toast('⚠ رقم المدير العام مش مسجل في قائمة الموظفين');AB.update(d=>AB.wa(d,{to:B.phone,name:B.name,kind:'info',text:document.querySelector('#s-wa .wa').innerText}));UI.waToast('الملخص انبعت لـ '+B.name)"><i data-lucide="send"></i>ابعته توا</button>`; }
   UI.icons();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; cur = b.dataset.s; document.querySelectorAll('.scr').forEach(x => x.classList.toggle('on', x.id === 's-' + cur)); document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x === b)); render(); });
