@@ -7,6 +7,8 @@ module.exports = function (ctx) {
   const { db, WEB, HD, getKv, log, audit } = ctx;
   db.exec(`CREATE TABLE IF NOT EXISTS emp_requests(id INTEGER PRIMARY KEY, staff_id TEXT, user_id INTEGER, type TEXT, subject TEXT, text TEXT, d_from TEXT, d_to TEXT, amount REAL, status TEXT DEFAULT 'new', reply TEXT, replied_by TEXT, replied_at INTEGER, at INTEGER);
   CREATE INDEX IF NOT EXISTS er_staff ON emp_requests(staff_id, at);`);
+  try { db.exec('ALTER TABLE emp_requests ADD COLUMN ltype TEXT'); } catch (e) {}
+  const LTYPES = { annual: 'إجازة سنوية', sick: 'إجازة مرضية', unpaid: 'إجازة بدون راتب', maternity: 'إجازة أمومة', emergency: 'إجازة طارئة' };
   const TYPES = { complaint: 'شكوى', leave: 'طلب إجازة', advance: 'طلب سلفة', salary: 'استفسار عن الراتب', certificate: 'طلب شهادة عمل', other: 'طلب آخر' };
   const STATUS = { new: 'جديد', review: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', done: 'تم' };
 
@@ -23,7 +25,7 @@ module.exports = function (ctx) {
   function payslip(id) {
     const S = staff(id); if (!S) return null;
     // seeded: في التشغيل الفعلي المحرك يحسب من البيانات الحقيقية بس (نفس شاشة الرواتب)
-    const d = { att: getKv('att') || {}, payroll: getKv('payroll') || {}, attReal: getKv('attReal'), seeded: getKv('seeded') };
+    const d = { att: getKv('att') || {}, payroll: getKv('payroll') || {}, attReal: getKv('attReal'), seeded: getKv('seeded'), loans: getKv('loans') || {}, payx: getKv('payx') || {} };
     const p = engine().pay(S, d), M = p.M;
     return { month: engine().monthName(), base: S.base, earn: p.earn, ded: p.ded, gross: p.gross, dsum: p.dsum, net: p.net, bank: S.bank || '', iban: S.iban || '',
       days: { present: M.present, absent: M.absent, late: M.lateDays, lateMin: M.lateMin, earlyMin: M.earlyMin || 0, ot: M.ot, leave: M.leave, excused: M.excused || 0, nodata: M.nodata || 0, real: !!M.real } };
@@ -36,19 +38,19 @@ module.exports = function (ctx) {
   /* ===== الطلبات والشكاوي ===== */
   const clean = (s, n) => String(s || '').trim().slice(0, n);
   function create(u, b) {
-    const type = TYPES[b.type] ? b.type : 'other', subject = clean(b.subject, 120) || TYPES[type], text = clean(b.text, 2000);
-    if (!text && type !== 'certificate') return { error: 'اكتب التفاصيل' };
+    const type = TYPES[b.type] ? b.type : 'other', ltype = type === 'leave' ? (LTYPES[b.ltype] ? b.ltype : 'annual') : null, subject = clean(b.subject, 120) || (ltype ? LTYPES[ltype] : TYPES[type]), text = clean(b.text, 2000);
+    if (!text && type !== 'certificate' && type !== 'leave') return { error: 'اكتب التفاصيل' };
     const okDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null;
     const from = type === 'leave' ? okDate(b.from) : null, to = type === 'leave' ? okDate(b.to) : null;
     if (type === 'leave' && (!from || !to || to < from)) return { error: 'حدد تاريخ بداية ونهاية الإجازة' };
     const amount = type === 'advance' ? Math.max(0, Math.min(100000, +b.amount || 0)) : null;
     if (type === 'advance' && !amount) return { error: 'حدد مبلغ السلفة' };
-    const r = db.prepare('INSERT INTO emp_requests(staff_id,user_id,type,subject,text,d_from,d_to,amount,status,at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(u.staff_id, u.id, type, subject, text, from, to, amount, 'new', Date.now());
+    const r = db.prepare('INSERT INTO emp_requests(staff_id,user_id,type,subject,text,d_from,d_to,amount,status,at,ltype) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(u.staff_id, u.id, type, subject, text, from, to, amount, 'new', Date.now(), ltype);
     const S = staff(u.staff_id) || {};
     log(type === 'complaint' ? 'message-square-warning' : 'inbox', `${TYPES[type]} جديد من ${S.name || u.name}: ${subject}`, 'hr');
     return { ok: true, id: r.lastInsertRowid };
   }
-  const fmt = r => Object.assign(r, { typeName: TYPES[r.type], statusName: STATUS[r.status], name: (staff(r.staff_id) || {}).name || r.staff_id, dept: (staff(r.staff_id) || {}).dept || '' });
+  const fmt = r => Object.assign(r, { ltypeName: r.ltype ? LTYPES[r.ltype] : '', typeName: r.type === 'leave' && r.ltype ? LTYPES[r.ltype] : TYPES[r.type], statusName: STATUS[r.status], name: (staff(r.staff_id) || {}).name || r.staff_id, dept: (staff(r.staff_id) || {}).dept || '' });
   const mine = u => db.prepare('SELECT * FROM emp_requests WHERE staff_id=? ORDER BY id DESC LIMIT 100').all(u.staff_id).map(fmt);
   const all = q => db.prepare(`SELECT * FROM emp_requests ${q.open === '1' ? "WHERE status IN ('new','review')" : ''} ORDER BY (status IN ('new','review')) DESC, id DESC LIMIT 300`).all().map(fmt);
   function answer(b, by) {
@@ -58,6 +60,13 @@ module.exports = function (ctx) {
     audit(by, 'emp-request', 'hr', `${TYPES[r.type]} #${r.id} ← ${STATUS[st]}`);
     // طلب إجازة اتقبل (أو اتلغى/اترفض بعد القبول): أيامه تنزل "إجازة" في الحضور والرواتب بدل غياب — أو تتشال
     const OK = ['approved', 'done'];
+    if (r.type === 'advance' && r.amount && OK.includes(st) !== OK.includes(r.status) && ctx.ops) {
+      const L = getKv('loans') || {}, id = 'RQ' + r.id, list = (L[r.staff_id] || []).filter(x => x.id !== id), x = new Date();
+      if (OK.includes(st)) { const n = Math.max(1, Math.min(24, +b.months || 3)), nx = b.start === 'this' ? x : new Date(x.getFullYear(), x.getMonth() + 1, 1);
+        list.push({ id, amount: +r.amount, months: n, start: nx.getFullYear() + '-' + (nx.getMonth() + 1), note: r.subject || 'سلفة', by: by.name || by.username, at: Date.now() }); }
+      L[r.staff_id] = list; ctx.ops([{ c: 'loans', op: 'set', v: L }]);
+      log('hand-coins', OK.includes(st) ? `سلفة ${r.amount} د.ل لـ ${(staff(r.staff_id) || {}).name || r.staff_id} — تنخصم على ${Math.max(1, Math.min(24, +b.months || 3))} أشهر` : `إلغاء سلفة ${(staff(r.staff_id) || {}).name || r.staff_id}`, 'hr');
+    }
     if (r.type === 'leave' && OK.includes(st) !== OK.includes(r.status)) {
       const S = staff(r.staff_id) || {};
       try { const P = ctx.PRES || require('./presence.js').current; if (P) { P.refresh([r.staff_id]); P.publishDuty(); } } catch (e) { console.error('leave refresh', e.message); }
@@ -69,7 +78,7 @@ module.exports = function (ctx) {
   function leave(id) {
     const y = String(new Date().getFullYear()), cfg = (() => { const r = db.prepare("SELECT v FROM settings WHERE k='leave'").get(); return r ? JSON.parse(r.v) : { annual: 30 }; })();
     const days = r => { if (!r.d_from || !r.d_to) return 0; return Math.round((new Date(r.d_to) - new Date(r.d_from)) / 864e5) + 1; };
-    const rows = db.prepare("SELECT * FROM emp_requests WHERE staff_id=? AND type='leave' AND d_from LIKE ?").all(id, y + '%');
+    const rows = db.prepare("SELECT * FROM emp_requests WHERE staff_id=? AND type='leave' AND d_from LIKE ? AND (ltype IS NULL OR ltype IN ('annual','emergency'))").all(id, y + '%');
     const used = rows.filter(r => r.status === 'approved' || r.status === 'done').reduce((s, r) => s + days(r), 0), pending = rows.filter(r => r.status === 'new' || r.status === 'review').reduce((s, r) => s + days(r), 0);
     return { annual: cfg.annual || 30, used, pending, left: Math.max(0, (cfg.annual || 30) - used) };
   }
@@ -162,5 +171,19 @@ module.exports = function (ctx) {
   }
   const slips = id => db.prepare('SELECT id, month, data, net, sent_at, by FROM emp_slips WHERE staff_id=? ORDER BY id DESC LIMIT 24').all(id).map(r => Object.assign({ id: r.id, month: r.month, net: r.net, sent_at: r.sent_at, by: r.by }, { data: JSON.parse(r.data) }));
   const slipsSent = month => db.prepare('SELECT staff_id, MAX(sent_at) at FROM emp_slips WHERE month=? GROUP BY staff_id').all(month);
-  return { sendSlips, slips, slipsSent, payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
+  /* ===== أرشيف الرواتب: كشف كل شهر يتحفظ زي ما اعتمدوه (السيرفر يحسبه بنفس المحرك) ===== */
+  db.exec('CREATE TABLE IF NOT EXISTS payroll_archive(month TEXT PRIMARY KEY, label TEXT, data TEXT, total REAL, count INTEGER, status TEXT, closed_at INTEGER, by TEXT)');
+  function closeMonth(by) {
+    const x = new Date(), K = x.getFullYear() + '-' + (x.getMonth() + 1), P = getKv('payroll') || {};
+    const rows = (HD.STAFF || []).map(S => { const p = payslip(S.id); return p ? { id: S.id, name: S.name, dept: S.dept || '', title: S.title || '', bank: S.bank || '', iban: S.iban || '', earn: p.earn, ded: p.ded, gross: p.gross, dsum: p.dsum, net: p.net, days: p.days } : null; }).filter(Boolean);
+    const total = rows.reduce((s, r) => s + r.net, 0), label = engine().monthName();
+    db.prepare('INSERT INTO payroll_archive(month,label,data,total,count,status,closed_at,by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(month) DO UPDATE SET label=excluded.label, data=excluded.data, total=excluded.total, count=excluded.count, status=excluded.status, closed_at=excluded.closed_at, by=excluded.by')
+      .run(K, label, JSON.stringify(rows), total, rows.length, P.month === K ? P.status || 'draft' : 'draft', Date.now(), by.name || by.username);
+    audit(by, 'payroll-archive', 'hr', label + ' — ' + rows.length + ' موظف'); log('archive', `كشف رواتب ${label} اتأرشف — ${rows.length} موظف، الصافي ${Math.round(total).toLocaleString('en-US')} د.ل`, 'hr');
+    return { ok: true, month: K, label, count: rows.length, total };
+  }
+  const archive = () => db.prepare('SELECT month, label, total, count, status, closed_at, by FROM payroll_archive ORDER BY closed_at DESC').all();
+  const archived = k => { const r = db.prepare('SELECT * FROM payroll_archive WHERE month=?').get(String(k)); return r ? Object.assign(r, { data: JSON.parse(r.data) }) : null; };
+  const loansOf = id => ((getKv('loans') || {})[id] || []).map(L => { const H = engine(); return Object.assign({}, L, { left: H.loanLeft(L), inst: (H.loanInst(L, H.mkey()) || {}).amt || 0 }); });
+  return { closeMonth, archive, archived, loansOf, LTYPES, sendSlips, slips, slipsSent, payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
 };

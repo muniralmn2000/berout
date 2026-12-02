@@ -48,8 +48,10 @@ module.exports = function (ctx) {
   const rawPunches = (id, a, b) => { try { rawQ = rawQ || db.prepare('SELECT at FROM att_raw WHERE staff_id=? AND done=1 AND at BETWEEN ? AND ? ORDER BY at'); return rawQ.all(id, a, b).map(r => r.at); } catch (e) { return []; } };
   /* الإجازات المعتمدة (طلبات الموظفين اللي وافقت عليها شؤون العاملين) — المصدر جدول emp_requests، فالرفض أو الإلغاء يشيلها وحده */
   const ymd = t => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  const leaveRow = r => ({ id: r.id, from: r.d_from, to: r.d_to, why: r.subject && r.subject !== 'طلب إجازة' ? r.subject : 'إجازة معتمدة', paid: true });
-  const LEAVE_SQL = "SELECT id, staff_id, subject, d_from, d_to FROM emp_requests WHERE type='leave' AND status IN ('approved','done') AND d_from IS NOT NULL AND d_to IS NOT NULL AND d_to >= ?";
+  const LTN = { annual: 'إجازة سنوية', sick: 'إجازة مرضية', unpaid: 'إجازة بدون راتب', maternity: 'إجازة أمومة', emergency: 'إجازة طارئة' };
+  const leaveRow = r => ({ id: r.id, from: r.d_from, to: r.d_to, why: LTN[r.ltype] || (r.subject && r.subject !== 'طلب إجازة' ? r.subject : 'إجازة معتمدة'), type: r.ltype || 'annual', paid: r.ltype !== 'unpaid' });
+  try { db.exec('ALTER TABLE emp_requests ADD COLUMN ltype TEXT'); } catch (e) {}
+  const LEAVE_SQL = "SELECT id, staff_id, subject, d_from, d_to, ltype FROM emp_requests WHERE type='leave' AND status IN ('approved','done') AND d_from IS NOT NULL AND d_to IS NOT NULL AND d_to >= ?";
   const leavesOf = (id, since = '0000') => { try { return db.prepare(LEAVE_SQL + ' AND staff_id=? ORDER BY d_from').all(since, id).map(leaveRow); } catch (e) { return []; } };
   function allLeaves(since) { const out = {}; try { for (const r of db.prepare(LEAVE_SQL + ' ORDER BY d_from').all(since)) (out[r.staff_id] = out[r.staff_id] || []).push(leaveRow(r)); } catch (e) {} return out; }
   const leaveOn = (list, t) => { const k = ymd(t); return (list || []).find(x => x.from <= k && k <= x.to) || null; };
@@ -71,7 +73,7 @@ module.exports = function (ctx) {
     const r = { t: d0, key: dayKey(d0), scheduled, shift: sc.name, start: sc.start, end: sc.end, in: inT, out: outT, late: 0, early: 0, ot: 0, st: 'none' };
     if (raw.length) r.via = ev.length ? 'موقع + بصمة' : 'جهاز البصمة';
     const lv = !inT && scheduled ? leaveOn(o.leaves || leavesOf(id), d0) : null;
-    if (lv) { r.st = 'leave'; r.why = lv.why; return r; } // إجازة معتمدة — ما يتحسبش غياب
+    if (lv) { r.st = 'leave'; r.why = lv.why; r.paid = lv.paid !== false; return r; } // إجازة معتمدة — ما يتحسبش غياب
     if (!inT && w.e < enrolledAt(id)) return r; // قبل ما يتسجّل في الحضور بالموقع — ما يتحسبش غياب
     if (!scheduled && !inT) { r.st = 'off'; return r; }
     if (inT) {
@@ -93,7 +95,7 @@ module.exports = function (ctx) {
     for (let t = first; t <= dayStart(now); t += 864e5) { const t0 = dayStart(t + 36e5); days.push(dayReport(id, t0, now, o)); }
     const sum = (k, f) => days.reduce((s, d) => s + (f ? f(d) : d[k] || 0), 0), sc = sched(id), night = hm(sc.end) <= hm(sc.start);
     const present = days.filter(d => ['in', 'late', 'extra'].includes(d.st)).length;
-    return { days: days.map(d => { const v = { t: d.t, st: d.st, late: d.late, early: d.early, ot: d.ot, in: d.in, out: d.out, scheduled: d.scheduled }; if (d.why) v.why = d.why; return v; }), lateMin: sum('late', d => d.st === 'late' ? d.late : 0), earlyMin: sum('early'), otMin: sum('ot'),
+    return { days: days.map(d => { const v = { t: d.t, st: d.st, late: d.late, early: d.early, ot: d.ot, in: d.in, out: d.out, scheduled: d.scheduled }; if (d.why) v.why = d.why; if (d.paid === false) v.paid = false; return v; }), lateMin: sum('late', d => d.st === 'late' ? d.late : 0), earlyMin: sum('early'), otMin: sum('ot'),
       absent: days.filter(d => d.st === 'absent').length, present, lateDays: days.filter(d => d.st === 'late').length,
       leave: days.filter(d => d.st === 'leave').length, nodata: days.filter(d => d.st === 'nodata').length, nights: night ? present : 0, fp: o.fp };
   }

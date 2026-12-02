@@ -325,7 +325,7 @@ const PRES = require('./presence.js')({
 });
 /* ===== تطبيق الموظف ===== */
 const EMP = require('./employee.js')({
-  db, WEB, HD: HDATA, PRES, audit: (u, a, c, r) => audit(u, a, c, r),
+  db, WEB, HD: HDATA, PRES, ops: o => serverOps(o), audit: (u, a, c, r) => audit(u, a, c, r),
   getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
   log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
 });
@@ -551,7 +551,7 @@ const handler = async (req, res) => {
     if (p.startsWith('/api/emp/')) {
       if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' });
       const sub = p.slice(9);
-      if (sub === 'me') return send(res, 200, { profile: EMP.profile(me.staff_id), presence: PRES.me(me, req.headers['x-device']), payslip: EMP.payslip(me.staff_id), requests: EMP.mine(me), types: EMP.TYPES, leave: EMP.leave(me.staff_id), notices: EMP.notices(me.staff_id), salary: EMP.salary(), agenda: EMP.agenda(me.staff_id), unread: EMP.unread(me.staff_id), alerts: EMP.alerts(me.staff_id), slips: EMP.slips(me.staff_id), secure: !!req.socket.encrypted });
+      if (sub === 'me') return send(res, 200, { profile: EMP.profile(me.staff_id), presence: PRES.me(me, req.headers['x-device']), payslip: EMP.payslip(me.staff_id), requests: EMP.mine(me), types: EMP.TYPES, leave: EMP.leave(me.staff_id), notices: EMP.notices(me.staff_id), salary: EMP.salary(), agenda: EMP.agenda(me.staff_id), unread: EMP.unread(me.staff_id), alerts: EMP.alerts(me.staff_id), slips: EMP.slips(me.staff_id), loans: EMP.loansOf(me.staff_id), ltypes: EMP.LTYPES, secure: !!req.socket.encrypted });
       if (sub === 'msgs') { if (req.method === 'POST') { const b = await body(req, 1e5); return send(res, 200, EMP.msgSend(me.staff_id, me.name, b.to, b.text, false)); } return send(res, 200, EMP.msgsFor(me.staff_id)); }
       if (sub === 'read' && req.method === 'POST') { const b = await body(req); return send(res, 200, b.alert ? EMP.alertDone(me.staff_id, b.alert) : EMP.msgRead(me.staff_id, b.with)); }
       if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.create(me, await body(req, 1e5))); return send(res, 200, EMP.mine(me)); }
@@ -622,6 +622,7 @@ const handler = async (req, res) => {
     if (p === '/api/presence/punch' && req.method === 'POST') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.punch(me, await body(req, 1e6), req)); }
     /* ---------- قسائم الرواتب لتطبيق الموظف: شؤون العاملين وشاشة الرواتب ---------- */
     if (p === '/api/payslip/send' && req.method === 'POST') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, { error: 'لشؤون العاملين والرواتب بس' }); const b = await body(req); return send(res, 200, EMP.sendSlips(b.all ? null : (Array.isArray(b.ids) ? b.ids : [b.id]).filter(Boolean), me)); }
+    if (p === '/api/payroll/archive') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); if (req.method === 'POST') return send(res, 200, EMP.closeMonth(me)); const k = url.searchParams.get('month'); return send(res, 200, k ? (EMP.archived(k) || { error: 'الشهر مش في الأرشيف' }) : EMP.archive()); }
     if (p === '/api/payslip/sent') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); return send(res, 200, EMP.slipsSent(String(url.searchParams.get('month') || ''))); }
     /* ---------- الحضور بالموقع: شؤون العاملين والمدير ---------- */
     if (p.startsWith('/api/presence/hr/')) {

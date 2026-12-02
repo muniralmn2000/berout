@@ -231,6 +231,7 @@ function render() {
       <div class="card"><h3><i data-lucide="trending-down"></i>الخصومات</h3>${P.ded.map(([n, v, w]) => `<div class="line"><span>${esc(n)}${w ? `<small>${esc(w)}</small>` : ''}</span><b style="color:#b42318">− ${money(v)}</b></div>`).join('')}<div class="line t"><span>مجموع الخصومات</span><b style="color:#b42318">− ${money(P.dsum)}</b></div></div>
       <div class="card"><h3><i data-lucide="calendar-check"></i>أيام الشهر في الراتب</h3><div class="sum"><div><b>${P.days.present}</b><small>حضور</small></div><div><b>${P.days.absent}</b><small>غياب</small></div><div><b>${P.days.lateMin}</b><small>دقايق تأخير</small></div><div><b>${P.days.ot}</b><small>ساعات إضافي</small></div></div>
         <p class="muted">${P.days.real ? 'محسوبة من تسجيلك الفعلي بالموقع.' : 'الشهر هذا محسوب من سجل الحضور في المنظومة.'} لو عندك استفسار على أي بند، ابعت «استفسار عن الراتب» من طلباتي.</p></div>
+      ${(D.loans || []).length ? `<div class="card"><h3><i data-lucide="hand-coins"></i>سلفي</h3>${D.loans.map(L => `<div class="line"><span>سلفة ${money(L.amount)}<small>على ${L.months} ${L.months === 1 ? 'شهر' : 'أشهر'}${L.stop ? ' • اتوقفت' : ''}</small></span><span style="text-align:left"><b>${L.left ? 'باقي ' + money(L.left) : 'خلصت ✓'}</b><small>${L.inst ? 'قسط الشهر ' + money(L.inst) : ''}</small></span></div>`).join('')}</div>` : ''}
       ${(D.slips || []).length ? `<div class="card"><h3><i data-lucide="file-check"></i>قسائمي — من شؤون العاملين</h3>${D.slips.map(x => `<div class="line"><span>قسيمة ${esc(x.month)}<small>وصلت ${new Date(x.sent_at).toLocaleDateString('en-GB')}${x.by ? ' • ' + esc(x.by) : ''}</small></span><span style="display:flex;gap:8px;align-items:center"><b>${money(x.net)}</b><button class="btn sec" data-sl="${x.id}" style="width:auto;height:36px;padding:0 12px"><i data-lucide="file-down"></i>PDF</button></span></div>`).join('')}</div>` : ''}
       <button class="btn" id="slip"><i data-lucide="file-down"></i>تنزيل قسيمة الراتب PDF (محسوبة توّا)</button>
       <button class="btn sec" data-new="salary" style="margin-top:8px"><i data-lucide="circle-help"></i>استفسار عن الراتب</button>`;
@@ -290,7 +291,7 @@ function newReq(type) {
   const T = D.types;
   $('sheetIn').innerHTML = `<h3>طلب أو شكوى جديدة</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-t="${k}" class="${k === RT ? 'on' : ''}">${v}</button>`).join('')}</div>
     <label>العنوان</label><input class="inp" id="rs" placeholder="${RT === 'complaint' ? 'مثلاً: مشكلة في جدول المناوبات' : T[RT]}">
-    ${RT === 'leave' ? '<label>من تاريخ</label><input class="inp" type="date" id="rf"><label>لين تاريخ</label><input class="inp" type="date" id="rt">' : ''}
+    ${RT === 'leave' ? '<label>نوع الإجازة</label><select class="inp" id="rlt">' + Object.entries(D.ltypes || { annual: 'إجازة سنوية' }).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('') + '</select><p class="muted" style="font-size:12px;margin-top:4px">السنوية والطارئة من رصيدك • المرضية: سلّم الشهادة الطبية لشؤون العاملين • بدون راتب: تنخصم أيامها</p><label>من تاريخ</label><input class="inp" type="date" id="rf"><label>لين تاريخ</label><input class="inp" type="date" id="rt">' : ''}
     ${RT === 'advance' ? '<label>المبلغ (د.ل)</label><input class="inp" type="number" id="ra" min="1" inputmode="numeric">' : ''}
     <label>التفاصيل</label><textarea class="inp" id="rx" placeholder="${RT === 'complaint' ? 'اكتب الشكوى بالتفصيل — تروح لشؤون العاملين مباشرة' : 'اكتب التفاصيل'}"></textarea>
     <p class="err" id="re"></p><button class="btn" id="rsend" style="margin-top:12px"><i data-lucide="send"></i>إرسال</button><button class="btn sec" id="rcancel" style="margin-top:8px">إلغاء</button>`;
@@ -306,7 +307,7 @@ document.addEventListener('click', async e => {
   if (b.id === 'rcancel') return $('sheet').classList.remove('open');
   if (b.id === 'rsend') {
     b.disabled = true;
-    const r = await fetch('/api/emp/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: RT, subject: $('rs').value, text: $('rx').value, from: ($('rf') || {}).value, to: ($('rt') || {}).value, amount: ($('ra') || {}).value }) });
+    const r = await fetch('/api/emp/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: RT, ltype: ($('rlt') || {}).value, subject: $('rs').value, text: $('rx').value, from: ($('rf') || {}).value, to: ($('rt') || {}).value, amount: ($('ra') || {}).value }) });
     const j = await r.json(); b.disabled = false;
     if (j.error) { $('re').textContent = j.error; return; }
     $('sheet').classList.remove('open'); toast('✓ انبعت لشؤون العاملين'); V = 'req'; return load();

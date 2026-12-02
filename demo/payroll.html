@@ -41,7 +41,7 @@
     <section class="kpis" id="kpis"></section>
     <div class="card" style="margin-bottom:16px"><div class="flow" id="flow"></div></div>
     <section class="g-21" style="grid-template-columns:2.3fr 1fr">
-      <div class="card"><div class="card-h"><h3><i data-lucide="table"></i>كشف الرواتب</h3><span class="meta" id="cnt"></span><div class="end"><button class="btn sm" id="xl"><i data-lucide="landmark"></i>ملف المصرف</button><button class="btn sm" id="pdfall"><i data-lucide="file-down"></i>الكشف PDF</button><button class="btn sm primary" id="sendall"><i data-lucide="send"></i>أرسل القسائم لتطبيق الموظفين</button></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="table"></i>كشف الرواتب</h3><span class="meta" id="cnt"></span><div class="end"><button class="btn sm" id="xl"><i data-lucide="landmark"></i>ملف المصرف</button><button class="btn sm" id="pdfall"><i data-lucide="file-down"></i>الكشف PDF</button><button class="btn sm" id="arch"><i data-lucide="archive"></i>الأرشيف</button><button class="btn sm primary" id="sendall"><i data-lucide="send"></i>أرسل القسائم لتطبيق الموظفين</button></div></div>
         <div style="overflow-x:auto"><table class="table pt"><thead><tr><th>الموظف</th><th>الأساسي</th><th>البدلات والإضافي</th><th>الغياب</th><th>التأخير</th><th>ضمان وضريبة وسلف</th><th>الصافي</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>
       <div class="stack">
         <div class="card"><div class="card-h"><h3><i data-lucide="pie-chart"></i>التكلفة حسب القسم</h3></div><div class="card-b" id="dept"></div></div>
@@ -92,6 +92,58 @@ function detail(id) {
       <div class="h"></div><span style="font-size:16px;font-weight:700">الصافي</span><b style="font-size:18px;color:var(--accent)">${m(p.net)} د.ل</b></div>
     <div><div class="mini-t" style="margin-bottom:6px">أيام الشهر — اضغط على يوم باش تسجله غياب أو ترجعه حضور</div><div style="display:flex;gap:4px;flex-wrap:wrap">${past.map(x => `<button data-day="${id}:${x.t}" style="width:34px;height:34px;border-radius:9px;font-size:12px;font-weight:600;background:${x.st === 'absent' ? '#fecaca' : x.st === 'late' ? '#fed7aa' : x.st === 'excused' ? '#bfdbfe' : x.st === 'nodata' ? '#e5e7eb' : x.st === 'leave' ? '#e9d5ff' : '#d1fae5'}" title="${({ absent: 'غياب', late: 'تأخير', excused: 'معذور', nodata: 'ما فيش بيانات بصمة — اضغط لو غاب', leave: 'إجازة', in: 'حاضر' })[x.st] || x.st}">${new Date(x.t).getDate()}</button>`).join('')}</div></div>`,
     `<button class="btn" data-slip="${id}"><i data-lucide="file-down"></i>القسيمة PDF</button><button class="btn primary" data-send="${id}"><i data-lucide="send"></i>أرسل لتطبيقه</button><button class="btn" data-wa1="${id}"><i data-lucide="message-circle"></i>واتساب</button>`);
+  extras(id);
+}
+/* ===== البنود الإضافية (مكافأة، بدل، خصم، جزاء) والسلف — داخل نافذة الموظف ===== */
+const PXN = { earn: ['مكافأة', 'بدل هاتف', 'بدل إضافي', 'حافز', 'مناوبة إضافية'], ded: ['جزاء', 'خصم', 'سلفة نقدية', 'عهدة ناقصة'] };
+const locked = () => STEPS.findIndex(x => x[0] === stOf(AB.read())) >= 2;
+function extras(id) {
+  const d = AB.read(), K = HR.mkey(), X = d.payx || {}, mine = ((X[K] || {})[id] || []).map(x => Object.assign({ w: K }, x)).concat(((X.rec || {})[id] || []).map(x => Object.assign({ w: 'rec' }, x))), LN = (d.loans || {})[id] || [], lk = locked();
+  const box = document.querySelector('#mbox .modal-b'); if (!box) return;
+  const el = document.createElement('div'); el.id = 'pxBox'; el.style.cssText = 'margin-top:14px;border-top:1px solid var(--line);padding-top:12px';
+  el.innerHTML = `<div class="mini-t" style="margin-bottom:6px">بنود إضافية — ${HR.monthName()}</div>
+    ${mine.map(x => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13.5px"><span class="chip ${x.kind === 'earn' ? 'green' : 'red'}" style="height:22px">${x.kind === 'earn' ? '+' : '−'}</span><b style="font-weight:600">${UI.esc(x.name)}</b><small class="muted">${x.w === 'rec' ? 'كل شهر' : 'الشهر هذا'}${x.note ? ' • ' + UI.esc(x.note) : ''}</small><b style="margin-inline-start:auto">${m(x.amt)} د.ل</b>${lk ? '' : `<button class="btn sm icon" data-pxdel="${x.w}|${x.id}" title="احذف"><i data-lucide="trash-2"></i></button>`}</div>`).join('') || '<p class="muted" style="font-size:13px">ما فيش بنود إضافية</p>'}
+    ${lk ? '<p class="muted" style="font-size:12.5px">الرواتب معتمدة — البنود تتعدل الشهر الجاي</p>' : `<div style="display:grid;grid-template-columns:1.2fr 1.4fr 1fr auto;gap:6px;margin-top:8px;align-items:end">
+      <select class="input" id="pxK" style="height:38px"><option value="earn">+ إضافة (مكافأة / بدل)</option><option value="ded">− خصم (جزاء / خصم)</option></select>
+      <input class="input" id="pxN" list="pxNL" placeholder="البند" style="height:38px"><datalist id="pxNL">${PXN.earn.concat(PXN.ded).map(x => `<option value="${x}">`).join('')}</datalist>
+      <input class="input" id="pxA" inputmode="decimal" placeholder="المبلغ" style="height:38px">
+      <button class="btn sm primary" data-pxadd="${id}" style="height:38px"><i data-lucide="plus"></i>أضف</button></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin-top:6px"><input type="checkbox" id="pxR"> يتكرر كل شهر (بدل ثابت)</label>
+      <input class="input" id="pxNo" placeholder="ملاحظة (اختياري) — مثلاً: تقدير أداء نوفمبر" style="height:36px;margin-top:6px">`}
+    <div class="mini-t" style="margin:14px 0 6px">السلف</div>
+    ${LN.map(L => { const q = HR.loanInst(L, K); return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13.5px"><i data-lucide="hand-coins" class="sm" style="color:var(--amber)"></i><b style="font-weight:600">${m(L.amount)} د.ل على ${L.months} ${L.months === 1 ? 'شهر' : 'أشهر'}</b><small class="muted">من ${HR.mlabel(L.start)}${L.stop ? ' • اتوقفت ' + HR.mlabel(L.stop) : ''}${L.note ? ' • ' + UI.esc(L.note) : ''}</small><span style="margin-inline-start:auto;text-align:left;font-size:12.5px">قسط الشهر: <b>${q ? m(q.amt) : 0}</b><br>الباقي: <b>${m(HR.loanLeft(L))}</b></span>${!L.stop && HR.loanLeft(L) > 0 ? `<button class="btn sm" data-lnstop="${L.id}" title="سدّدها كاش / وقّف الأقساط">وقّف</button>` : ''}</div>`; }).join('') || '<p class="muted" style="font-size:13px">ما عندوش سلف — السلفة المقبولة من «طلبات الموظفين» تطلع هنا وحدها</p>'}
+    <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr auto;gap:6px;margin-top:8px;align-items:end">
+      <input class="input" id="lnA" inputmode="decimal" placeholder="مبلغ السلفة" style="height:38px">
+      <select class="input" id="lnM" style="height:38px">${[1, 2, 3, 4, 5, 6, 8, 10, 12].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ${n === 1 ? 'شهر' : n <= 10 ? 'أشهر' : 'شهر'}</option>`).join('')}</select>
+      <select class="input" id="lnS" style="height:38px"><option value="next">تبدا الشهر الجاي</option><option value="this">تبدا الشهر هذا</option></select>
+      <button class="btn sm" data-lnadd="${id}" style="height:38px"><i data-lucide="plus"></i>سلفة</button></div>`;
+  box.append(el); UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-pxadd],[data-pxdel],[data-lnadd],[data-lnstop],[data-am],[data-apdf],[data-axl],#archnow'); if (!t) return; const ds = t.dataset, K = HR.mkey();
+  const sid = () => (document.querySelector('[data-pxadd],[data-lnadd]') || {}).dataset || {};
+  if (ds.pxadd) { const id = ds.pxadd, amt = +String($('pxA').value).replace(/[^\d.]/g, ''), nm = $('pxN').value.trim(), kind = $('pxK').value, every = $('pxR').checked; if (!nm) return UI.toast('⚠ اكتب اسم البند'); if (!(amt > 0)) return UI.toast('⚠ اكتب المبلغ');
+    AB.update(d => { const X = d.payx = d.payx || {}, B = every ? (X.rec = X.rec || {}) : (X[K] = X[K] || {}); (B[id] = B[id] || []).push({ id: AB.uid('PX'), kind, name: nm, amt, note: $('pxNo').value.trim(), every, by: (window.ME && ME.name) || '', at: Date.now() }); AB.log(d, kind === 'earn' ? 'gift' : 'minus-circle', `${kind === 'earn' ? 'إضافة' : 'خصم'} ${nm} ${amt} د.ل — ${HD.staff(id).name}${every ? ' (كل شهر)' : ''}`, 'hr'); });
+    UI.toast('✓ انضاف للراتب'); return detail(id); }
+  if (ds.pxdel) { const [w, xid] = ds.pxdel.split('|'), id = sid().pxadd; if (!confirm('نحذفوا البند هذا؟')) return; AB.update(d => { const B = (d.payx || {})[w] || {}; if (B[id]) B[id] = B[id].filter(x => x.id !== xid); }); return detail(id); }
+  if (ds.lnadd) { const id = ds.lnadd, amt = +String($('lnA').value).replace(/[^\d.]/g, ''), n = +$('lnM').value; if (!(amt > 0)) return UI.toast('⚠ اكتب مبلغ السلفة'); const x = new Date(), st = $('lnS').value === 'this' ? x : new Date(x.getFullYear(), x.getMonth() + 1, 1);
+    AB.update(d => { const L = d.loans = d.loans || {}; (L[id] = L[id] || []).push({ id: AB.uid('LN'), amount: amt, months: n, start: HR.mkey(st.getTime()), note: 'سلفة', by: (window.ME && ME.name) || '', at: Date.now() }); AB.log(d, 'hand-coins', `سلفة ${amt} د.ل لـ ${HD.staff(id).name} — على ${n} أشهر`, 'hr'); });
+    UI.toast('✓ السلفة انسجلت — الأقساط تنخصم من الراتب'); return detail(id); }
+  if (ds.lnstop) { const id = sid().lnadd; if (!confirm('نوقفوا أقساط السلفة هذي؟ (مثلاً سدّدها كاش) — الأقساط اللي فاتت تبقى')) return; AB.update(d => { const L = ((d.loans || {})[id] || []).find(x => x.id === ds.lnstop); if (L) L.stop = HR.mkey(new Date(new Date().getFullYear(), new Date().getMonth() + (locked() ? 1 : 0), 1).getTime()); }); return detail(id); }
+  // ===== الأرشيف =====
+  if (ds.am) return openMonth(ds.am);
+  if (t.id === 'archnow') { if (!confirm('نأرشفوا كشف ' + HR.monthName() + ' زي ما هو توّا؟ (لو تأرشف قبل، يتبدل بالنسخة الجديدة)')) return; t.disabled = true; return fetch('/api/payroll/archive', { method: 'POST' }).then(r => r.json()).then(j => { UI.toast(j.error ? '⚠ ' + j.error : '✓ ' + j.label + ' اتأرشف — ' + j.count + ' موظف'); archList(); }); }
+  if (ds.apdf || ds.axl) { const A = window.__ARC; if (!A) return; const head = ['الموظف', 'القسم', 'الإجمالي', 'الخصومات', 'الصافي'], rows = A.data.map(r => [r.name, r.dept, m(r.gross), m(r.dsum), m(r.net)]);
+    if (ds.axl) return PDF.xlsx('رواتب-' + A.label + '.xlsx', [{ name: A.label, rows: [head.concat(['المصرف', 'الحساب'])].concat(A.data.map(r => [r.name, r.dept, r.gross, r.dsum, r.net, r.bank, r.iban])) }]);
+    return PDF.doc({ file: 'كشف-رواتب-' + A.label + '.pdf', title: 'كشف رواتب ' + A.label + ' (أرشيف)', no: 'PR-' + A.month, party: [['الشهر', A.label], ['عدد الموظفين', A.count], ['إجمالي الصافي', UI.money(A.total)], ['اتأرشف', new Date(A.closed_at).toLocaleDateString('en-GB') + ' — ' + (A.by || '')]], table: { head, rows, foot: [['الإجمالي', '', '', '', m(A.total)]] } }); }
+});
+async function archList() {
+  const L = await (await fetch('/api/payroll/archive')).json().catch(() => []);
+  UI.modal('archive', 't-blue', 'أرشيف الرواتب', 'كشف كل شهر زي ما اتقفل — ما يتغيّرش', `${(Array.isArray(L) ? L : []).map(a => `<button data-am="${a.month}" style="display:flex;width:100%;gap:10px;align-items:center;padding:10px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;font-family:inherit;text-align:right"><i data-lucide="calendar" class="sm"></i><b>${UI.esc(a.label)}</b><small class="muted">${a.count} موظف • ${STEPS.find(x => x[0] === a.status) ? STEPS.find(x => x[0] === a.status)[1] : ''} • ${new Date(a.closed_at).toLocaleDateString('en-GB')}</small><b style="margin-inline-start:auto">${m(a.total)} د.ل</b></button>`).join('') || '<p class="muted">ما فيش أشهر في الأرشيف لسه. الشهر يتأرشف وحده لما تبعت القسائم، أو اضغط «أرشف الشهر هذا».</p>'}`, '<button class="btn primary" id="archnow"><i data-lucide="archive"></i>أرشف الشهر هذا</button>');
+}
+async function openMonth(k) {
+  const A = await (await fetch('/api/payroll/archive?month=' + encodeURIComponent(k))).json(); if (A.error) return UI.toast('⚠ ' + A.error); window.__ARC = A;
+  UI.modal('archive', 't-blue', 'كشف رواتب ' + UI.esc(A.label), A.count + ' موظف • الصافي ' + m(A.total) + ' د.ل • اتأرشف ' + new Date(A.closed_at).toLocaleDateString('en-GB') + (A.by ? ' — ' + UI.esc(A.by) : ''), `<div style="max-height:55vh;overflow:auto"><table class="table"><thead><tr><th>الموظف</th><th>القسم</th><th>الإجمالي</th><th>الخصومات</th><th>الصافي</th></tr></thead><tbody>${A.data.map(r => `<tr><td><b style="font-weight:600">${UI.esc(r.name)}</b><small style="display:block;color:var(--text3)">${r.id}</small></td><td>${UI.esc(r.dept)}</td><td>${m(r.gross)}</td><td class="neg">−${m(r.dsum)}</td><td><b>${m(r.net)}</b></td></tr>`).join('')}</tbody></table></div>`, '<button class="btn" data-apdf="1"><i data-lucide="file-down"></i>PDF</button><button class="btn" data-axl="1"><i data-lucide="sheet"></i>Excel</button>');
 }
 // القسائم اللي انبعتت لتطبيق الموظف الشهر هذا (علامة خضراء على الزر)
 let SENT = {}; const loadSent = async () => { try { const r = await fetch('/api/payslip/sent?month=' + encodeURIComponent(HR.monthName())); if (r.ok) { SENT = Object.fromEntries((await r.json()).map(x => [x.staff_id, x.at])); render(); } } catch (e) {} };
@@ -105,7 +157,8 @@ function slip(id) {
 document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value.trim(); render(); } });
 document.addEventListener('change', e => { if (e.target.id === 'dep') { dep = e.target.value; render(); } });
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-slip],[data-send],[data-e],#next,[data-day],[data-wa1],#xl,#pdfall,#sendall'); if (!t) return; const ds = t.dataset;
+  const t = e.target.closest('[data-slip],[data-send],[data-e],#next,[data-day],[data-wa1],#xl,#pdfall,#sendall,#arch'); if (!t) return; const ds = t.dataset;
+  if (t.id === 'arch') return archList();
   if (ds.send) { e.stopPropagation(); const S = HD.staff(ds.send); t.disabled = true; sendSlips([ds.send]).then(n => { t.disabled = false; if (n) UI.toast('✓ القسيمة وصلت تطبيق ' + S.name + ' — وصله إشعار'); }); return; }
   if (t.id === 'sendall') { if (!confirm('نبعتوا قسيمة الراتب لتطبيق كل الموظفين؟ (كل واحد يشوف قسيمته هو بس)')) return; t.disabled = true; sendSlips(null).then(n => { t.disabled = false; if (n) UI.toast('✓ ' + n + ' قسيمة وصلت تطبيق الموظفين'); }); return; }
   if (ds.slip) { e.stopPropagation(); return slip(ds.slip); }
@@ -128,7 +181,7 @@ document.addEventListener('click', e => {
         [['المصرف التجاري الوطني', tot, 'صافي الرواتب'], ['صندوق الضمان الاجتماعي', soc, 'حصة الضمان'], ['مصلحة الضرائب', tax, 'ضريبة الدخل'], ['سلف الموظفين', adv, 'أقساط السلف']].forEach(([cr, amt, what]) => { if (amt > 0) AB.jentry(d, { desc: 'رواتب ' + HR.monthName() + ' — ' + what, dr: 'مصروف الرواتب والأجور', cr, amt, src: pv.no + ' / ' + ref }); });
         AB.log(d, 'landmark', `تحويل الرواتب للمصارف — ${m(tot)} د.ل (${A.length} حوالة) • سند ${pv.no}`, 'hr'); }
       if (nx === 'sent') { A.forEach(p => AB.wa(d, { to: p.S.phone, name: p.S.name, group: 'payslips', kind: 'payslip', text: `مرحبا ${p.S.name.replace('د. ', '').split(' ')[0]} 👋\nراتب ${HR.monthName()} انحوّل لحسابك ✅\nالصافي: ${m(p.net)} د.ل${p.M.absent ? `\n(خصم غياب ${p.M.absent} يوم: ${m(p.M.absent * p.dayRate)} د.ل)` : ''}\nالقسيمة مرفقة.`, attach: 'قسيمة-' + p.S.id + '.pdf' })); AB.log(d, 'send', `قسائم الرواتب انبعتت على الواتساب لـ ${A.length} موظف`, 'hr'); } });
-    if (nx === 'sent') sendSlips(null);
+    if (nx === 'sent') { sendSlips(null); fetch('/api/payroll/archive', { method: 'POST' }); }
     return nx === 'sent' ? UI.waToast(`${A.length} قسيمة انبعتت — كل موظف وصلته قسيمته على الواتساب`) : UI.toast(['', 'تمت المراجعة', 'اعتُمدت — المدير وصله ملخص على الواتساب', 'الحوالات انبعتت للمصارف'][i + 1] || 'تم'); }
   if (t.id === 'xl') { const d = AB.read(), A = HR.payAll(d); return PDF.xlsx('ملف-المصرف-' + HR.monthName() + '.xlsx', [{ name: 'الحوالات', rows: [['الرقم الوظيفي', 'الاسم', 'المصرف', 'رقم الحساب', 'المبلغ']].concat(A.map(p => [p.S.id, p.S.name, p.S.bank, p.S.iban, p.net])) }, { name: 'التفاصيل', rows: [['الرقم', 'الاسم', 'القسم', 'الأساسي', 'المستحقات', 'أيام الغياب', 'دقائق التأخير', 'الخصومات', 'الصافي']].concat(A.map(p => [p.S.id, p.S.name, p.S.dept, p.S.base, p.gross, p.M.absent, p.M.lateMin, p.dsum, p.net])) }]); }
   if (t.id === 'pdfall') { const d = AB.read(), A = HR.payAll(d); return PDF.doc({ file: 'كشف-الرواتب-' + HR.monthName() + '.pdf', title: 'كشف رواتب ' + HR.monthName(), no: 'PR-' + (new Date().getMonth() + 1), table: { head: ['الموظف', 'القسم', 'المستحقات', 'غياب', 'الخصومات', 'الصافي'], rows: A.map(p => [p.S.name, grp(p.S), m(p.gross), p.M.absent || '—', m(p.dsum), m(p.net)]), foot: [['الإجمالي — ' + A.length + ' موظف', '', m(A.reduce((s, p) => s + p.gross, 0)), '', m(A.reduce((s, p) => s + p.dsum, 0)), m(A.reduce((s, p) => s + p.net, 0))]] }, sigs: [{ label: 'رئيس الحسابات', name: HD.who('cash').name }, { label: 'المدير العام', name: HD.who('admin').name }] }); }

@@ -17,6 +17,18 @@
   };
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const monthName = () => MONTHS[new Date().getMonth()] + ' ' + new Date().getFullYear();
+  /* مفتاح الشهر '2026-12' (نفس شاشة الرواتب) — والفرق بين شهرين */
+  const mkey = (t = Date.now()) => { const x = new Date(t); return x.getFullYear() + '-' + (x.getMonth() + 1); };
+  const mnum = k => { const [y, m] = String(k).split('-').map(Number); return y * 12 + (m - 1); };
+  const mlabel = k => { const [y, m] = String(k).split('-').map(Number); return MONTHS[m - 1] + ' ' + y; };
+  /* قسط السلفة في شهر معيّن: السلفة تتقسم على عدد الأشهر، وآخر قسط ياخذ الباقي */
+  function loanInst(L, k) {
+    const n = Math.max(1, +L.months || 1), i = mnum(k) - mnum(L.start), amt = +L.amount || 0, inst = Math.ceil(amt / n);
+    if (i < 0 || i >= n || (L.stop && mnum(k) >= mnum(L.stop))) return null;
+    return { i, n, amt: i === n - 1 ? Math.max(0, amt - inst * (n - 1)) : inst };
+  }
+  // الباقي من السلفة بعد أقساط الأشهر اللي فاتت لين الشهر k (محسوب)
+  function loanLeft(L, k = mkey()) { let paid = 0; for (let m = mnum(L.start); m <= mnum(k); m++) { const q = loanInst(L, Math.floor(m / 12) + '-' + (m % 12 + 1)); if (q) paid += q.amt; } return Math.max(0, (+L.amount || 0) - paid); }
   /* أيام العمل اللي فاتت هذا الشهر (بدون الجمعة) */
   function pastDays() {
     const out = [], t = new Date(); t.setHours(12, 0, 0, 0);
@@ -51,16 +63,16 @@
     if (R) {
       // التشغيل الفعلي: الغياب اللي يحسبه السيرفر وحده (ما سجلش في ورديته) يطلع 'nodata' — الخصم بس لو شؤون العاملين سجلته غياب
       days = R.days.filter(x => ['in', 'late', 'absent', 'extra', 'notyet-late', 'leave', 'nodata'].includes(x.st) || (live && x.st === 'none' && x.t < t0.getTime() && x.scheduled !== false))
-        .map(x => ({ t: x.t, st: x.st === 'extra' ? 'in' : x.st === 'notyet-late' ? 'none' : x.st === 'none' || (live && x.st === 'absent') ? 'nodata' : x.st, late: x.late || 0, out: x.out, early: x.early || 0, why: x.why, real: true }));
+        .map(x => ({ t: x.t, st: x.st === 'extra' ? 'in' : x.st === 'notyet-late' ? 'none' : x.st === 'none' || (live && x.st === 'absent') ? 'nodata' : x.st, late: x.late || 0, out: x.out, early: x.early || 0, why: x.why, paid: x.paid !== false, real: true }));
       const a = (d.att || {})[S.id];
       if (live && a && a.day === AB.todayKey() && a.status === 'absent') { // غياب اليوم مسجل بالإيد من شاشة الحضور
         const x = days.find(y => AB.todayKey(y.t) === a.day); if (x) { if (x.st !== 'in' && x.st !== 'late') x.st = 'absent'; } else days.push({ t: Date.now(), st: 'absent', late: 0 });
       }
     } else {
-      days = pastDays().map(t => { const lv = leaveOn(d, S.id, t); return lv ? { t, st: 'leave', why: lv.why } : live ? { t, st: 'nodata' } : Object.assign({ t }, dayStatus(S, t)); });
+      days = pastDays().map(t => { const lv = leaveOn(d, S.id, t); return lv ? { t, st: 'leave', why: lv.why, paid: lv.paid !== false } : live ? { t, st: 'nodata' } : Object.assign({ t }, dayStatus(S, t)); });
       const a = (d.att || {})[S.id], today = { t: Date.now() }, lv = leaveOn(d, S.id, today.t);
       if (a && a.day === AB.todayKey()) Object.assign(today, a.status === 'leave' ? { st: 'leave', why: a.why } : a.status === 'absent' ? { st: 'absent' } : { st: a.late ? 'late' : 'in', late: a.late || 0, out: a.out });
-      else if (lv) Object.assign(today, { st: 'leave', why: lv.why }); else today.st = 'none';
+      else if (lv) Object.assign(today, { st: 'leave', why: lv.why, paid: lv.paid !== false }); else today.st = 'none';
       days.push(today);
     }
     const adj = ((d.payroll || {}).adj || {})[S.id] || {};
@@ -73,6 +85,7 @@
       absent: days.filter(x => x.st === 'absent').length,
       excused: days.filter(x => x.st === 'excused').length,
       leave: days.filter(x => x.st === 'leave').length,
+      unpaid: days.filter(x => x.st === 'leave' && x.paid === false).length, // إجازة بدون راتب — تنخصم
       nodata: days.filter(x => x.st === 'nodata').length, // أيام ما فيهاش أي تسجيل — ما تتخصمش وحدها
       lateMin: days.reduce((s, x) => s + (x.st === 'late' ? Math.max(0, x.late - RULES.grace) : 0), 0),
       lateDays: days.filter(x => x.st === 'late').length,
@@ -91,18 +104,24 @@
     if (M.nights) earn.push(['ورديات ليلية', M.nights * R.night, `${M.nights} ليالي × ${R.night}`]);
     if (M.ot) earn.push(['ساعات إضافية', Math.round(M.ot * hourRate * R.otRate), `${M.ot} ساعة × ${hourRate.toFixed(1)} × 1.5`]);
     if (P.bonus && P.bonus[S.id]) earn.push(['مكافأة', P.bonus[S.id], 'تقدير الأداء']);
+    // البنود الإضافية: للشهر هذا (payx['2026-12']) أو كل شهر (payx.rec)
+    const K = mkey(), X = d.payx || {}, items = [].concat(((X[K] || {})[S.id]) || [], ((X.rec || {})[S.id]) || []);
+    items.filter(x => x.kind === 'earn' && +x.amt > 0).forEach(x => earn.push([x.name || 'مكافأة', +x.amt, [x.note, x.every ? 'كل شهر' : ''].filter(Boolean).join(' • ')]));
     const gross = earn.reduce((s, x) => s + x[1], 0);
     const ded = [];
     if (M.absent) ded.push(['غياب بدون عذر', Math.round(M.absent * dayRate), `${M.absent} ${M.absent === 1 ? 'يوم' : 'أيام'} × ${Math.round(dayRate)} د.ل`]);
     if (M.lateMin) ded.push(['تأخير', Math.round(M.lateMin * hourRate / 60), `${M.lateMin} دقيقة بعد السماح`]);
+    if (M.unpaid) ded.push(['إجازة بدون راتب', Math.round(M.unpaid * dayRate), `${M.unpaid} ${M.unpaid === 1 ? 'يوم' : 'أيام'} × ${Math.round(dayRate)} د.ل`]);
     if (M.earlyMin) ded.push(['خروج مبكر', Math.round(M.earlyMin * hourRate / 60), `${M.earlyMin} دقيقة قبل نهاية الوردية`]);
     ded.push(['الضمان الاجتماعي', Math.round(S.base * R.social), '3.75%']);
     const taxable = gross - Math.round(S.base * R.social) - R.taxFree;
     if (taxable > 0) ded.push(['ضريبة الدخل', Math.round(taxable * R.tax), '5% فوق الإعفاء']);
     if (P.adv && P.adv[S.id]) ded.push(['قسط سلفة', P.adv[S.id], 'سلفة شخصية']);
+    ((d.loans || {})[S.id] || []).forEach(L => { const q = loanInst(L, K); if (q && q.amt > 0) ded.push(['قسط سلفة', q.amt, `القسط ${q.i + 1} من ${q.n} — سلفة ${L.amount} د.ل`]); });
+    items.filter(x => x.kind === 'ded' && +x.amt > 0).forEach(x => ded.push([x.name || 'خصم', +x.amt, [x.note, x.every ? 'كل شهر' : ''].filter(Boolean).join(' • ')]));
     const dsum = ded.reduce((s, x) => s + x[1], 0);
     return { S, M, earn, ded, gross, dsum, net: gross - dsum, dayRate };
   }
   const payAll = d => HD.STAFF.map(S => pay(S, d));
-  window.HR = { RULES, MONTHS, monthName, pastDays, month, pay, payAll, leaveOn };
+  window.HR = { RULES, MONTHS, monthName, mkey, mnum, mlabel, loanInst, loanLeft, pastDays, month, pay, payAll, leaveOn };
 })();
