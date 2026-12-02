@@ -378,10 +378,10 @@ const kick = uid => { for (const c of clients) if (c.uid === uid) { try { c.res.
 const rawBody = (req, max = 2e6) => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { no(new Error('large')); req.destroy(); } }); req.on('end', () => ok(b)); });
 
 /* ===== أدوات HTTP ===== */
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const send = (res, code, obj, headers) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {})); res.end(JSON.stringify(obj)); };
 const body = (req, max = 8e6) => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { no(new Error('large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
-const PUBLIC = new Set(['login.html', 'denied.html', 'cert.html']);
+const PUBLIC = new Set(['login.html', 'denied.html', 'cert.html', 'app.html', 'offline.html']);
 const fails = new Map(); // محاولات دخول فاشلة لكل IP
 
 const handler = async (req, res) => {
@@ -434,6 +434,8 @@ const handler = async (req, res) => {
       audit(user, 'login', '', '', req);
       return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}` });
     }
+    /* رابط فتح المنظومة من الموبايل (الرابط الآمن على شبكة المستشفى أو الرابط العام) — لصفحة تنزيل التطبيق */
+    if (p === '/api/pub/app') return send(res, 200, { base: appBase(), http: DOCS.base(), secure: !!req.socket.encrypted, cert: fs.existsSync(path.join(DATA, 'certs', 'ca.crt')) && !meta('public_url') });
     if (p === '/api/plogin' && req.method === 'POST') {
       const ip = ipOf(req), f = fails.get('p:' + ip) || { n: 0, until: 0 };
       if (f.until > Date.now()) return send(res, 429, { error: 'محاولات كثيرة — استنى دقيقة وجرّب' });
@@ -890,6 +892,15 @@ setInterval(() => db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.no
 
 // رابط آمن https على الشبكة الداخلية (الموبايل ما يعطيش الموقع والكاميرا إلا على https) — الشهادة من data/certs
 const HTTPS_PORT = +process.env.HTTPS_PORT || 8443, CERT = path.join(DATA, 'certs');
+// عنوان الجهاز على الشبكة تغيّر؟ نجددوا شهادة السيرفر للعناوين الجديدة (بنفس شهادة المستشفى) — باش الموبايلات ما يطلعلهاش تحذير
+try {
+  const ext = path.join(CERT, 'server.ext');
+  if (fs.existsSync(path.join(CERT, 'ca.key')) && fs.existsSync(ext)) {
+    const san = fs.readFileSync(ext, 'utf8'), now = Object.values(require('os').networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
+    const miss = now.filter(ip => !san.includes('IP:' + ip));
+    if (miss.length) { require('child_process').execFileSync(process.execPath, [path.join(ROOT, 'tools', 'make-cert.js')], { env: Object.assign({}, process.env, { CERT_DIR: CERT }), stdio: 'ignore', timeout: 60000 }); console.log('  ✓ شهادة الرابط الآمن اتجددت للعناوين: ' + now.join('، ')); }
+  }
+} catch (e) { console.error('cert refresh', e.message); }
 if (fs.existsSync(path.join(CERT, 'server.key')) && fs.existsSync(path.join(CERT, 'server.crt'))) {
   try { require('https').createServer({ key: fs.readFileSync(path.join(CERT, 'server.key')), cert: fs.readFileSync(path.join(CERT, 'server.crt')) }, handler).on('error', e => console.error('https', e.message)).listen(HTTPS_PORT, '0.0.0.0', () => console.log('  الرابط الآمن (للموبايل): https://<IP>:' + HTTPS_PORT)); } catch (e) { console.error('https', e.message); }
 }

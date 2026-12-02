@@ -5,7 +5,7 @@
    التشغيل: node tools/make-cert.js [أسماء أو IPs إضافية]        (يحتاج openssl — موجود مع Git for Windows) */
 'use strict';
 const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
-const dir = path.join(__dirname, '..', 'data', 'certs'); fs.mkdirSync(dir, { recursive: true });
+const dir = process.env.CERT_DIR || path.join(__dirname, '..', 'data', 'certs'); fs.mkdirSync(dir, { recursive: true });
 const P = f => path.join(dir, f);
 const cands = ['openssl', 'C:/Program Files/Git/usr/bin/openssl.exe', 'C:/Program Files/Git/mingw64/bin/openssl.exe'];
 const ossl = cands.find(c => { try { execFileSync(c, ['version'], { stdio: 'ignore' }); return true; } catch (e) { return false; } });

@@ -365,6 +365,9 @@
   window.UI = { scan, pager, duty, dutyChip, dutyPanel, DUTY, can, guardTabs, logout, MARK: ARCHES, qr, fillQR, waToast, line, bars, icons, sidebar, withLucide, NAV, kpis, toast, modal, close, load, save, money, hm, esc, tri, TRI, vitals, flagChip, av, patientFile, clock, say, beep };
 })();
 
+/* ===== التطبيق على الموبايل (PWA) ===== */
+if (!window.PWA && !document.querySelector('script[src$="pwa.js"]')) { const s = document.createElement('script'); s.src = 'js/pwa.js'; s.defer = true; document.head.appendChild(s); }
+
 /* ===== المراسلات الداخلية بين الأقسام ===== */
 (function () {
   let D = null, CH = null, N = 0, timer = null;

@@ -31,6 +31,7 @@ input.en{direction:ltr;text-align:left}
 .code{letter-spacing:4px;text-align:center;font-size:20px;font-weight:700;text-transform:uppercase}
 .foot{margin-top:18px;text-align:center;font-size:12px;color:#8a9bb5}
 </style>
+<script src="js/pwa.js"></script>
 </head>
 <body>
 <form class="box" id="f" autocomplete="on">
@@ -90,5 +91,6 @@ $('f').onsubmit = async e => {
   } catch (e) { $('err').textContent = e.message === 'Failed to fetch' ? 'السيرفر مش شغال — تأكد إنه شغال وجرّب' : e.message; $('err').style.display = 'block'; $('go').disabled = false; $('p').select(); }
 };
 </script>
+<a href="app.html" style="position:fixed;bottom:14px;left:50%;transform:translateX(-50%);color:#cfe0f7;font:600 13.5px 'IBM Plex Sans Arabic',Tahoma,sans-serif;text-decoration:none;background:rgba(255,255,255,.1);padding:8px 16px;border-radius:99px;white-space:nowrap">📲 نزّل التطبيق على موبايلك</a>
 </body>
 </html>

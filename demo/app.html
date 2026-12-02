@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تنزيل التطبيق — مستشفى بيروت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="js/pwa.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,#0a1f44 0%,#123a7a 55%,#1d5fb4 100%);font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#0a1f44;padding:24px 16px 40px}
+.wrap{max-width:1040px;margin:0 auto}
+.hd{display:flex;align-items:center;gap:14px;color:#fff;margin-bottom:22px}.hd img{width:64px;height:64px;border-radius:18px;box-shadow:0 10px 26px rgba(0,0,0,.3)}.hd h1{margin:0;font-size:26px}.hd p{margin:4px 0 0;opacity:.85;font-size:14.5px}
+.step{background:#fff7e6;border-radius:20px;padding:16px 18px;margin-bottom:18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}.step b{font-size:16px}.step p{margin:4px 0 0;font-size:13.5px;line-height:1.8;color:#7a4a00}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:#fff;border-radius:22px;padding:20px;box-shadow:0 14px 34px rgba(5,15,36,.25);display:flex;flex-direction:column;align-items:center;text-align:center}
+.card .ic{width:64px;height:64px;border-radius:18px}.card h2{font-size:19px;margin:12px 0 4px}.card .who{font-size:13.5px;color:#5b6f8e;line-height:1.7;min-height:46px}
+.qr{width:190px;height:190px;margin:14px 0 8px;padding:10px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #e3ebf5}.qr svg{width:100%;height:100%}
+.link{direction:ltr;font-size:12.5px;color:#1d5fb4;word-break:break-all;font-weight:600}
+.btn{margin-top:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 18px;border-radius:14px;border:0;background:#0a1f44;color:#fff;font:700 14.5px inherit;font-family:inherit;text-decoration:none;cursor:pointer}
+.how{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.how div{background:rgba(255,255,255,.1);color:#fff;border-radius:20px;padding:16px 18px;font-size:14px;line-height:2}.how b{font-size:16px}.how ol{margin:6px 0 0;padding-inline-start:20px}
+.sm{width:120px;height:120px;padding:8px;margin:0}
+@media (max-width:600px){.qr{width:160px;height:160px}.hd h1{font-size:21px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd"><img src="img/icon-192.png" alt=""><div><h1>نزّل تطبيق مستشفى بيروت</h1><p>امسح الـ QR بكاميرا موبايلك — أو افتح الرابط من الموبايل مباشرة</p></div></div>
+  <div class="step" id="cert" style="display:none"><span class="qr sm" id="qCert"></span><div style="flex:1;min-width:220px"><b>الخطوة الأولى (مرة وحدة لكل موبايل): ركّب شهادة المستشفى</b><p>باش الرابط الآمن يفتح من غير تحذير، والبصمة بالموقع والكاميرا تخدم، والتطبيق يتنزل. امسح الـ QR هذا وتبّع الخطوات.</p><a class="btn" href="cert.html">صفحة الشهادة</a></div></div>
+  <div class="grid">
+    <div class="card"><img class="ic" src="img/icon-emp-192.png" alt=""><h2>تطبيق الموظف</h2><div class="who">للموظفين والأطباء: البصمة بالموقع، الحضور، الراتب والقسائم، المواعيد، والرسائل</div><div class="qr" id="qEmp"></div><div class="link" id="lEmp"></div></div>
+    <div class="card"><img class="ic" src="img/icon-192.png" alt=""><h2>تطبيق المريض</h2><div class="who">للمرضى: المواعيد، النتائج، الفواتير، وزر الإسعاف — الدخول برقم الهاتف ورمز الإيصال</div><div class="qr" id="qPat"></div><div class="link" id="lPat"></div></div>
+    <div class="card"><img class="ic" src="img/icon-192.png" alt=""><h2>المنظومة للأقسام</h2><div class="who">لحسابات الأقسام (الاستقبال، المختبر، الصيدلية، شؤون الموظفين…) من الموبايل أو التابلت</div><div class="qr" id="qSys"></div><div class="link" id="lSys"></div></div>
+  </div>
+  <div style="text-align:center"><button class="btn" id="here" style="background:#22c55e;margin-top:18px;height:52px;font-size:16px">📲 نزّل التطبيق على الجهاز هذا</button></div>
+  <div class="how">
+    <div><b>📱 أندرويد (Chrome)</b><ol><li>امسح الـ QR وافتح الرابط</li><li>اضغط زر <b>«نزّل التطبيق»</b> اللي يطلع تحت — أو من قائمة ⋮ اختار <b>«تثبيت التطبيق»</b></li><li>الأيقونة تطلع مع تطبيقاتك وتفتح بشاشة كاملة</li></ol></div>
+    <div><b>🍎 آيفون (Safari)</b><ol><li>امسح الـ QR بالكاميرا وافتح الرابط في <b>Safari</b></li><li>اضغط زر <b>المشاركة</b> ⬆️</li><li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b> ← <b>«إضافة»</b></li></ol></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const qr = (id, text) => { const el = $(id); if (!el || !window.qrcode) return; const q = qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); };
+(async () => {
+  let base = location.origin, cert = false, http = location.origin;
+  try { const j = await (await fetch('/api/pub/app')).json(); if (j.base) base = j.base; if (j.http) http = j.http; cert = !!j.cert; } catch (e) {}
+  const L = { Emp: base + '/emp.html', Pat: base + '/login.html?p=1', Sys: base + '/login.html' };
+  Object.entries(L).forEach(([k, u]) => { qr('q' + k, u); $('l' + k).textContent = u; });
+  if (cert && /^https:/.test(base)) { $('cert').style.display = ''; qr('qCert', http.replace(/\/+$/, '') + '/cert.html'); }
+  $('here').onclick = () => window.PWA ? PWA.install() : alert('افتح الصفحة من الموبايل');
+})();
+</script>
+</body>
+</html>
