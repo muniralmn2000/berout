@@ -105,17 +105,19 @@ module.exports = function (ctx) {
      to_id: رقم الموظف (E012) • 'hr' = شؤون العاملين • 'all' = تعميم للكل • 'dept:<القسم>' = تعميم لقسم */
   db.exec(`CREATE TABLE IF NOT EXISTS emp_msgs(id INTEGER PRIMARY KEY, from_id TEXT, from_name TEXT, to_id TEXT, text TEXT, at INTEGER, read_at INTEGER);
   CREATE INDEX IF NOT EXISTS em_to ON emp_msgs(to_id, at); CREATE INDEX IF NOT EXISTS em_from ON emp_msgs(from_id, at);`);
+  try { db.exec('ALTER TABLE emp_msgs ADD COLUMN kind TEXT'); } catch (e) {} // 'notice' = إشعار يطلع فوق في التطبيق
   const nameOf = id => id === 'hr' ? 'شؤون العاملين' : id === 'all' ? 'تعميم لكل الموظفين' : String(id).startsWith('dept:') ? 'تعميم — ' + String(id).slice(5) : ((staff(id) || {}).name || id);
-  function msgSend(fromId, fromName, to, text, isHR) {
+  function msgSend(fromId, fromName, to, text, isHR, kind) {
     to = String(to || ''); text = clean(text, 2000); if (!text) return { error: 'اكتب الرسالة' };
     const okTo = to === 'hr' || !!staff(to) || (isHR && (to === 'all' || (to.startsWith('dept:') && (HD.STAFF || []).some(s => s.dept === to.slice(5)))));
     if (!okTo) return { error: 'المرسل إليه مش موجود' }; if (to === fromId) return { error: 'ما تقدرش تبعت لروحك' };
-    const r = db.prepare('INSERT INTO emp_msgs(from_id,from_name,to_id,text,at) VALUES(?,?,?,?,?)').run(fromId, fromName, to, text, Date.now());
+    const k = isHR && kind === 'notice' ? 'notice' : null;
+    const r = db.prepare('INSERT INTO emp_msgs(from_id,from_name,to_id,text,at,kind) VALUES(?,?,?,?,?,?)').run(fromId, fromName, to, text, Date.now(), k);
     if (to === 'hr') log('mail', `رسالة لشؤون العاملين من ${fromName}`, 'hr');
     if (to === 'all' || to.startsWith('dept:')) log('megaphone', `${nameOf(to)}: ${text.slice(0, 60)}`, 'hr');
     return { ok: true, id: r.lastInsertRowid };
   }
-  const row = r => ({ id: r.id, from: r.from_id, fromName: r.from_name, to: r.to_id, text: r.text, at: r.at, read: !!r.read_at });
+  const row = r => ({ id: r.id, from: r.from_id, fromName: r.from_name, to: r.to_id, text: r.text, at: r.at, read: !!r.read_at, kind: r.kind || '' });
   // كل محادثات الموظف: مجمّعة حسب الطرف الثاني (التعميمات محادثة وحدة)
   function threads(me, rows) {
     const T = {};
@@ -138,5 +140,10 @@ module.exports = function (ctx) {
   }
   const msgRead = (me, other) => { db.prepare('UPDATE emp_msgs SET read_at=? WHERE to_id=? AND from_id=? AND read_at IS NULL').run(Date.now(), me, String(other || '')); return { ok: true }; };
   const unread = id => db.prepare('SELECT COUNT(*) n FROM emp_msgs WHERE to_id=? AND read_at IS NULL').get(id).n;
-  return { payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, TYPES, STATUS };
+  // الإشعارات اللي لسه ما اتقراتش (الشخصية) + إشعارات التعميم آخر 7 أيام (التطبيق يخفيها على الجهاز بعد «تمام»)
+  function alerts(id) { const S = staff(id) || {}; return db.prepare("SELECT * FROM emp_msgs WHERE kind='notice' AND ((to_id=? AND read_at IS NULL) OR ((to_id='all' OR to_id=?) AND at>?)) ORDER BY id DESC LIMIT 20").all(id, 'dept:' + (S.dept || ''), Date.now() - 7 * 864e5).map(row); }
+  const alertDone = (id, mid) => { db.prepare('UPDATE emp_msgs SET read_at=? WHERE id=? AND to_id=? AND read_at IS NULL').run(Date.now(), +mid || 0, id); return { ok: true }; };
+  // للوحة شؤون العاملين: محادثة موظف واحد
+  function thread(id) { const rows = db.prepare("SELECT * FROM emp_msgs WHERE (from_id='hr' AND to_id=?) OR (from_id=? AND to_id='hr') ORDER BY id DESC LIMIT 60").all(id, id).reverse(); return rows.map(row); }
+  return { payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
 };

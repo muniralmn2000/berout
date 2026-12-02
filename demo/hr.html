@@ -32,7 +32,7 @@ document.querySelectorAll('#tab [data-t]').forEach(b => b.classList.toggle('on',
 function render() {
   const d = AB.read(), S = HD.STAFF.filter(s => !q || (s.name + s.dept + s.id).includes(q)), lic = HD.STAFF.filter(s => s.lic && s.lic <= 3);
   UI.kpis($('kpis'), [['users', 't-accent', 'الموظفين', HD.STAFF.length, HD.STAFF.filter(s => s.role === 'doctor').length + ' طبيب • ' + HD.STAFF.filter(s => s.role === 'nurse').length + ' تمريض • ' + HD.STAFF.filter(s => !['doctor', 'nurse'].includes(s.role)).length + ' فنيين وإداريين'], ['banknote', 't-green', 'كتلة الرواتب', Math.round(HR.payAll(d).reduce((s, p) => s + p.net, 0)).toLocaleString('en-US') + '<small>د.ل</small>', 'صافي هذا الشهر'], ['id-card', 't-red', 'رخص تنتهي قريب', lic.length, 'خلال 3 أشهر — التذكير أوتوماتيك'], ['calendar', 't-blue', 'متوسط الخدمة', (HD.STAFF.length ? new Date().getFullYear() - HD.STAFF.reduce((s, x) => s + (+x.hired || new Date().getFullYear()), 0) / HD.STAFF.length : 0).toFixed(1) + '<small>سنة</small>', 'معدل دوران منخفض']]);
-  if (tab === 'all') $('body').innerHTML = `<div class="card-h"><h3><i data-lucide="users"></i>كل الموظفين</h3><span class="meta">${S.length}</span><button class="btn sm end" id="xl"><i data-lucide="sheet"></i>Excel</button></div><div style="overflow-x:auto"><table class="table"><thead><tr><th>الموظف</th><th>القسم</th><th>الوردية</th><th>الأساسي</th><th>المصرف</th><th>منذ</th><th></th></tr></thead><tbody>${S.map(s => `<tr><td><div style="display:flex;gap:10px;align-items:center">${UI.av(s.name.replace('د. ', ''), 32)}<div><b style="font-weight:600">${s.name}</b><small style="display:block;color:var(--text3);font-size:12px">${s.title} • ${s.id}</small></div></div></td><td>${s.dept}</td><td>${s.shift}</td><td>${s.base.toLocaleString('en-US')}</td><td><small>${s.bank}</small></td><td>${s.hired}</td><td><button class="btn sm icon" data-card="${s.id}" title="بطاقة الموظف"><i data-lucide="qr-code"></i></button></td></tr>`).join('')}</tbody></table></div>`;
+  if (tab === 'all') $('body').innerHTML = `<div class="card-h"><h3><i data-lucide="users"></i>كل الموظفين</h3><span class="meta">${S.length}</span><button class="btn sm end" id="xl"><i data-lucide="sheet"></i>Excel</button></div><div style="overflow-x:auto"><table class="table"><thead><tr><th>الموظف</th><th>القسم</th><th>الوردية</th><th>الأساسي</th><th>المصرف</th><th>منذ</th><th></th></tr></thead><tbody>${S.map(s => `<tr data-emp="${s.id}" style="cursor:pointer" title="افتح ملف الموظف"><td><div style="display:flex;gap:10px;align-items:center">${UI.av(s.name.replace('د. ', ''), 32)}<div><b style="font-weight:600">${s.name}</b><small style="display:block;color:var(--text3);font-size:12px">${s.title} • ${s.id}</small></div></div></td><td>${s.dept}</td><td>${s.shift}</td><td>${s.base.toLocaleString('en-US')}</td><td><small>${s.bank}</small></td><td>${s.hired}</td><td><button class="btn sm icon" data-card="${s.id}" title="بطاقة الموظف"><i data-lucide="qr-code"></i></button></td></tr>`).join('')}</tbody></table></div>`;
   else $('body').innerHTML = `<div class="card-h"><h3><i data-lucide="id-card"></i>رخص مزاولة المهنة</h3><span class="meta">التذكير يوصل الموظف ومدير القسم على الواتساب قبل 3 أشهر</span></div><table class="table"><thead><tr><th>الموظف</th><th>الرخصة</th><th>تنتهي بعد</th><th></th></tr></thead><tbody>${HD.STAFF.filter(s => s.lic && (!q || s.name.includes(q))).sort((a, b) => a.lic - b.lic).map(s => `<tr><td><b style="font-weight:600">${s.name}</b><small style="display:block;color:var(--text3);font-size:12px">${s.dept}</small></td><td>${s.role === 'nurse' ? 'رخصة تمريض + BLS' : s.role === 'er' ? 'رخصة مسعف + ACLS' : s.role === 'doctor' ? 'رخصة مزاولة طب' : 'رخصة مزاولة'}</td><td><span class="chip ${s.lic <= 1 ? 'red' : s.lic <= 3 ? 'amber' : ''}">${s.lic} ${s.lic === 1 ? 'شهر' : 'أشهر'}</span></td><td>${s.lic <= 3 ? `<button class="btn sm" data-rem="${s.id}"><i data-lucide="bell"></i>ذكّر</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
   UI.icons();
 }
@@ -47,6 +47,88 @@ document.addEventListener('click', e => {
   if (t.id === 'xl') return PDF.xlsx('الموظفين.xlsx', [{ name: 'الموظفين', rows: [['الرقم', 'الاسم', 'القسم', 'المسمى', 'الوردية', 'الأساسي', 'المصرف', 'الحساب', 'الهاتف']].concat(HD.STAFF.map(s => [s.id, s.name, s.dept, s.title, s.shift, s.base, s.bank, s.iban, s.phone])) }]);
 });
 AB.on(render); render();
+
+/* ===== لوحة الموظف: كل شي على موظف واحد في مكان واحد ===== */
+const EP = { id: null, tab: 'data', st: null, info: null, sc: null, shifts: [], acc: null, msgs: [], slip: null };
+const DN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const jget = async u => { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
+const jpost = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'خطأ'); return j; };
+async function empOpen(id, tab) {
+  EP.id = id; EP.tab = tab || EP.tab || 'data';
+  UI.modal('user-round-cog', 't-accent', UI.esc((HD.staff(id) || {}).name || id), id + ' • ' + UI.esc((HD.staff(id) || {}).dept || ''), '<div id="epB"><p class="muted">نحمّلوا ملف الموظف…</p></div>', '');
+  const box = document.getElementById('mbox'); if (box) box.style.maxWidth = '760px';
+  try {
+    const [L, B, C, A, M] = await Promise.all([jget('/api/staff/list'), jget('/api/presence/hr/board'), jget('/api/presence/hr/settings'), jget('/api/presence/hr/accounts'), jget('/api/presence/hr/msgs?staff=' + encodeURIComponent(id))]);
+    EP.info = L; EP.st = (L.list || []).find(x => x.id === id) || Object.assign({}, HD.staff(id)); const b = (B.staff || []).find(x => x.id === id) || {};
+    EP.sc = b.sched || null; EP.shifts = C.shifts || []; EP.acc = (A || []).find(x => x.staff_id === id) || null; EP.msgs = M.msgs || [];
+    EP.slip = await jget('/api/presence/hr/payslip?staff=' + encodeURIComponent(id)).catch(() => null);
+  } catch (e) { document.getElementById('epB').innerHTML = '<p class="muted">⚠ ' + UI.esc(e.message) + '</p>'; return; }
+  empDraw();
+}
+function empDraw() {
+  const s = EP.st || {}, el = document.getElementById('epB'); if (!el) return;
+  const T = [['data', 'id-card', 'البيانات'], ['sched', 'calendar-clock', 'الدوام'], ['msg', 'message-circle', 'رسالة / إشعار'], ['pay', 'wallet', 'الحضور والراتب'], ['acc', 'key-round', 'الحساب']];
+  const inp = (k, l, v, t) => `<div class="field"><label>${l}</label><input class="input" id="ep_${k}" ${t === 'num' ? 'inputmode="decimal"' : t === 'date' ? 'type="date"' : ''} value="${UI.esc(v == null ? '' : v)}"></div>`;
+  const sel = (k, l, v, opts) => `<div class="field"><label>${l}</label><select class="input" id="ep_${k}">${opts.map(([a, b]) => `<option value="${UI.esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${UI.esc(b)}</option>`).join('')}</select></div>`;
+  let body = '';
+  if (EP.tab === 'data') {
+    const roles = Object.entries((EP.info && EP.info.roles) || {}), shifts = ((EP.info && EP.info.shifts) || ['صباح', 'مساء', 'تناوب']).map(x => [x, x]);
+    body = (EP.info && !EP.info.real ? '<div class="chip amber" style="height:auto;padding:8px 12px;margin-bottom:10px">سجل الموظفين الحقيقي مش مفعّل — التعديل يتحفظ لكن يطلع لما يتفعّل السجل من «سجل الموظفين»</div>' : '') +
+      '<div class="grid2" style="gap:10px">' + inp('name', 'الاسم', s.name) + inp('phone', 'رقم الهاتف', s.phone) + inp('dept', 'القسم', s.dept) + inp('title', 'المسمى الوظيفي', s.title) +
+      sel('role', 'الفئة', s.role, roles.length ? roles : [[s.role, s.role]]) + sel('shift', 'الدوام (في الرواتب)', s.shift, shifts) + inp('base', 'الراتب الأساسي (د.ل)', s.base, 'num') + inp('risk', 'بدل خطر/عدوى (د.ل)', s.risk, 'num') +
+      inp('bank', 'المصرف', s.bank) + inp('iban', 'رقم الحساب / IBAN', s.iban) + inp('licExp', 'انتهاء رخصة المزاولة', s.licExp, 'date') + inp('nid', 'الرقم الوطني', s.nid) + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn primary" data-epsave><i data-lucide="save"></i>احفظ البيانات</button>' + (s.active === false ? '<button class="btn" data-epact="1"><i data-lucide="user-check"></i>رجّعه للعمل</button>' : '<button class="btn" data-epact="0" style="color:var(--red)"><i data-lucide="user-x"></i>إيقاف (ترك العمل)</button>') + '</div>';
+  } else if (EP.tab === 'sched') {
+    const sc = EP.sc || { shift: '', days: [] };
+    body = sel('sh', 'الوردية', sc.shift, EP.shifts.map(x => [x.id, x.name + ' ' + x.start + '–' + x.end])) +
+      '<div class="grid2" style="gap:10px">' + inp('st', 'بداية الدوام (لو مختلف عن الوردية)', sc.start) + inp('en', 'نهاية الدوام', sc.end) + '</div>' +
+      '<div class="field"><label>أيام الدوام</label><div style="display:flex;gap:6px;flex-wrap:wrap">' + DN.map((n, i) => `<label class="chip" style="cursor:pointer;height:auto;padding:6px 10px"><input type="checkbox" class="ep_day" value="${i}" ${(sc.days || []).includes(i) ? 'checked' : ''}> ${n}</label>`).join('') + '</div></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0"><input type="checkbox" id="ep_schn" checked> بلّغه بإشعار في تطبيق الموظف بالجدول الجديد</label>' +
+      '<button class="btn primary" data-epsched><i data-lucide="save"></i>احفظ الجدول</button>';
+  } else if (EP.tab === 'msg') {
+    body = `<div style="display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto;margin-bottom:10px;background:var(--soft);border-radius:12px;padding:10px" id="epChat">${EP.msgs.map(m => `<div style="max-width:80%;padding:7px 11px;border-radius:12px;line-height:1.7;white-space:pre-wrap;${m.from === 'hr' ? 'align-self:flex-start;background:#1d5fb4;color:#fff' : 'align-self:flex-end;background:#fff'}"><small style="display:block;opacity:.75;font-size:11px">${m.kind === 'notice' ? '🔔 إشعار • ' : ''}${UI.esc(m.fromName)} • ${new Date(m.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${m.from === 'hr' ? (m.read ? ' • ✓✓ اتقرت' : ' • ✓ وصلت') : ''}</small>${UI.esc(m.text)}</div>`).join('') || '<p class="muted">ما فيش رسائل مع الموظف هذا لسه</p>'}</div>
+      <div class="field"><label>النوع</label><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="chip" style="cursor:pointer;height:auto;padding:7px 12px"><input type="radio" name="ep_k" value="msg" checked> 💬 رسالة عادية (في الرسائل)</label><label class="chip" style="cursor:pointer;height:auto;padding:7px 12px"><input type="radio" name="ep_k" value="notice"> 🔔 إشعار (يطلع فوق في التطبيق لين يقراه)</label></div></div>
+      <div class="field"><label>النص</label><textarea class="input" id="ep_tx" rows="3" placeholder="اكتب الرسالة…"></textarea></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-bottom:8px"><input type="checkbox" id="ep_wa" ${s.phone ? '' : 'disabled'}> ابعتها كمان على الواتساب ${s.phone ? '(' + UI.esc(s.phone) + ')' : '— ما فيش رقم هاتف'}</label>
+      <button class="btn primary" data-epsend><i data-lucide="send"></i>إرسال</button>`;
+  } else if (EP.tab === 'pay') {
+    const P = EP.slip;
+    body = !P ? '<p class="muted">ما فيش بيانات راتب</p>' : `<div class="grid2" style="gap:10px;margin-bottom:10px">${[['حضور', P.days.present + ' يوم'], ['غياب', P.days.absent + ' يوم'], ['تأخير', P.days.lateMin + ' دقيقة'], ['إضافي', P.days.ot + ' ساعة'], ['الإجمالي', UI.money(P.gross)], ['الخصومات', UI.money(P.dsum)]].map(([a, b]) => `<div class="card" style="padding:10px 12px;margin:0"><small class="muted">${a}</small><b style="display:block;font-size:17px">${b}</b></div>`).join('')}</div>
+      <div class="card" style="padding:12px;margin:0 0 10px;background:var(--green-bg)"><small class="muted">صافي راتب ${UI.esc(P.month)}</small><b style="display:block;font-size:22px">${UI.money(P.net)}</b></div>
+      ${P.ded.length ? '<b>الخصومات:</b>' + P.ded.map(([n, v, w]) => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:6px 0;font-size:13.5px"><span>${UI.esc(n)}${w ? ' <small class="muted">' + UI.esc(w) + '</small>' : ''}</span><b style="color:var(--red)">− ${UI.money(v)}</b></div>`).join('') : ''}
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><a class="btn" href="presence.html"><i data-lucide="fingerprint"></i>سجل البصمات والسيلفي</a><a class="btn" href="payroll.html"><i data-lucide="wallet"></i>شاشة الرواتب</a></div>`;
+  } else {
+    const a = EP.acc;
+    body = a ? `<div class="grid2" style="gap:10px">${[['اسم المستخدم', a.username], ['الحالة', a.active ? 'مفعّل' : 'موقوف'], ['آخر دخول', a.last_login ? new Date(a.last_login).toLocaleString('en-GB') : 'ما دخلش لسه'], ['كلمة المرور', a.must_change ? 'مؤقتة — يغيّرها أول دخول' : 'غيّرها الموظف']].map(([x, y]) => `<div class="card" style="padding:10px 12px;margin:0"><small class="muted">${x}</small><b style="display:block">${UI.esc(y)}</b></div>`).join('')}</div>
+      <button class="btn" data-epreset style="margin-top:10px"><i data-lucide="key-round"></i>كلمة مرور جديدة (نسي كلمة المرور)</button>`
+      : '<p class="muted">الموظف هذا ما عندوش حساب في تطبيق الموظف.</p><button class="btn primary" data-epmk><i data-lucide="user-plus"></i>اعمله حساب</button>';
+  }
+  el.innerHTML = '<div class="seg" style="margin-bottom:14px;flex-wrap:wrap">' + T.map(([k, ic, n]) => `<button data-eptab="${k}" class="${k === EP.tab ? 'on' : ''}"><i data-lucide="${ic}" class="sm"></i>${n}</button>`).join('') + '</div>' + body;
+  UI.icons(); const c = document.getElementById('epChat'); if (c) c.scrollTop = 1e6;
+}
+const showPw = (title, u, pw) => UI.modal('key-round', 't-green', title, 'سلّمها للموظف باليد — ما تطلعش مرة ثانية', `<div style="text-align:center;font-size:15px;line-height:2.2">اسم المستخدم: <b style="direction:ltr;display:inline-block">${UI.esc(u)}</b><br>كلمة المرور المؤقتة: <b style="direction:ltr;display:inline-block;font-family:monospace;font-size:18px">${UI.esc(pw)}</b><br><small class="muted">يغيّرها أول ما يدخل</small></div>`, '<button class="btn" data-x>تمام</button>');
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-emp],[data-eptab],[data-epsave],[data-epact],[data-epsched],[data-epsend],[data-epreset],[data-epmk]'); if (!t) return;
+  if (t.dataset.emp) { if (e.target.closest('button,a,[data-card],[data-pcard]')) return; return empOpen(t.dataset.emp, 'data'); }
+  const ds = t.dataset, g = k => (document.getElementById('ep_' + k) || {}).value;
+  if (ds.eptab) { EP.tab = ds.eptab; return empDraw(); }
+  try {
+    if ('epsave' in ds) { const b = { id: EP.id, name: g('name'), phone: g('phone'), dept: g('dept'), title: g('title'), role: g('role'), shift: g('shift'), base: g('base'), risk: g('risk'), bank: g('bank'), iban: g('iban'), licExp: g('licExp'), nid: g('nid') }; if (!b.name.trim()) return UI.toast('⚠ الاسم ناقص');
+      t.disabled = true; await jpost('/api/staff/save', b); UI.toast('✓ البيانات انحفظت — الشاشة تتحدث'); return setTimeout(() => location.reload(), 900); }
+    if (ds.epact) { const on = ds.epact === '1'; if (!on && !confirm('نوقفوه؟ ما يطلعش في الرواتب والحضور، وحسابه يتقفل.')) return; await jpost('/api/staff/active', { id: EP.id, on }); UI.toast(on ? '✓ رجع للعمل' : '✓ اتوقف'); return setTimeout(() => location.reload(), 900); }
+    if ('epsched' in ds) { const days = [...document.querySelectorAll('.ep_day:checked')].map(x => +x.value); if (!days.length) return UI.toast('⚠ اختار يوم دوام واحد على الأقل');
+      const v = { id: EP.id, shift: g('sh'), days }; if (/^\d{1,2}:\d{2}$/.test(g('st') || '')) v.start = g('st'); if (/^\d{1,2}:\d{2}$/.test(g('en') || '')) v.end = g('en');
+      t.disabled = true; await jpost('/api/presence/hr/sched', v); const sh = EP.shifts.find(x => x.id === v.shift) || {};
+      if (document.getElementById('ep_schn').checked) await jpost('/api/presence/hr/msgs', { to: EP.id, kind: 'notice', text: `جدول دوامك اتعدّل 📅\nالوردية: ${sh.name || ''} ${v.start || sh.start || ''}–${v.end || sh.end || ''}\nالأيام: ${days.map(i => DN[i]).join('، ')}` });
+      UI.toast('✓ الجدول انحفظ' + (document.getElementById('ep_schn').checked ? ' والموظف وصله إشعار' : '')); return empOpen(EP.id, 'sched'); }
+    if ('epsend' in ds) { const tx = (g('tx') || '').trim(), kind = (document.querySelector('[name=ep_k]:checked') || {}).value; if (!tx) return UI.toast('⚠ اكتب الرسالة');
+      t.disabled = true; await jpost('/api/presence/hr/msgs', { to: EP.id, text: tx, kind });
+      if (document.getElementById('ep_wa').checked && EP.st.phone) AB.update(d => AB.wa(d, { to: EP.st.phone, name: EP.st.name, kind: 'staff', text: tx }));
+      UI.toast(kind === 'notice' ? '✓ الإشعار وصل تطبيق الموظف' : '✓ الرسالة وصلت'); return empOpen(EP.id, 'msg'); }
+    if ('epmk' in ds) { const r = await jpost('/api/presence/hr/accounts', { ids: [EP.id] }), c = (r.created || [])[0]; if (!c) return UI.toast('عنده حساب من قبل'); return showPw('حساب جديد — ' + UI.esc(EP.st.name), c.username, c.pw); }
+    if ('epreset' in ds) { if (!confirm('نطلعوله كلمة مرور جديدة؟ القديمة تبطل وأي موبايل داخل بيها يطلع.')) return; const r = await jpost('/api/presence/hr/accounts', { reset: EP.id }); if (!r.reset) return UI.toast('⚠ ما لقيناش حسابه'); return showPw('كلمة مرور جديدة — ' + UI.esc(EP.st.name), r.reset.username || (EP.acc || {}).username, r.reset.pw || r.reset); }
+  } catch (er) { t.disabled = false; UI.toast('⚠ ' + er.message); }
+});
 </script>
 </body>
 </html>

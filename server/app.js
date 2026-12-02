@@ -551,9 +551,9 @@ const handler = async (req, res) => {
     if (p.startsWith('/api/emp/')) {
       if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' });
       const sub = p.slice(9);
-      if (sub === 'me') return send(res, 200, { profile: EMP.profile(me.staff_id), presence: PRES.me(me, req.headers['x-device']), payslip: EMP.payslip(me.staff_id), requests: EMP.mine(me), types: EMP.TYPES, leave: EMP.leave(me.staff_id), notices: EMP.notices(me.staff_id), salary: EMP.salary(), agenda: EMP.agenda(me.staff_id), unread: EMP.unread(me.staff_id), secure: !!req.socket.encrypted });
+      if (sub === 'me') return send(res, 200, { profile: EMP.profile(me.staff_id), presence: PRES.me(me, req.headers['x-device']), payslip: EMP.payslip(me.staff_id), requests: EMP.mine(me), types: EMP.TYPES, leave: EMP.leave(me.staff_id), notices: EMP.notices(me.staff_id), salary: EMP.salary(), agenda: EMP.agenda(me.staff_id), unread: EMP.unread(me.staff_id), alerts: EMP.alerts(me.staff_id), secure: !!req.socket.encrypted });
       if (sub === 'msgs') { if (req.method === 'POST') { const b = await body(req, 1e5); return send(res, 200, EMP.msgSend(me.staff_id, me.name, b.to, b.text, false)); } return send(res, 200, EMP.msgsFor(me.staff_id)); }
-      if (sub === 'read' && req.method === 'POST') { const b = await body(req); return send(res, 200, EMP.msgRead(me.staff_id, b.with)); }
+      if (sub === 'read' && req.method === 'POST') { const b = await body(req); return send(res, 200, b.alert ? EMP.alertDone(me.staff_id, b.alert) : EMP.msgRead(me.staff_id, b.with)); }
       if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.create(me, await body(req, 1e5))); return send(res, 200, EMP.mine(me)); }
     }
     /* ---------- الحضور بالموقع: الموظف ---------- */
@@ -627,7 +627,7 @@ const handler = async (req, res) => {
       if (sub === 'board') return send(res, 200, Object.assign(PRES.board(), { openRequests: EMP.openCount(), unreadMsgs: EMP.unread('hr') }));
       if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.answer(await body(req), me)); return send(res, 200, EMP.all(Object.fromEntries(q))); }
       if (sub === 'payslip') return send(res, 200, EMP.payslip(q.get('staff')));
-      if (sub === 'msgs') { if (req.method === 'POST') { const b = await body(req, 1e5); return send(res, 200, EMP.msgSend('hr', me.name || 'شؤون العاملين', b.to, b.text, true)); } return send(res, 200, EMP.hrMsgs()); }
+      if (sub === 'msgs') { if (req.method === 'POST') { const b = await body(req, 1e5); return send(res, 200, EMP.msgSend('hr', me.name || 'شؤون العاملين', b.to, b.text, true, b.kind)); } if (q.get('staff')) return send(res, 200, { msgs: EMP.thread(q.get('staff')) }); return send(res, 200, EMP.hrMsgs()); }
       if (sub === 'read' && req.method === 'POST') { const b = await body(req); return send(res, 200, EMP.msgRead('hr', b.with)); }
       if (sub === 'events') return send(res, 200, PRES.events(Object.fromEntries(q)));
       if (sub === 'selfie') { const f = PRES.selfiePath(+q.get('id')); if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }); return fs.createReadStream(f).pipe(res); }

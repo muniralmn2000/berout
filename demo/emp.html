@@ -60,6 +60,7 @@ textarea.inp{min-height:100px;resize:vertical}
 .ag{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #eef2f7}.ag:last-child{border-bottom:0}.ag .dt{min-width:54px;text-align:center;background:#f3f8ff;border-radius:12px;padding:6px 4px;color:#1d5fb4;font-size:11px}.ag .dt b{display:block;font-size:15px;color:#0a1f44}.ag .tx b{font-size:13.5px;color:#0a1f44;display:block}.ag .tx small{color:#6b7d99;font-size:12px}
 .th{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #eef2f7;cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;font-family:inherit;text-align:right}.th:last-child{border-bottom:0}.th .av2{width:42px;height:42px;border-radius:50%;background:#eaf2fc;color:#1d5fb4;display:grid;place-items:center;font-weight:700;flex-shrink:0}.th .av2.bc{background:#fff4e5;color:#b45309}.th .tx{flex:1;min-width:0}.th .tx b{display:block;font-size:14px;color:#0a1f44}.th .tx small{display:block;color:#6b7d99;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.th .n{background:#e5484d;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;font-weight:700}.th time{font-size:11px;color:#8a9bb5}
 .chat{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;padding:4px 0 10px}.bb{max-width:82%;padding:8px 12px;border-radius:16px;font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word}.bb time{display:block;font-size:10.5px;opacity:.7;margin-top:2px}.bb.me{align-self:flex-start;background:#1d5fb4;color:#fff;border-bottom-right-radius:4px}.bb.them{align-self:flex-end;background:#f1f5fa;color:#0a1f44;border-bottom-left-radius:4px}.bb .who{font-size:11.5px;font-weight:700;color:#b45309;display:block}
+.alr{background:#fff7e6;border:1.5px solid #f5c26b;border-radius:18px;padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start}.alr .bl{font-size:22px;line-height:1}.alr b{display:block;font-size:14.5px;color:#7a4a00;white-space:pre-wrap;line-height:1.7}.alr small{color:#9a6b1a;font-size:12px}.alr button{margin-inline-start:auto;flex-shrink:0;border:0;background:#f59e0b;color:#fff;border-radius:12px;padding:7px 14px;font:700 13px 'IBM Plex Sans Arabic';cursor:pointer}
 .send{display:flex;gap:8px;align-items:flex-end}.send textarea{min-height:46px;height:46px;flex:1}.send button{width:52px;height:46px;flex-shrink:0}
 button.go{width:100%;border:0;cursor:pointer;font-family:inherit}button.go:disabled{opacity:.6}
 .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -140,6 +141,12 @@ function weekCard() {
   return `<div class="card"><h3><i data-lucide="calendar-clock"></i>جدول دوامي — الأسبوع الجاي</h3><div class="week">${days.map((x, i) => { const on = sc.days.includes(x.getDay()); return `<div class="${on ? 'on' : 'off'} ${i === 0 ? 'td' : ''}">${DAYS[x.getDay()].replace('ال', '')}<b>${x.getDate()}/${x.getMonth() + 1}</b>${on ? sc.start + '<br>' + sc.end : 'راحة'}</div>`; }).join('')}</div>
     <p class="muted" style="margin-top:8px">وردية ${esc(sc.name)} • سماح ${sc.grace} دقايق قبل ما يتحسب تأخير</p></div>`;
 }
+// الإشعارات من شؤون العاملين: الشخصية تتعلم مقروءة في السيرفر، والتعميمات تنخفي على الموبايل هذا
+const ADONE = () => { try { return JSON.parse(localStorage.getItem('hosp.alerts.done') || '[]'); } catch (e) { return []; } };
+function alertsCard() {
+  const done = ADONE(), A = (D.alerts || []).filter(a => !done.includes(a.id));
+  return A.map(a => `<div class="alr"><span class="bl">🔔</span><div><b>${esc(a.text)}</b><small>${esc(a.fromName)} • ${new Date(a.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div><button data-alr="${a.id}" data-bc="${a.to === D.profile.id ? '' : '1'}">تمام</button></div>`).join('');
+}
 // الراتب نزل؟ (من مراحل شاشة الرواتب: اعتماد المدير ← تحويل للمصرف)
 function salaryCard() {
   const S = D.salary, P = D.payslip; if (!S || S.status === 'draft') return '';
@@ -201,7 +208,7 @@ function render() {
   const P = D.payslip, M = D.presence.month, R = D.requests;
   if (V === 'home') {
     const punches = (M.days || []).reduce((n, x) => n + (x.in ? 1 : 0) + (x.out ? 1 : 0), 0);
-    $('view').innerHTML = salaryCard() + statusCard() + noticesCard() + `<div class="tiles">
+    $('view').innerHTML = alertsCard() + salaryCard() + statusCard() + noticesCard() + `<div class="tiles">
       <button class="tile" data-go="att"><i class="t-b"><i data-lucide="fingerprint"></i></i><b>${punches}</b><small>بصمة هذا الشهر (حضور وانصراف)</small></button>
       <button class="tile" data-go="pay"><i class="t-r"><i data-lucide="trending-down"></i></i><b>${P ? money(P.dsum) : '—'}</b><small>خصومات الشهر</small></button>
       <button class="tile" data-go="pay"><i class="t-g"><i data-lucide="wallet"></i></i><b>${P ? money(P.net) : '—'}</b><small>صافي راتب ${P ? esc(P.month) : ''}</small></button>
@@ -253,7 +260,7 @@ async function msgView() {
 function chatView() {
   const t = MS.threads.find(x => x.with === CHAT) || { with: CHAT, name: (MS.contacts.find(c => c.id === CHAT) || {}).name || CHAT, msgs: [], broadcast: CHAT === 'all' || String(CHAT).startsWith('dept:') };
   $('view').innerHTML = `<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button class="btn sec" id="mback" style="width:46px;height:40px;padding:0"><i data-lucide="arrow-right"></i></button><b style="font-size:16px">${esc(t.name)}</b></div>
-    <div class="chat" id="chat">${t.msgs.map(m => `<div class="bb ${m.from === D.profile.id ? 'me' : 'them'}">${t.broadcast && m.from !== D.profile.id ? `<span class="who">${esc(m.fromName)}</span>` : ''}${esc(m.text)}<time>${ago(m.at)}</time></div>`).join('') || '<p class="muted">ابدا المحادثة…</p>'}</div>
+    <div class="chat" id="chat">${t.msgs.map(m => `<div class="bb ${m.from === D.profile.id ? 'me' : 'them'}">${t.broadcast && m.from !== D.profile.id ? `<span class="who">${esc(m.fromName)}</span>` : ''}${m.kind === 'notice' ? '🔔 ' : ''}${esc(m.text)}<time>${ago(m.at)}</time></div>`).join('') || '<p class="muted">ابدا المحادثة…</p>'}</div>
     ${t.broadcast ? '<p class="muted">التعميمات للقراءة بس — للرد ابعت لشؤون العاملين.</p>' : `<div class="send"><textarea class="inp" id="mtx" placeholder="اكتب رسالتك…"></textarea><button class="btn" id="msend"><i data-lucide="send"></i></button></div>`}</div>`;
   icons(); const c = $('chat'); if (c) c.scrollTop = 1e6;
   if (t.unread) { fetch('/api/emp/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ with: CHAT }) }).then(() => { t.unread = 0; D.unread = Math.max(0, (D.unread || 0) - 1); head(); }); }
@@ -303,6 +310,8 @@ document.addEventListener('click', async e => {
     return PDF.doc({ file: 'قسيمة-راتب-' + pf.name + '.pdf', title: 'قسيمة راتب — ' + P.month, no: pf.id + '-' + new Date().toISOString().slice(0, 7), party: [['الموظف', pf.name], ['الرقم الوظيفي', pf.id], ['الوظيفة', pf.title || ''], ['القسم', pf.dept || '']],
       tables: [{ title: 'المستحقات', head: ['البند', 'المبلغ', 'ملاحظة'], rows: P.earn.map(([n, v, w]) => [n, money(v), w || '']), foot: [['الإجمالي', money(P.gross), '']] }, { title: 'الخصومات', head: ['البند', 'المبلغ', 'ملاحظة'], rows: P.ded.map(([n, v, w]) => [n, money(v), w || '']), foot: [['مجموع الخصومات', money(P.dsum), '']] }, { head: ['صافي الراتب', money(P.net)], rows: [] }] });
   }
+  if (b.dataset.alr) { const id = +b.dataset.alr; if (b.dataset.bc) { try { localStorage.setItem('hosp.alerts.done', JSON.stringify(ADONE().concat(id).slice(-200))); } catch (e) {} } else { await fetch('/api/emp/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alert: id }) }); D.unread = Math.max(0, (D.unread || 0) - 1); }
+    D.alerts = (D.alerts || []).filter(a => a.id !== id); head(); return render(); }
   if (b.dataset.chat) { CHAT = b.dataset.chat; return chatView(); }
   if (b.id === 'mback') { CHAT = null; return msgView(); }
   if (b.id === 'mnew') return newMsg();
