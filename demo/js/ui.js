@@ -315,5 +315,51 @@
     host.querySelector(':scope > .pg-nav').innerHTML = total <= size && st.page === 1 ? (total ? `<div class="info">${total} سجل</div>` : '') : `<button data-pg="${st.page - 1}" ${st.page <= 1 ? 'disabled' : ''}>‹</button>${nums.map(n => n === '…' ? '<span class="gap">…</span>' : `<button data-pg="${n}" class="${n === st.page ? 'on' : ''}">${n}</button>`).join('')}<button data-pg="${st.page + 1}" ${st.page >= pages ? 'disabled' : ''}>›</button><div class="info">${total ? `${start + 1}–${Math.min(start + size, total)} من ${total}` : ''}${R.loading ? ' • جاري التحميل…' : ''}</div>`;
     if (o.after) o.after(all, dd); icons();
   }
-  window.UI = { pager, duty, dutyChip, dutyPanel, DUTY, can, guardTabs, logout, MARK: ARCHES, qr, fillQR, waToast, line, bars, icons, sidebar, withLucide, NAV, kpis, toast, modal, close, load, save, money, hm, esc, tri, TRI, vitals, flagChip, av, patientFile, clock, say, beep };
+  /* ===== قارئ الـ QR: ماسح USB (يكتب الكود ويضغط Enter وحده) — أو تكتب رقم الدور/الفاتورة — أو كاميرا الجهاز =====
+     UI.scan('العنوان', code => {...}, 'شرح') — الكاميرا تحتاج الرابط الآمن https (أو localhost) */
+  const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+  let jsqrWait = null, SCAN = null;
+  const jsqr = () => window.jsQR ? Promise.resolve() : (jsqrWait = jsqrWait || new Promise((res, rej) => { const s = document.createElement('script'); s.src = JSQR; s.onload = res; s.onerror = () => { jsqrWait = null; rej(new Error('jsQR')); }; document.head.appendChild(s); }));
+  function stopScan() { if (SCAN) { SCAN.stop = true; if (SCAN.stream) SCAN.stream.getTracks().forEach(t => t.stop()); SCAN = null; } }
+  function scan(title, onCode, hint) {
+    stopScan();
+    modal('scan-line', 't-accent', title, hint || 'امسح الـ QR بالماسح أو الكاميرا — أو اكتب رقم الدور أو رقم الفاتورة',
+      `<input class="input" id="scanIn" placeholder="الماسح يكتب هنا وحده… أو اكتب الرقم واضغط Enter" autocomplete="off" style="direction:ltr;text-align:center;font-size:18px;height:50px;width:100%">
+       <div id="scanCam" style="display:none;margin-top:12px;border-radius:14px;overflow:hidden;background:#000;position:relative"><video id="scanVid" playsinline muted style="width:100%;display:block;max-height:320px;object-fit:cover"></video><div style="position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:16px"></div></div>
+       <div id="scanMsg" class="muted" style="font-size:12.5px;margin-top:8px;text-align:center"></div>`,
+      '<button class="btn" id="scanCamBtn"><i data-lucide="camera"></i>افتح الكاميرا</button><button class="btn primary" id="scanGo"><i data-lucide="check"></i>تمام</button>');
+    const inp = document.getElementById('scanIn'), msg = t => { const m = document.getElementById('scanMsg'); if (m) m.textContent = t; };
+    const done = v => { v = String(v || '').trim(); if (!v) return msg('اكتب الرقم أو امسح الـ QR'); stopScan(); close(); onCode(v); };
+    setTimeout(() => inp && inp.focus(), 60);
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(inp.value); } };
+    document.getElementById('scanGo').onclick = () => done(inp.value);
+    document.getElementById('scanCamBtn').onclick = async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('الكاميرا تشتغل على الرابط الآمن (https) بس — استعمل الماسح أو اكتب الرقم');
+      const st = SCAN = { stop: false };
+      try {
+        st.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        const v = document.getElementById('scanVid'); if (!v || st.stop) return stopScan();
+        document.getElementById('scanCam').style.display = ''; v.srcObject = st.stream; await v.play();
+        let det = null;
+        if ('BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {} }
+        if (!det) await jsqr();
+        const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+        msg('وجّه الكاميرا على الـ QR…');
+        const tick = async () => {
+          if (st.stop || !document.body.contains(v)) return st === SCAN && stopScan(); // الشاشة اتسكّرت ← نطفّوا الكاميرا
+          try {
+            if (v.readyState >= 2 && v.videoWidth) {
+              let val = null;
+              if (det) { const r = await det.detect(v); if (r.length) val = r[0].rawValue; }
+              else { c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0); const q = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }); if (q) val = q.data; }
+              if (val) return done(val);
+            }
+          } catch (e) {}
+          setTimeout(tick, 200);
+        };
+        tick();
+      } catch (e) { stopScan(); msg('ما قدرناش نفتحوا الكاميرا (' + (e.name || e.message) + ') — استعمل الماسح أو اكتب الرقم'); }
+    };
+  }
+  window.UI = { scan, pager, duty, dutyChip, dutyPanel, DUTY, can, guardTabs, logout, MARK: ARCHES, qr, fillQR, waToast, line, bars, icons, sidebar, withLucide, NAV, kpis, toast, modal, close, load, save, money, hm, esc, tri, TRI, vitals, flagChip, av, patientFile, clock, say, beep };
 })();

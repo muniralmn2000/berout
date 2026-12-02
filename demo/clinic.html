@@ -43,7 +43,7 @@
   <aside class="side" id="side"></aside>
   <main class="page">
     <header class="ph"><div style="display:flex;gap:12px;align-items:center"><span id="dav"></span><div><h1 id="dn"></h1><p id="dt"></p></div></div>
-      <div class="end"><select class="select sm" id="dsel" style="max-width:220px;height:40px"></select><button class="btn primary" id="next"><i data-lucide="megaphone"></i>نادي التالي</button></div></header>
+      <div class="end"><select class="select sm" id="dsel" style="max-width:220px;height:40px"></select><button class="btn primary" id="scanQR"><i data-lucide="scan-line"></i>امسح QR المريض</button><button class="btn" id="next"><i data-lucide="megaphone"></i>نادي التالي</button></div></header>
     <section class="kpis" id="kpis"></section>
     <section class="lay">
       <div class="card"><div class="card-h"><h3><i data-lucide="list-ordered"></i>الطابور</h3><span class="meta" id="qm"></span></div><div id="queue"></div></div>
@@ -60,15 +60,17 @@ let doctor = MYDOC || UI.load('hosp.clinic.doc', 'D01');
 let V = {};   // الكشف الحالي: { id, dx, notes, labs:Set, rx:[] }
 const DX = { int: ['سكري غير منضبط', 'ضغط مرتفع', 'التهاب معدة', 'أنيميا', 'التهاب بولي', 'نزلة برد'], card: ['ذبحة صدرية مستقرة', 'ضغط مرتفع', 'اضطراب نظم', 'قصور قلب'], ped: ['التهاب لوز', 'نزلة معوية', 'التهاب أذن', 'ربو'], obg: ['متابعة حمل طبيعي', 'سكري حمل', 'التهاب مهبلي'], eye: ['قصر نظر', 'جفاف العين', 'مياه بيضاء'], dent: ['تسوس', 'التهاب لثة', 'خراج'], orth: ['خشونة ركبة', 'انزلاق غضروفي', 'التواء'], ent: ['التهاب جيوب', 'التهاب لوز'], derm: ['أكزيما', 'حب شباب'], surg: ['فتق', 'حصوة مرارة'], neuro: ['صداع نصفي', 'اعتلال أعصاب سكري'] };
 const ALLERGY = { 'بنسلين': ['أموكسيسيلين 500', 'سيفترياكسون 1 جم'], 'أسبرين': ['إيبوبروفين 400', 'ديكلوفيناك 75'], 'سلفا': [] };
-if (MYDOC) $('dsel').disabled = true;
+if (MYDOC) $('dsel').style.display = 'none'; // حساب طبيب: اسمه فوق — ما يحتاجش قائمة اختيار
 $('dsel').innerHTML = HD.DOCTORS.filter(x => x.dept !== 'er' && (!MYDOC || x.id === MYDOC)).map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${x.name} — ${HD.dept(x.dept).name}</option>`).join('');
 function render() {
   const d = AB.read(), D = HD.doc(doctor), today = d.bookings.filter(b => b.doctor === doctor && AB.todayKey(b.at) === AB.todayKey());
   $('dav').innerHTML = UI.av(D.name, 48); $('dn').textContent = D.full; $('dt').textContent = `${D.title} • غرفة ${D.room}`;
   const wait = today.filter(b => b.status === 'waiting').sort((a, b) => a.arrived - b.arrived), cur = today.find(b => b.status === 'in'), done = today.filter(b => b.status === 'done');
-  UI.kpis($('kpis'), [['users', 't-amber', 'ينتظروا', wait.length, wait.length ? `أول واحد من ${Math.round((Date.now() - wait[0].arrived) / 60000)} د` : 'الطابور فاضي'], ['circle-check', 't-green', 'كشفت اليوم', done.length, `من ${today.length} موعد`], ['clock', 't-blue', 'متوسط الكشف', (() => { const X = today.filter(b => b.called && b.done && b.done > b.called); return X.length ? Math.round(X.reduce((s, b) => s + b.done - b.called, 0) / X.length / 6e4) + '<small>دقيقة</small>' : (AB.read().seeded === 'live' ? '—' : '14<small>دقيقة</small>'); })(), AB.read().seeded === 'live' ? 'من النداء لإنهاء الكشف' : 'الأسبوع اللي فات 16'], ['wallet', 't-gold', 'نصيبك اليوم', UI.money(done.length * D.fee * D.pct / 100), `${D.pct}% من ${D.fee} د.ل`]]);
+  // مرضى اليوم: اللي وصلوا (منتظر + عندك + خلص) — واللي دفعوا الكشف في الخزينة
+  const came = today.filter(b => ['waiting', 'in', 'done'].includes(b.status)), paidN = came.filter(b => AB.visitPaid(d, b)).length;
+  UI.kpis($('kpis'), [['users', 't-accent', 'مرضى اليوم', came.length, `${done.length} كشفت • ${wait.length} ينتظروا${cur ? ' • 1 عندك' : ''}`], ['wallet', paidN < came.length ? 't-amber' : 't-green', 'دفعوا في الخزينة', paidN, came.length - paidN ? `${came.length - paidN} ما دفعوش لسه` : 'الكل دافع ✓'], ['clock', 't-blue', 'متوسط الكشف', (() => { const X = today.filter(b => b.called && b.done && b.done > b.called); return X.length ? Math.round(X.reduce((s, b) => s + b.done - b.called, 0) / X.length / 6e4) + '<small>دقيقة</small>' : (AB.read().seeded === 'live' ? '—' : '14<small>دقيقة</small>'); })(), AB.read().seeded === 'live' ? 'من النداء لإنهاء الكشف' : 'الأسبوع اللي فات 16'], ['wallet', 't-gold', 'نصيبك اليوم', UI.money(done.length * D.fee * D.pct / 100), `${D.pct}% من ${D.fee} د.ل`]]);
   $('qm').textContent = `${wait.length} ينتظروا`;
-  $('queue').innerHTML = (cur ? `<div class="qi in"><span class="no">${cur.ticket}</span><div><b>${AB.patName(d, cur.mrn)}</b><small>عندك توا</small></div></div>` : '') + wait.map(b => `<div class="qi"><span class="no">${b.ticket}</span><div><b>${AB.patName(d, b.mrn)}</b><small>${b.slot} • ينتظر ${Math.round((Date.now() - b.arrived) / 60000)} د</small></div></div>`).join('') + today.filter(b => b.status === 'booked').map(b => `<div class="qi" style="opacity:.5"><span class="no" style="color:var(--text3)">${b.slot}</span><div><b>${AB.patName(d, b.mrn)}</b><small>لسه ما وصلش</small></div></div>`).join('') || '<div class="empty">ما فيش مواعيد اليوم</div>';
+  $('queue').innerHTML = (cur ? `<div class="qi in"><span class="no">${cur.ticket}</span><div><b>${AB.patName(d, cur.mrn)}</b><small>عندك توا</small></div></div>` : '') + wait.map(b => `<div class="qi"><span class="no">${b.ticket}</span><div><b>${AB.patName(d, b.mrn)}</b><small>${b.slot} • ينتظر ${Math.round((Date.now() - b.arrived) / 60000)} د</small></div>${AB.visitPaid(d, b) ? '<span class="chip green" style="margin-inline-start:auto;height:22px">مدفوع</span>' : '<span class="chip amber" style="margin-inline-start:auto;height:22px">ما دفعش</span>'}</div>`).join('') + today.filter(b => b.status === 'booked').map(b => `<div class="qi" style="opacity:.5"><span class="no" style="color:var(--text3)">${b.slot}</span><div><b>${AB.patName(d, b.mrn)}</b><small>لسه ما وصلش</small></div></div>`).join('') || `<div class="empty">${done.length ? `الطابور فاضي — كشفت ${done.length} اليوم` : 'ما فيش مواعيد اليوم'}</div>`;
   visit(d, cur); UI.icons();
 }
 function visit(d, b) {
@@ -81,7 +83,7 @@ function visit(d, b) {
   const ai = (p.chronic || []).includes('سكري') || (p.chronic || []).includes('سكري النوع الثاني') ? 'المريض سكري ومر أكثر من 3 شهور على آخر سكر تراكمي — يُقترح HbA1c ووظائف كلى. الضغط على الحد، راجع الجرعة.' : (p.chronic || []).includes('قلب') ? 'تاريخ مرضي قلبي — يُقترح تخطيط قلب ودهون كاملة، وتأكد من الالتزام بالستاتين.' : (p.age > 60 ? 'عمر فوق 60 — يُقترح فحص فيتامين د وكثافة العظام لو ما تعملوش السنة هذي.' : 'ما فيش ملاحظات خاصة — الملف مستقر.');
   $('visit').innerHTML = `<div class="pt">${UI.av(p.name, 56)}<div><h2>${p.name} <span style="font-size:14px;color:var(--text3);font-weight:500">${b.ticket}</span></h2><div class="tags"><span class="chip">${p.age} سنة • ${p.sex}</span>${p.blood ? `<span class="chip red">${p.blood}</span>` : ''}<span class="chip blue">${I.name}</span>${(p.chronic || []).map(c => `<span class="chip amber">${c}</span>`).join('')}</div></div><button class="btn sm" style="margin-inline-start:auto" data-file="${p.mrn}"><i data-lucide="folder-heart"></i>الملف الكامل</button></div>
     ${(p.allergies || []).length ? `<div style="padding:0 18px 14px"><div class="warn"><i data-lucide="triangle-alert"></i>حساسية من: ${p.allergies.join('، ')}</div></div>` : ''}
-    <div class="sec"><h4><i data-lucide="activity"></i>العلامات الحيوية (من التمريض)</h4>${UI.vitals({ hr: 78 + p.age % 15, bp: p.chronic && p.chronic.includes('ضغط') ? '148/92' : '124/80', spo2: 98, temp: 36.8 })}</div>
+    <div class="sec"><h4><i data-lucide="activity"></i>العلامات الحيوية (من التمريض)</h4>${AB.read().seeded === 'live' ? '<div class="muted" style="font-size:13px">ما فيش قياسات مسجلة للزيارة هذي</div>' : UI.vitals({ hr: 78 + p.age % 15, bp: p.chronic && p.chronic.includes('ضغط') ? '148/92' : '124/80', spo2: 98, temp: 36.8 })}</div>
     <div class="sec"><div class="ai"><b><i data-lucide="sparkles" class="sm"></i>اقتراح المنظومة</b>${ai}</div>
       ${prev.length || labs.length ? `<div class="grid2" style="gap:14px"><div><div class="mini-t">آخر الزيارات</div>${prev.map(x => `<div class="hist"><span>${HD.doc(x.doctor).name}${x.dx ? ' — ' + UI.esc(x.dx) : ''}</span><span class="muted">${AB.dateLabel(x.at)}</span></div>`).join('') || '<div class="muted" style="font-size:12.5px">أول زيارة</div>'}</div><div><div class="mini-t">آخر النتائج</div>${labs.map(o => `<div class="hist"><span>${HD.test(o.test).name}${o.result ? ': ' + UI.esc(o.result.text) : ''}</span>${o.result ? UI.flagChip(o.result.flag) : '<span class="chip">قيد التنفيذ</span>'}</div>`).join('') || '<div class="muted" style="font-size:12.5px">ما فيش</div>'}</div></div>` : ''}</div>
     <div class="sec"><h4><i data-lucide="clipboard-pen"></i>التشخيص</h4><div class="pills">${(DX[D.dept] || DX.int).map(x => `<button data-dx="${x}" class="${V.dx === x ? 'on' : ''}">${x}</button>`).join('')}</div><textarea class="input" id="notes" placeholder="ملاحظات الكشف والفحص السريري…">${UI.esc(V.notes)}</textarea></div>
@@ -97,14 +99,32 @@ function curB() { return AB.read().bookings.find(b => b.id === V.id); }
 document.addEventListener('input', e => { if (e.target.id === 'notes') V.notes = e.target.value; if (e.target.dataset.dose) V.rx[e.target.dataset.dose].dose = e.target.value; if (e.target.dataset.days) V.rx[e.target.dataset.days].days = +e.target.value || 0; });
 document.addEventListener('change', e => { if (e.target.id === 'dsel') { if (MYDOC) return; doctor = e.target.value; UI.save('hosp.clinic.doc', doctor); V = {}; render(); } });
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-dx],[data-lab],[data-rm],[data-file],#addRx,#next,#finish,#follow,#leave,#report,#refer'); if (!t) return;
+  const t = e.target.closest('[data-dx],[data-lab],[data-rm],[data-file],#addRx,#scanQR,#next,#finish,#follow,#leave,#report,#refer'); if (!t) return;
   const ds = t.dataset;
   if (ds.dx) { V.dx = V.dx === ds.dx ? '' : ds.dx; return render(); }
   if (ds.lab) { V.labs = V.labs.includes(ds.lab) ? V.labs.filter(x => x !== ds.lab) : V.labs.concat(ds.lab); return render(); }
   if (ds.rm) { V.rx.splice(+ds.rm, 1); return render(); }
   if (ds.file) return UI.patientFile(ds.file);
   if (t.id === 'addRx') { const n = $('drug').value; if (!V.rx.some(r => r.drug === n)) V.rx.push({ drug: n, dose: /شراب/.test(n) ? '5 مل 3 مرات يومياً' : /حقن|محلول/.test(n) ? 'مرة يومياً' : 'حبة مرتين يومياً بعد الأكل', days: 7, qty: 1 }); return render(); }
-  if (t.id === 'next') { const cur = AB.read().bookings.find(b => b.doctor === doctor && b.status === 'in'); if (cur && V.id === cur.id && (V.dx || V.rx.length || V.labs.length)) return UI.toast('كمّل الكشف الحالي الأول (إنهاء الكشف)'); const nx = AB.update(d => AB.callNext(d, doctor)); V = {}; UI.toast(nx ? `الرقم ${nx.ticket} طلع على الشاشة — ${AB.patName(AB.read(), nx.mrn)}` : 'ما فيش حد ينتظر'); return render(); }
+  /* المريض داخل بإيصاله: الطبيب يمسح الـ QR ← نتأكدوا إنه عنده، اليوم، ودافع في الخزينة ← يدخل ويبدا الكشف */
+  if (t.id === 'scanQR') return UI.scan('استقبال مريض بالـ QR', code => {
+    const d = AB.read(), b = AB.findVisit(d, code);
+    if (!b) return UI.toast('⚠ الـ QR مش معروف — تأكد إنه إيصال من الاستقبال');
+    if (AB.todayKey(b.at) !== AB.todayKey()) return UI.toast('⚠ الموعد هذا مش اليوم — ' + AB.dateLabel(b.at));
+    if (b.doctor !== doctor) return UI.toast('⚠ المريض هذا محجوز عند ' + HD.doc(b.doctor).full);
+    if (b.status === 'done') return UI.toast('المريض هذا كشف عندك اليوم من قبل');
+    const cur = d.bookings.find(x => x.doctor === doctor && x.status === 'in');
+    if (cur && cur.id !== b.id && V.id === cur.id && (V.dx || V.rx.length || V.labs.length)) return UI.toast('كمّل الكشف الحالي الأول (إنهاء الكشف)');
+    if (b.status === 'booked') AB.update(x => AB.checkin(x, b.id, 'العيادة')); // جا للعيادة على طول بدون الاستقبال
+    const d2 = AB.read(), b2 = d2.bookings.find(x => x.id === b.id);
+    if (!AB.visitPaid(d2, b2) && !confirm(AB.patName(d2, b2.mrn) + ' ما دفعش الكشف في الخزينة.\nتدخله بدون دفع؟ (مثلاً حالة مستعجلة)')) return UI.toast('المريض يمشي للخزينة يدفع الأول — وبعدين امسح الـ QR');
+    AB.update(x => AB.callVisit(x, doctor, b.id)); V = {}; UI.toast(`✓ ${AB.patName(AB.read(), b.mrn)} دخل — دور ${b2.ticket}`); render();
+  }, 'امسح الـ QR اللي على إيصال المريض — أو اكتب رقم الدور');
+  // نادي التالي: أول واحد دافع في الطابور (اللي ما دفعش يتخطى لين يدفع)
+  if (t.id === 'next') { const d0 = AB.read(), cur = d0.bookings.find(b => b.doctor === doctor && b.status === 'in'); if (cur && V.id === cur.id && (V.dx || V.rx.length || V.labs.length)) return UI.toast('كمّل الكشف الحالي الأول (إنهاء الكشف)');
+    const W = d0.bookings.filter(b => b.doctor === doctor && b.status === 'waiting').sort((a, b) => a.arrived - b.arrived), nx0 = W.find(b => AB.visitPaid(d0, b));
+    if (!nx0) { V = {}; render(); return UI.toast(W.length ? `فيه ${W.length} ينتظروا بس ما دفعوش لسه في الخزينة` : 'ما فيش حد ينتظر'); }
+    const nx = AB.update(d => AB.callVisit(d, doctor, nx0.id)); V = {}; UI.toast(`الرقم ${nx.ticket} طلع على الشاشة — ${AB.patName(AB.read(), nx.mrn)}`); return render(); }
   if (t.id === 'finish') { const b = curB(); if (!b) return; const p = AB.person(AB.read(), b.mrn), bad = V.rx.some(r => (p.allergies || []).some(a => (ALLERGY[a] || []).includes(r.drug)));
     if (bad && !confirm('الوصفة فيها دواء المريض عنده حساسية منه. متأكد؟')) return;
     const nL = V.labs.length, nR = V.rx.length, VV = V;

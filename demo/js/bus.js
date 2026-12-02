@@ -199,6 +199,7 @@
     const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid') return i;
     const s = invSplit(i), cash = /كاش|نقد/.test(via || 'كاش'), no = invNo(i);
     i.status = 'paid'; i.paidVia = via || 'كاش'; i.paidAt = Date.now(); i.paidBy = by || (window.ME && ME.name) || ''; delete i.payReq;
+    d.bookings.forEach(b => { if (b.inv === i.id && !b.paid) { b.paid = true; b.paidAt = i.paidAt; } }); // الزيارة اندفعت ← الطبيب يقدر يدخل المريض
     if (s.patient) jentry(d, { desc: 'تحصيل فاتورة ' + no + ' — ' + patName(d, i.mrn), dr: cash ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', cr: 'إيرادات الخدمات الطبية', amt: s.patient, src: no });
     if (s.insurer) jentry(d, { desc: 'حصة ' + s.I.name + ' من فاتورة ' + no + ' — ' + patName(d, i.mrn), dr: 'ذمم شركات التأمين', cr: 'إيرادات الخدمات الطبية', amt: s.insurer, src: no, insurer: i.insurer });
     log(d, 'banknote', `الخزينة: ${no} اندفعت ${i.paidVia} — ${s.patient} د.ل${s.insurer ? ` (+ ${s.insurer} د.ل على ${s.I.name})` : ''}`, 'billing');
@@ -224,8 +225,27 @@
     const b = d.bookings.find(x => x.id === id); if (!b || b.status !== 'booked') return b;
     b.status = 'waiting'; b.ticket = ticket(d, b.dept); b.arrived = Date.now();
     const D = HD.doc(b.doctor);
-    if (!b.paid) charge(d, b.mrn, `كشف ${HD.dept(b.dept).name} — ${D.name}`, D.fee, 'visit');
+    if (!b.paid) b.inv = charge(d, b.mrn, `كشف ${HD.dept(b.dept).name} — ${D.name}`, D.fee, 'visit').id; // الزيارة مربوطة بفاتورتها: الخزينة تدفعها بالـ QR، والطبيب يشوف إنها اندفعت
     log(d, 'log-in', `${patName(d, b.mrn)} وصل (${via || 'الاستقبال'}) — رقمه ${b.ticket} لعيادة ${D.name}`, 'booking');
+    return b;
+  }
+  /* ===== زيارة العيادة بالـ QR: الاستقبال يطلّع الإيصال ← الخزينة تمسحه وتدفع ← الطبيب يمسحه ويدخل المريض ===== */
+  const visitQR = b => 'HSP-V:' + b.id;
+  function findVisit(d, text) {
+    const s = String(text || '').trim(); if (!s) return null;
+    const m = /^HSP-(?:V|TICKET):(.+)$/i.exec(s), isToday = x => todayKey(x.arrived || x.at) === todayKey(), up = s.toUpperCase();
+    let b = d.bookings.find(x => x.id === (m ? m[1].trim() : s));
+    if (!b) b = d.bookings.filter(isToday).find(x => String(x.ticket || '').toUpperCase() === up); // رقم الدور مكتوب باليد
+    if (!b) { const inv = d.invoices.find(i => String(i.no || i.id).toUpperCase() === up); if (inv) b = d.bookings.find(x => x.inv === inv.id) || d.bookings.filter(isToday).find(x => x.mrn === inv.mrn); }
+    return b || null;
+  }
+  const visitPaid = (d, b) => !!b && (!!b.paid || (!!b.inv && (d.invoices.find(i => i.id === b.inv) || {}).status === 'paid'));
+  function callVisit(d, doctor, id) {
+    const cur = d.bookings.find(x => x.doctor === doctor && x.status === 'in' && x.id !== id && todayKey(x.at) === todayKey()); if (cur) { cur.status = 'done'; cur.done = Date.now(); }
+    const b = d.bookings.find(x => x.id === id); if (!b) return null;
+    b.status = 'in'; b.called = Date.now(); b.scanned = Date.now(); const D = HD.doc(doctor);
+    d.announce.push({ id: uid('Q'), no: b.ticket, room: D.room, doctor: D.name, dept: HD.dept(D.dept).name, at: Date.now() });
+    log(d, 'scan-line', `${D.name} استقبل ${patName(d, b.mrn)} (${b.ticket}) بمسح الـ QR`, 'queue');
     return b;
   }
   function callNext(d, doctor) {
@@ -850,7 +870,7 @@
 
   // أرقام العرض التجريبي: في التشغيل الفعلي (seeded = live) تصير صفر، والشاشات تعرض الأرقام الحقيقية بس
   const pad0 = n => (read().seeded === 'live' ? 0 : n);
-  window.AB = { docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
+  window.AB = { visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
   seed();
   addEventListener('DOMContentLoaded', () => renderAlert(read()));
   if (document.readyState !== 'loading') renderAlert(read());
