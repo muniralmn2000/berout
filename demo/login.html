@@ -27,6 +27,8 @@ input.en{direction:ltr;text-align:left}
 .err{display:none;margin-top:14px;background:#fdecec;color:#b42318;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}
 .tabs{display:flex;background:#eef3f9;border-radius:14px;padding:4px;margin-bottom:18px}.tabs button{flex:1;height:40px;border:0;border-radius:11px;background:none;font:700 14px 'IBM Plex Sans Arabic';color:#4b5f80;cursor:pointer}.tabs button.on{background:#fff;color:#0a1f44;box-shadow:0 3px 10px rgba(10,31,68,.1)}
 .pin{letter-spacing:10px;text-align:center;font-size:22px;font-weight:700}
+.sub{display:flex;gap:6px;margin:4px 0 6px}.sub button{flex:1;height:34px;border:1px solid #dbe5f1;border-radius:10px;background:#fff;font:600 13px 'IBM Plex Sans Arabic';color:#4b5f80;cursor:pointer}.sub button.on{background:#0a1f44;border-color:#0a1f44;color:#fff}
+.code{letter-spacing:4px;text-align:center;font-size:20px;font-weight:700;text-transform:uppercase}
 .foot{margin-top:18px;text-align:center;font-size:12px;color:#8a9bb5}
 </style>
 </head>
@@ -44,11 +46,20 @@ input.en{direction:ltr;text-align:left}
   </div>
   <div id="ptBox" style="display:none">
   <h1>تطبيق المريض</h1>
-  <p class="s">مواعيدك ونتائجك وفواتيرك وزر الإسعاف — برقم ملفك والرمز اللي عطاك الاستقبال</p>
+  <p class="s">مواعيدك ونتائجك ووصفاتك وفواتيرك وتقاريرك — امسح الـ QR اللي في إيصالك بكاميرا الموبايل، أو اكتب رقم هاتفك والرمز اللي تحته</p>
+  <div class="sub"><button type="button" data-pm="qr" class="on">رقم الهاتف + رمز الإيصال</button><button type="button" data-pm="pin">رقم الملف + رمز الاستقبال</button></div>
+  <div id="pmQr">
+  <label for="pph">رقم هاتفك (المسجّل في المستشفى)</label>
+  <input id="pph" class="en" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxx">
+  <label for="pcode">رمز التطبيق — 8 أرقام تحت الـ QR (مش رقم الدور)</label>
+  <input id="pcode" class="en code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="مثلاً 4827-1930">
+  </div>
+  <div id="pmPin" style="display:none">
   <label for="pm">رقم الملف</label>
   <input id="pm" class="en" inputmode="numeric" autocomplete="username" placeholder="مثلاً 100701">
   <label for="pp">الرمز (6 أرقام)</label>
   <input id="pp" class="en pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+  </div>
   </div>
   <button class="go" id="go">دخول</button>
   <div class="err" id="err"></div>
@@ -57,14 +68,20 @@ input.en{direction:ltr;text-align:left}
 <script>
 const $ = id => document.getElementById(id);
 $('sh').onclick = () => { const p = $('p'); p.type = p.type === 'password' ? 'text' : 'password'; $('sh').textContent = p.type === 'password' ? 'إظهار' : 'إخفاء'; };
-let MODE = new URLSearchParams(location.search).get('p') ? 'pt' : 'st';
-function setMode(m) { MODE = m; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('stBox').style.display = m === 'st' ? '' : 'none'; $('ptBox').style.display = m === 'pt' ? '' : 'none'; $('u').required = $('p').required = m === 'st'; $('ft').textContent = m === 'st' ? 'نسيت كلمة المرور؟ كلّم مدير المنظومة (تقنية المعلومات)' : 'ما عندكش رمز أو نسيته؟ الاستقبال يعطيك رمز جديد في دقيقة'; $('err').style.display = 'none'; (m === 'st' ? $('u') : $('pm')).focus(); }
+const QS = new URLSearchParams(location.search), QC = (QS.get('c') || '').replace(/\D/g, '');
+let MODE = QS.get('p') || QC ? 'pt' : 'st', PM = 'qr'; // المريض جاي من الـ QR: الرمز معبّى، يكتب رقم هاتفه بس
+function setPM(m) { PM = m; document.querySelectorAll('[data-pm]').forEach(b => b.classList.toggle('on', b.dataset.pm === m)); $('pmQr').style.display = m === 'qr' ? '' : 'none'; $('pmPin').style.display = m === 'pin' ? '' : 'none'; (m === 'qr' ? (QC ? $('pph') : $('pph')) : $('pm')).focus(); }
+document.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => setPM(b.dataset.pm));
+if (QC.length === 8) $('pcode').value = QC.slice(0, 4) + '-' + QC.slice(4);
+// الرمز أرقام بس: الشَرطة تنحط وحدها بعد 4 أرقام
+$('pcode').oninput = e => { const v = e.target.value.replace(/\D/g, '').slice(0, 8); e.target.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v; };
+function setMode(m) { MODE = m; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('stBox').style.display = m === 'st' ? '' : 'none'; $('ptBox').style.display = m === 'pt' ? '' : 'none'; $('u').required = $('p').required = m === 'st'; $('ft').textContent = m === 'st' ? 'نسيت كلمة المرور؟ كلّم مدير المنظومة (تقنية المعلومات)' : 'الرمز مطبوع تحت الـ QR في إيصالك — ضاع؟ الاستقبال يعطيك رمز جديد'; $('err').style.display = 'none'; if (m === 'st') $('u').focus(); else setPM(PM); }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 setMode(MODE);
 $('f').onsubmit = async e => {
   e.preventDefault(); $('go').disabled = true; $('err').style.display = 'none';
   try {
-    if (MODE === 'pt') { const r = await fetch('/api/plogin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mrn: $('pm').value.trim(), pin: $('pp').value.trim() }) }), j = await r.json(); if (!r.ok) throw new Error(j.error || 'ما نجحش الدخول'); return location.replace('/patient.html'); }
+    if (MODE === 'pt') { const r = await fetch('/api/plogin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(PM === 'qr' ? { phone: $('pph').value.trim(), code: $('pcode').value.trim() } : { mrn: $('pm').value.trim(), pin: $('pp').value.trim() }) }), j = await r.json(); if (!r.ok) throw new Error(j.error || 'ما نجحش الدخول'); return location.replace('/patient.html'); }
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: $('u').value, pw: $('p').value }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'ما نجحش الدخول');

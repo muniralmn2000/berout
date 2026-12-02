@@ -4,7 +4,7 @@
 'use strict';
 const crypto = require('crypto');
 module.exports = function (ctx) {
-  const { db, hashPw, audit, HD, kv } = ctx;
+  const { db, hashPw, audit, HD, kv, meta } = ctx;
   db.exec('CREATE TABLE IF NOT EXISTS patient_pins(mrn TEXT PRIMARY KEY, salt TEXT, hash TEXT, created INTEGER, by TEXT, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0, last_login INTEGER)');
   try { db.exec('ALTER TABLE users ADD COLUMN patient_mrn TEXT'); } catch (e) {}
   // البيانات اللي المريض يشوفها (سجلاته هو بس، بحقل mrn)
@@ -15,15 +15,8 @@ module.exports = function (ctx) {
   const digits = s => String(s || '').replace(/\D/g, '').replace(/^(00)?218/, '0');
   const guests = () => kv('guests') || {}, pedit = () => kv('pedit') || {};
   function person(mrn) { const g = guests()[mrn], p = (HD.PATIENTS || []).find(x => x.mrn === mrn); const b = g || p; return b ? Object.assign({}, b, pedit()[mrn] || {}, { mrn }) : null; }
-  /* العيلة: نفس رقم الهاتف (الأم تشوف ملفات أولادها) */
-  function family(mrn) {
-    const me = person(mrn); if (!me) return new Set([mrn]);
-    const ph = digits(me.phone), out = new Set([mrn]); if (ph.length < 9) return out;
-    const G = guests(), P = pedit();
-    for (const [k, g] of Object.entries(G)) if (digits((P[k] || {}).phone || g.phone) === ph) out.add(k);
-    for (const p of HD.PATIENTS || []) if (digits((P[p.mrn] || {}).phone || p.phone) === ph) out.add(p.mrn);
-    return out;
-  }
+  /* كل مريض يشوف ملفه هو بس — حتى لو أكثر من ملف على نفس رقم الهاتف (كانت "العيلة" بالهاتف تكشف ملفات ناس ثانيين) */
+  function family(mrn) { return new Set([String(mrn)]); }
   /* الاستقبال يطلّع رمز جديد (القديم يبطل) */
   function issue(mrn, by) {
     const p = person(String(mrn)); if (!p) return { error: 'الملف مش موجود' };
@@ -40,11 +33,47 @@ module.exports = function (ctx) {
     if (r.locked_until > Date.now()) return { error: 'محاولات كثيرة — جرّب بعد ' + Math.ceil((r.locked_until - Date.now()) / 60000) + ' دقيقة' };
     if (hashPw(String(pin || '').trim(), r.salt) !== r.hash) { const f = r.fails + 1; db.prepare('UPDATE patient_pins SET fails=?, locked_until=? WHERE mrn=?').run(f >= 5 ? 0 : f, f >= 5 ? Date.now() + 15 * 6e4 : 0, mrn); return { error: 'رقم الملف أو الرمز غلط' }; }
     db.prepare('UPDATE patient_pins SET fails=0, last_login=? WHERE mrn=?').run(Date.now(), mrn);
+    return userFor(mrn);
+  }
+  /* حساب المريض في المنظومة (يتعمل أول مرة يدخل) */
+  function userFor(mrn) {
     const p = person(mrn) || { name: 'مريض' }, un = 'p' + mrn.toLowerCase().replace(/[^a-z0-9]/g, '');
     let u = db.prepare('SELECT * FROM users WHERE patient_mrn=?').get(mrn);
     if (!u) { const salt = crypto.randomBytes(16).toString('hex'); db.prepare("INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created,pages_locked,patient_mrn) VALUES(?,?,'patient','المرضى',?,'patient.html',0,?,?,0,1,?,1,?)").run(un, p.name, JSON.stringify(['patient.html']), salt, hashPw(crypto.randomBytes(24).toString('hex'), salt), Date.now(), mrn); u = db.prepare('SELECT * FROM users WHERE patient_mrn=?').get(mrn); }
     if (!u.active) return { error: 'الحساب موقوف — راجع الاستقبال' };
     return { ok: true, user: u };
+  }
+  /* ===== الدخول برقم الهاتف + رمز التطبيق (مطبوع تحت الـ QR في إيصال الزيارة) =====
+     المريض يمسح الـ QR بكاميرا موبايله ← صفحة الدخول تفتح والرمز معبّى ← يكتب رقم هاتفه بس.
+     الرمز ما يتخزنش: يتحسب من سر السيرفر + رقم الملف + "جيل" الرمز — الاستقبال يقدر يطلّع رمز جديد فالقديم (والإيصالات القديمة) يبطل.
+     الهاتف لازم مع الرمز: إيصال ضايع أو متصوّر وحده ما يفتحش الملف الطبي. 5 محاولات غلط على نفس الرقم ← قفل ربع ساعة */
+  db.exec('CREATE TABLE IF NOT EXISTS patient_qr(mrn TEXT PRIMARY KEY, gen INTEGER DEFAULT 1, created INTEGER, by TEXT)');
+  const secret = () => { let s = meta('pat_qr_secret'); if (!s) { s = crypto.randomBytes(32).toString('hex'); meta('pat_qr_secret', s); } return s; };
+  const genOf = mrn => { const r = db.prepare('SELECT gen FROM patient_qr WHERE mrn=?').get(mrn); if (r) return r.gen; db.prepare('INSERT INTO patient_qr(mrn,gen,created,by) VALUES(?,1,?,?)').run(mrn, Date.now(), ''); return 1; };
+  // 8 أرقام (سهلة الكتابة على الموبايل): من أول 6 بايت في الـ HMAC
+  const codeFor = (mrn, gen) => String(crypto.createHmac('sha256', secret()).update(mrn + ':' + gen).digest().readUIntBE(0, 6) % 1e8).padStart(8, '0');
+  const fmtCode = c => c.slice(0, 4) + '-' + c.slice(4);
+  function qrCode(mrn) { const p = person(String(mrn || '')); if (!p) return { error: 'الملف مش موجود' }; return { ok: true, mrn: p.mrn, name: p.name, phone: p.phone || '', code: fmtCode(codeFor(p.mrn, genOf(p.mrn))) }; }
+  function qrRotate(mrn, by) {
+    const p = person(String(mrn || '')); if (!p) return { error: 'الملف مش موجود' };
+    genOf(p.mrn); db.prepare('UPDATE patient_qr SET gen=gen+1, created=?, by=? WHERE mrn=?').run(Date.now(), by.username, p.mrn);
+    const u = db.prepare('SELECT id FROM users WHERE patient_mrn=?').get(p.mrn); if (u) db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); // أي موبايل داخل بالرمز القديم يطلع
+    audit(by, 'patient-qr-new', 'patients', p.mrn); return qrCode(p.mrn);
+  }
+  const phFails = new Map();
+  function qrLogin(phone, code) {
+    const raw = String(code || '').trim(), ph = digits(phone), c = raw.replace(/\D/g, '');
+    if (/^[A-Za-z؀-ۿ]\s*-?\s*\d{1,4}$/.test(raw)) return { error: 'هذا رقم الدور، مش رمز التطبيق — الرمز 8 أرقام مطبوع تحت الـ QR (مثلاً 4827-1930)' };
+    if (ph.length < 9 || c.length !== 8) return { error: 'اكتب رقم هاتفك ورمز التطبيق: 8 أرقام مطبوعة تحت الـ QR في الإيصال' };
+    const f = phFails.get(ph) || { n: 0, until: 0 }; if (f.until > Date.now()) return { error: 'محاولات كثيرة — جرّب بعد ' + Math.ceil((f.until - Date.now()) / 60000) + ' دقيقة' };
+    // كل الملفات اللي على الرقم هذا (العيلة ممكن تشارك نفس الهاتف) — الرمز يحدد ملف مين بالضبط
+    const G = guests(), P = pedit(), cands = new Set();
+    for (const [k, g] of Object.entries(G)) if (digits((P[k] || {}).phone || g.phone) === ph) cands.add(k);
+    for (const p of HD.PATIENTS || []) if (digits((P[p.mrn] || {}).phone || p.phone) === ph) cands.add(p.mrn);
+    const want = Buffer.from(c); let mrn = null;
+    for (const m of cands) { const r = db.prepare('SELECT gen FROM patient_qr WHERE mrn=?').get(m); if (r && crypto.timingSafeEqual(Buffer.from(codeFor(m, r.gen)), want)) { mrn = m; break; } }
+    if (!mrn) { f.n++; if (f.n >= 5) { f.until = Date.now() + 15 * 6e4; f.n = 0; } phFails.set(ph, f); return { error: 'رقم الهاتف أو الرمز غلط' }; }
+    phFails.delete(ph); return userFor(mrn);
   }
   const mine = (fam, v) => v && typeof v === 'object' && fam.has(String(v.mrn || ''));
   const subset = (obj, fam) => Object.fromEntries(Object.entries(obj || {}).filter(([k]) => fam.has(k)));
@@ -84,5 +113,5 @@ module.exports = function (ctx) {
     return { ok, why: [...why] };
   }
   const API_OK = new Set(['/api/state', '/api/patch', '/api/events', '/api/me', '/api/logout']);
-  return { issue, login, state, filterOps, guard, family, API_OK, info: mrn => db.prepare('SELECT created, by, last_login FROM patient_pins WHERE mrn=?').get(String(mrn)) || null };
+  return { issue, login, qrCode, qrRotate, qrLogin, state, filterOps, guard, family, API_OK, info: mrn => db.prepare('SELECT created, by, last_login FROM patient_pins WHERE mrn=?').get(String(mrn)) || null };
 };

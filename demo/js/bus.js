@@ -232,7 +232,7 @@
   /* ===== زيارة العيادة بالـ QR: الاستقبال يطلّع الإيصال ← الخزينة تمسحه وتدفع ← الطبيب يمسحه ويدخل المريض ===== */
   const visitQR = b => 'HSP-V:' + b.id;
   function findVisit(d, text) {
-    const s = String(text || '').trim(); if (!s) return null;
+    const s0 = String(text || '').trim(), uv = /[?&]v=([^&#\s]+)/.exec(s0), s = uv ? 'HSP-V:' + decodeURIComponent(uv[1]) : s0; if (!s) return null; // الـ QR رابط تطبيق المريض وفيه رقم الزيارة
     const m = /^HSP-(?:V|TICKET):(.+)$/i.exec(s), isToday = x => todayKey(x.arrived || x.at) === todayKey(), up = s.toUpperCase();
     let b = d.bookings.find(x => x.id === (m ? m[1].trim() : s));
     if (!b) b = d.bookings.filter(isToday).find(x => String(x.ticket || '').toUpperCase() === up); // رقم الدور مكتوب باليد
@@ -660,9 +660,9 @@
   const AB_fmtSoon = t => fmt(t + 20 * 60000);
   /* ===== أول تشغيل في اليوم: بيانات حية باش الشاشات ما تكونش فاضية ===== */
   function seed() {
-    const d0 = read(); if (d0.seeded === todayKey() + ':11' || d0.seeded === 'live') return;
+    const d0 = read(); if (d0.seeded === todayKey() + ':12' || d0.seeded === 'live') return; // :12 = بيانات العرض فيها مسار الـ QR (زيارات مربوطة بفواتيرها)
     if (SERVER && !(window.ME && (ME.admin || (ME.pages || []).includes('*')))) return; // البيانات التجريبية يجهّزها مدير المنظومة بس // 'live' = التشغيل الفعلي: ما فيش بيانات تجريبية
-    const d = norm({}); d.seeded = todayKey() + ':11';
+    const d = norm({}); d.seeded = todayKey() + ':12';
     Object.keys(d0).filter(k => k.startsWith('ls:')).forEach(k => { d[k] = d0[k]; });
     let r = 7; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280, pick = a => a[Math.floor(rnd() * a.length)];
     const now = Date.now(), M = 60000, base = new Date(); base.setHours(9, 0, 0, 0);
@@ -699,6 +699,15 @@
     prescribe(d, '100318', 'D03', [{ drug: 'أتورفاستاتين 20', dose: 'قبل النوم', days: 30, qty: 1 }]);
     // دفع بعض الفواتير
     d.invoices.forEach((v, i) => { if (i % 3 !== 2) { v.status = 'paid'; v.paidVia = pick(['كاش', 'بطاقة مصرفية', 'سداد', 'تأمين']); v.paidAt = now - (40 - i) * M; } });
+    // مسار الـ QR في العرض: اللي عند الطبيب أو خلص = دافع في الخزينة؛ اللي ينتظروا: الأول عند كل طبيب دافع والثاني لسه (باش تجرب الدفع بالـ QR)
+    const waitN = {};
+    d.bookings.filter(b => b.inv && todayKey(b.at) === todayKey()).sort((a, b) => (a.arrived || 0) - (b.arrived || 0)).forEach(b => {
+      const v = d.invoices.find(i => i.id === b.inv); if (!v) return;
+      let payIt = b.status === 'in' || b.status === 'done';
+      if (b.status === 'waiting') { waitN[b.doctor] = (waitN[b.doctor] || 0) + 1; payIt = waitN[b.doctor] % 2 === 1; }
+      if (payIt) { if (v.status !== 'paid') { v.status = 'paid'; v.paidVia = pick(['كاش', 'بطاقة مصرفية', 'سداد']); v.paidAt = Math.min(now, (b.arrived || now) + 3 * M); } b.paid = true; b.paidAt = v.paidAt; }
+      else { v.status = 'open'; delete v.paidVia; delete v.paidAt; b.paid = false; }
+    });
     // الطوارئ
     const G = (name, age, sex) => { const mrn = 'G' + Math.floor(100 + rnd() * 900); d.guests[mrn] = { mrn, name, age, sex, insurer: 'cash', allergies: [], chronic: [], guest: true }; return mrn; };
     [['ناصر عيسى', 58, 'ذكر', 2, 'ألم صدر من ساعة، تعرق', 'treating', 'ER-1', 'D13', { hr: 104, bp: '160/100', spo2: 95, rr: 20, gcs: 15, temp: 36.9 }],

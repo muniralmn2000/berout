@@ -26,7 +26,7 @@
 .sosbtn svg.ring circle{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:314;stroke-dashoffset:314;stroke-linecap:round}
 .sosbox b{font-size:17px;display:block}
 .sosbox p{font-size:12.5px;opacity:.88;line-height:1.7}
-.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.qa{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .qa button{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:var(--text2)}
 .qa button .ico{width:40px;height:40px;border-radius:13px}
 .appt{background:var(--accent);color:#fff;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
@@ -107,7 +107,7 @@ const $ = id => document.getElementById(id);
 // مريض حقيقي داخل بحسابه (رقم الملف + الرمز من الاستقبال) — السيرفر يبعتله ملفه وملفات عيلته بس
 const PM = window.ME && window.ME.patient_mrn;
 const NOPAT = !PM && !HD.pat(HD.ME);
-const ME = PM || HD.ME, me = PM ? Object.assign({ phone: '', age: '', blood: '' }, AB.person(AB.read(), PM)) : (HD.pat(ME) || { mrn: ME, name: 'مريض', phone: '-' }), FAMILY = PM ? AB.allPatients().filter(p => p.mrn === PM || (me.phone && p.phone === me.phone)) : HD.PATIENTS.filter(p => p.phone === me.phone);
+const ME = PM || HD.ME, me = PM ? Object.assign({ phone: '', age: '', blood: '' }, AB.person(AB.read(), PM)) : (HD.pat(ME) || { mrn: ME, name: 'مريض', phone: '-' }), FAMILY = PM ? AB.allPatients().filter(p => p.mrn === PM) : HD.PATIENTS.filter(p => p.mrn === ME); // ملف المريض هو بس (شلنا العائلة)
 let cur = 'home', flow = null;
 const seenKey = 'hosp.patient.seen';
 const seen = UI.load(seenKey, { res: [] });
@@ -131,10 +131,8 @@ function home(d) {
       <button data-flow="amb"><span class="ico t-red"><i data-lucide="ambulance"></i></span>اطلب إسعاف</button>
       <button data-s="results"><span class="ico t-violet"><i data-lucide="flask-conical"></i></span>نتائجي</button>
       <button data-flow="rx"><span class="ico t-green"><i data-lucide="pill"></i></span>وصفاتي</button>
-      <button data-flow="video"><span class="ico t-blue"><i data-lucide="video"></i></span>استشارة فيديو</button>
       <button data-flow="home"><span class="ico t-pink"><i data-lucide="house-plus"></i></span>زيارة منزلية</button>
       <button data-flow="labhome"><span class="ico t-amber"><i data-lucide="syringe"></i></span>سحب دم بالبيت</button>
-      <button data-s="me"><span class="ico t-gray"><i data-lucide="users"></i></span>العائلة</button>
     </div>
     ${teleCard(d)}${homeCard(d)}
     ${ready.length ? `<div class="notice blue" data-s="results"><i data-lucide="flask-conical"></i><div><b>${ready.length} نتائج جديدة جاهزة</b><br>اضغط باش تشوفها</div></div>` : ''}
@@ -143,7 +141,7 @@ function home(d) {
     <div class="m-sec">موعدك الجاي <button data-s="appts">كل المواعيد</button></div>
     ${next ? apptCard(d, next) : `<div class="m-card" style="padding:18px;text-align:center;color:var(--text3)">ما عندكش مواعيد — <a style="color:var(--accent);font-weight:600" data-flow="book">احجز توا</a></div>`}
     <div class="m-sec">نصيحة اليوم</div>
-    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-green"><i data-lucide="heart-pulse"></i></span><div style="font-size:13px;line-height:1.8;color:var(--text2)">مشي 30 دقيقة يومياً ينزّل السكر التراكمي بشكل واضح. آخر نتيجتك كانت <b style="color:var(--amber-t)">7.4%</b> — هدفك أقل من 7.</div></div>`;
+    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-green"><i data-lucide="heart-pulse"></i></span><div style="font-size:13px;line-height:1.8;color:var(--text2)">${PM || AB.read().seeded === 'live' ? 'اشرب ماء كفاية وامشي 30 دقيقة كل يوم — ونتائج تحاليلك توصلك هنا في «نتائجي» أول ما تجهز.' : 'مشي 30 دقيقة يومياً ينزّل السكر التراكمي بشكل واضح. آخر نتيجتك كانت <b style="color:var(--amber-t)">7.4%</b> — هدفك أقل من 7.'}</div></div>`;
   bindSos();
 }
 function apptCard(d, b) {
@@ -223,7 +221,7 @@ function results(d) {
   const L = d.orders.filter(o => FAMILY.some(f => f.mrn === o.mrn)).sort((a, b) => b.at - a.at);
   const newIds = L.filter(o => o.status === 'ready').map(o => o.id), MC = (d.medcerts || []).filter(c => FAMILY.some(f => f.mrn === c.mrn)).slice().reverse();
   $('s-results').innerHTML = `<div class="back">النتائج والتحاليل</div>
-    ${d.seeded === 'live' ? '' : `<div class="m-card" style="padding:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>السكر التراكمي — آخر 4 مرات</b><span class="chip amber">يتحسن</span></div>${spark([8.6, 8.1, 7.9, 7.4], ['مارس', 'مايو', 'أغسطس', 'نوفمبر'])}</div>`}
+    ${(d.seeded === 'live' || PM) ? '' : `<div class="m-card" style="padding:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>السكر التراكمي — آخر 4 مرات</b><span class="chip amber">يتحسن</span></div>${spark([8.6, 8.1, 7.9, 7.4], ['مارس', 'مايو', 'أغسطس', 'نوفمبر'])}</div>`}
     <div class="m-card">${L.map(o => { const T = HD.test(o.test), P = AB.person(d, o.mrn), isNew = o.status === 'ready' && !seen.res.includes(o.id);
       return `<div class="res"><span class="ico ${T.kind === 'lab' ? 't-violet' : 't-blue'}"><i data-lucide="${T.kind === 'lab' ? 'test-tube' : 'scan'}"></i></span><div><b>${T.name}${isNew ? ' <span class="chip blue" style="height:20px">جديد</span>' : ''}</b><small>${o.result ? UI.esc(o.result.text) : ({ ordered: 'في انتظار سحب العينة', collected: 'العينة في المختبر', processing: 'قيد التحليل' })[o.status]} • ${AB.dateLabel(o.at)}${P.mrn !== ME ? ' • ' + P.name.split(' ')[0] : ''}</small></div><div class="end">${o.result ? UI.flagChip(o.result.flag) : '<span class="chip">قيد التنفيذ</span>'}</div></div>`; }).join('') || '<div class="empty">ما فيش نتائج</div>'}</div>
     <button class="btn" data-pdfres><i data-lucide="file-down"></i>نزّل كل النتائج PDF</button>
@@ -236,7 +234,7 @@ function spark(vals, labels) { const W = 300, H = 70, max = 9, min = 6, st = W /
 function bills(d) {
   const L = d.invoices.filter(i => FAMILY.some(f => f.mrn === i.mrn)).sort((a, b) => b.at - a.at);
   $('s-bills').innerHTML = `<div class="back">الفواتير والدفع</div>
-    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-blue"><i data-lucide="shield-check"></i></span><div><b>${HD.ins(me.insurer).name}</b><small style="display:block;color:var(--text3)">تغطية ${HD.ins(me.insurer).cover}% • الحد السنوي ${UI.money(HD.ins(me.insurer).limit)} • المستخدم 2,140 د.ل</small></div></div>
+    <div class="m-card" style="padding:14px;display:flex;gap:12px;align-items:center"><span class="ico t-blue"><i data-lucide="shield-check"></i></span><div><b>${HD.ins(me.insurer).name}</b><small style="display:block;color:var(--text3)">تغطية ${HD.ins(me.insurer).cover}%${HD.ins(me.insurer).limit ? ' • الحد السنوي ' + UI.money(HD.ins(me.insurer).limit) : ''}${HD.ins(me.insurer).cover ? ' • المستخدم هالسنة ' + UI.money(L.filter(i => i.status === 'paid' && new Date(i.paidAt || i.at).getFullYear() === new Date().getFullYear()).reduce((s, i) => s + AB.invSplit(i).insurer, 0)) : ''}</small></div></div>
     ${L.map(i => { const s = AB.invSplit(i); return `<div class="m-card"><div class="res"><span class="ico ${i.status === 'paid' ? 't-green' : 't-amber'}"><i data-lucide="receipt-text"></i></span><div><b>${AB.invNo(i)}</b><small>${AB.dateLabel(i.at)} • ${AB.patName(d, i.mrn)}</small></div><div class="end">${i.status === 'paid' ? '<span class="chip green">مدفوعة</span>' : '<span class="chip amber">مستحقة</span>'}</div></div>
       <div style="padding:0 14px 12px;font-size:13px;color:var(--text2)">${i.items.map(x => `<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${x.name}</span><span>${UI.money(x.amt)}</span></div>`).join('')}
       <div style="display:flex;justify-content:space-between;padding:6px 0 0;border-top:1px dashed var(--line2);margin-top:6px"><span>على التأمين</span><span>${UI.money(s.insurer)}</span></div><div style="display:flex;justify-content:space-between;font-weight:700;color:var(--text)"><span>عليك</span><span>${UI.money(s.patient)}</span></div>

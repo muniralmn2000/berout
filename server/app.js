@@ -311,7 +311,7 @@ const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => 
 const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
-const PAT = require('./patients.js')({ db, hashPw, audit: (u, a, c, r) => audit(u, a, c, r), HD: HDATA, kv: k => kvOf(k) });
+const PAT = require('./patients.js')({ db, hashPw, meta, audit: (u, a, c, r) => audit(u, a, c, r), HD: HDATA, kv: k => kvOf(k) });
 /* الأرشفة الرقمية: الملفات الورقية الممسوحة */
 const SCN = require('./scans.js')({ db, DATA, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* التحقق من المستندات بالـ QR */
@@ -435,8 +435,9 @@ const handler = async (req, res) => {
     if (p === '/api/plogin' && req.method === 'POST') {
       const ip = ipOf(req), f = fails.get('p:' + ip) || { n: 0, until: 0 };
       if (f.until > Date.now()) return send(res, 429, { error: 'محاولات كثيرة — استنى دقيقة وجرّب' });
-      const b = await body(req), r = PAT.login(b.mrn, b.pin);
-      if (r.error) { f.n++; if (f.n >= 10) { f.until = Date.now() + 60000; f.n = 0; } fails.set('p:' + ip, f); audit(null, 'patient-login-fail', 'patients', String(b.mrn || '').slice(0, 20), req); return send(res, 401, { error: r.error }); }
+      // طريقتين: رقم الهاتف + رمز الإيصال (من الـ QR) — أو رقم الملف + رمز الاستقبال
+      const b = await body(req), r = b.phone !== undefined ? PAT.qrLogin(b.phone, b.code) : PAT.login(b.mrn, b.pin);
+      if (r.error) { f.n++; if (f.n >= 10) { f.until = Date.now() + 60000; f.n = 0; } fails.set('p:' + ip, f); audit(null, 'patient-login-fail', 'patients', String(b.phone !== undefined ? 'هاتف ' + b.phone : b.mrn || '').slice(0, 24), req); return send(res, 401, { error: r.error }); }
       fails.delete('p:' + ip);
       const token = crypto.randomBytes(32).toString('hex'), days = 30;
       db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip) VALUES(?,?,?,?,?)').run(token, r.user.id, Date.now(), Date.now() + days * 864e5, ip);
@@ -560,6 +561,13 @@ const handler = async (req, res) => {
       const b = await body(req), r = PAT.issue(String(b.mrn || ''), me); if (r.ok) r.app = (meta('public_url') || DOCS.base().replace(/^http:\/\/([^:/]+):\d+/, 'https://$1:' + HTTPS_PORT)).replace(/\/+$/, '') + '/login.html?p=1'; return send(res, r.error ? 400 : 200, r);
     }
     if (p === '/api/patient-pin') { if (!(isMgr(me) || canPage(me, 'patients.html') || canPage(me, 'reception.html'))) return send(res, 403, {}); return send(res, 200, { info: PAT.info(url.searchParams.get('mrn')) }); }
+    /* ===== رمز التطبيق اللي تحت الـ QR في إيصال الزيارة: الاستقبال يطبعه، والمريض يدخل بيه مع رقم هاتفه ===== */
+    if (p === '/api/patient-qr' && req.method === 'POST') {
+      if (!(isMgr(me) || canPage(me, 'reception.html') || canPage(me, 'patients.html'))) return send(res, 403, { error: 'للاستقبال بس' });
+      const b = await body(req), r = b.rotate ? PAT.qrRotate(String(b.mrn || ''), me) : PAT.qrCode(String(b.mrn || ''));
+      if (r.ok) r.url = appBase() + '/login.html?p=1&c=' + r.code.replace(/-/g, ''); // الرابط اللي الموبايل يفتحه لما يمسح الـ QR
+      return send(res, r.error ? 400 : 200, r);
+    }
     /* ===== المستندات المسجّلة (QR التحقق) ===== */
     if (p === '/api/docs/register' && req.method === 'POST') return send(res, 200, DOCS.register(me, await body(req)));
     if (p === '/api/docs/revoke' && req.method === 'POST') {
@@ -778,6 +786,8 @@ const server = http.createServer(handler);
 
 /* ===== التشغيل الفعلي: اللي يتحفظ عند مسح البيانات التجريبية (حضور حقيقي وإعدادات) ===== */
 const LIVE_KEEP = ['attReal', 'onDuty', 'ls:hosp.perm', 'ls:hosp.users.act', 'ls:hosp.wa.rules', 'ls:hosp.rep.sched', 'ls:hosp.amb.unit'];
+// العنوان اللي موبايلات المرضى تفتحه: الرابط العام (بعد السحابة)، وإلا الرابط الآمن https على شبكة المستشفى لو الشهادة موجودة، وإلا عنوان السيرفر على الشبكة
+const appBase = () => (meta('public_url') || (fs.existsSync(path.join(DATA, 'certs', 'server.crt')) ? DOCS.base().replace(/^http:\/\/([^:/]+):\d+/, 'https://$1:' + (+process.env.HTTPS_PORT || 8443)) : DOCS.base())).replace(/\/+$/, '');
 const liveNow = () => (db.prepare("SELECT v FROM kv WHERE k='seeded'").get() || {}).v === '"live"';
 function readiness() {
   const c = PRES.cfg(), seeded = (db.prepare("SELECT v FROM kv WHERE k='seeded'").get() || {}).v, live = seeded === '"live"';
