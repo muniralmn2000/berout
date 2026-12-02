@@ -145,5 +145,22 @@ module.exports = function (ctx) {
   const alertDone = (id, mid) => { db.prepare('UPDATE emp_msgs SET read_at=? WHERE id=? AND to_id=? AND read_at IS NULL').run(Date.now(), +mid || 0, id); return { ok: true }; };
   // للوحة شؤون العاملين: محادثة موظف واحد
   function thread(id) { const rows = db.prepare("SELECT * FROM emp_msgs WHERE (from_id='hr' AND to_id=?) OR (from_id=? AND to_id='hr') ORDER BY id DESC LIMIT 60").all(id, id).reverse(); return rows.map(row); }
-  return { payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
+  /* ===== القسائم المرسلة: نسخة ثابتة من القسيمة وقت الإرسال (لو الراتب اتعدل بعدها، تنبعت نسخة جديدة) ===== */
+  db.exec('CREATE TABLE IF NOT EXISTS emp_slips(id INTEGER PRIMARY KEY, staff_id TEXT, month TEXT, data TEXT, net REAL, sent_at INTEGER, by TEXT)');
+  function sendSlips(ids, by) {
+    const L = (ids && ids.length ? ids : (HD.STAFF || []).map(s => s.id)).map(String).filter(id => staff(id)), out = [];
+    for (const id of L) {
+      const P = payslip(id), pf = profile(id); if (!P) continue;
+      const data = Object.assign({}, P, { name: pf.name, id: pf.id, dept: pf.dept || '', title: pf.title || '' });
+      db.prepare('DELETE FROM emp_slips WHERE staff_id=? AND month=?').run(id, P.month); // نفس الشهر: تبقى آخر نسخة بس
+      const r = db.prepare('INSERT INTO emp_slips(staff_id,month,data,net,sent_at,by) VALUES(?,?,?,?,?,?)').run(id, P.month, JSON.stringify(data), P.net, Date.now(), by.name || by.username);
+      msgSend('hr', by.name || 'شؤون العاملين', id, `قسيمة راتب ${P.month} وصلتك 📄\nالصافي: ${Math.round(P.net).toLocaleString('en-US')} د.ل\nتلقاها في «راتبي» ← قسائمي، وتقدر تنزّلها PDF.`, true, 'notice');
+      out.push({ id, slip: r.lastInsertRowid, net: P.net });
+    }
+    audit(by, 'payslips-sent', 'hr', out.length + ' قسيمة'); if (out.length) log('file-check', `${out.length} قسيمة راتب انبعتت لتطبيق الموظف`, 'hr');
+    return { ok: true, sent: out.length, list: out };
+  }
+  const slips = id => db.prepare('SELECT id, month, data, net, sent_at, by FROM emp_slips WHERE staff_id=? ORDER BY id DESC LIMIT 24').all(id).map(r => Object.assign({ id: r.id, month: r.month, net: r.net, sent_at: r.sent_at, by: r.by }, { data: JSON.parse(r.data) }));
+  const slipsSent = month => db.prepare('SELECT staff_id, MAX(sent_at) at FROM emp_slips WHERE month=? GROUP BY staff_id').all(month);
+  return { sendSlips, slips, slipsSent, payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
 };

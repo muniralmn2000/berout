@@ -231,7 +231,8 @@ function render() {
       <div class="card"><h3><i data-lucide="trending-down"></i>الخصومات</h3>${P.ded.map(([n, v, w]) => `<div class="line"><span>${esc(n)}${w ? `<small>${esc(w)}</small>` : ''}</span><b style="color:#b42318">− ${money(v)}</b></div>`).join('')}<div class="line t"><span>مجموع الخصومات</span><b style="color:#b42318">− ${money(P.dsum)}</b></div></div>
       <div class="card"><h3><i data-lucide="calendar-check"></i>أيام الشهر في الراتب</h3><div class="sum"><div><b>${P.days.present}</b><small>حضور</small></div><div><b>${P.days.absent}</b><small>غياب</small></div><div><b>${P.days.lateMin}</b><small>دقايق تأخير</small></div><div><b>${P.days.ot}</b><small>ساعات إضافي</small></div></div>
         <p class="muted">${P.days.real ? 'محسوبة من تسجيلك الفعلي بالموقع.' : 'الشهر هذا محسوب من سجل الحضور في المنظومة.'} لو عندك استفسار على أي بند، ابعت «استفسار عن الراتب» من طلباتي.</p></div>
-      <button class="btn" id="slip"><i data-lucide="file-down"></i>تنزيل قسيمة الراتب PDF</button>
+      ${(D.slips || []).length ? `<div class="card"><h3><i data-lucide="file-check"></i>قسائمي — من شؤون العاملين</h3>${D.slips.map(x => `<div class="line"><span>قسيمة ${esc(x.month)}<small>وصلت ${new Date(x.sent_at).toLocaleDateString('en-GB')}${x.by ? ' • ' + esc(x.by) : ''}</small></span><span style="display:flex;gap:8px;align-items:center"><b>${money(x.net)}</b><button class="btn sec" data-sl="${x.id}" style="width:auto;height:36px;padding:0 12px"><i data-lucide="file-down"></i>PDF</button></span></div>`).join('')}</div>` : ''}
+      <button class="btn" id="slip"><i data-lucide="file-down"></i>تنزيل قسيمة الراتب PDF (محسوبة توّا)</button>
       <button class="btn sec" data-new="salary" style="margin-top:8px"><i data-lucide="circle-help"></i>استفسار عن الراتب</button>`;
   } else if (V === 'req') {
     $('view').innerHTML = `<div class="card"><button class="btn" data-new><i data-lucide="plus"></i>طلب أو شكوى جديدة</button></div>${leaveCard()}<div class="card"><h3><i data-lucide="inbox"></i>كل طلباتي</h3>${R.map(reqRow).join('') || '<p class="muted">ما عندكش طلبات لسه. تقدر تبعت شكوى، أو طلب إجازة أو سلفة، أو استفسار عن راتبك — وشؤون العاملين ترد عليك هنا.</p>'}</div>`;
@@ -275,6 +276,11 @@ async function sendMsg(to, text) {
   const r = await fetch('/api/emp/msgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, text }) }), j = await r.json();
   if (j.error) { toast('⚠ ' + j.error); return false; } await msgLoad(); return true;
 }
+// قسيمة مرسلة (نسخة ثابتة من شؤون العاملين) ← PDF
+function slipPdf(P, no) {
+  return PDF.doc({ file: 'قسيمة-راتب-' + P.name + '-' + P.month + '.pdf', title: 'قسيمة راتب — ' + P.month, no, party: [['الموظف', P.name], ['الرقم الوظيفي', P.id], ['الوظيفة', P.title || ''], ['القسم', P.dept || ''], ['أيام الحضور', P.days.present + ' يوم'], ['الغياب', P.days.absent + ' يوم']].concat(P.bank ? [['المصرف', P.bank]] : []),
+    tables: [{ title: 'المستحقات', head: ['البند', 'المبلغ', 'ملاحظة'], rows: P.earn.map(([n, v, w]) => [n, money(v), w || '']), foot: [['الإجمالي', money(P.gross), '']] }, { title: 'الخصومات', head: ['البند', 'المبلغ', 'ملاحظة'], rows: P.ded.map(([n, v, w]) => [n, money(v), w || '']), foot: [['مجموع الخصومات', money(P.dsum), '']] }, { head: ['صافي الراتب', money(P.net)], rows: [] }] });
+}
 function reqRow(x) {
   return `<div class="rq"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${esc(x.subject)}</b><small>${esc(x.typeName)} • ${new Date(x.at).toLocaleDateString('en-GB')}${x.d_from ? ' • من ' + x.d_from + ' لين ' + x.d_to : ''}${x.amount ? ' • ' + money(x.amount) : ''}</small></div><span class="chip s-${x.status}">${esc(x.statusName)}</span></div>
     ${x.text ? `<p style="font-size:13px;color:#465a78;margin-top:6px;line-height:1.7">${esc(x.text)}</p>` : ''}${x.reply ? `<div class="rep"><b style="font-size:12.5px">رد ${esc(x.replied_by || 'شؤون العاملين')}:</b> ${esc(x.reply)}</div>` : ''}</div>`;
@@ -305,6 +311,7 @@ document.addEventListener('click', async e => {
     if (j.error) { $('re').textContent = j.error; return; }
     $('sheet').classList.remove('open'); toast('✓ انبعت لشؤون العاملين'); V = 'req'; return load();
   }
+  if (b.dataset.sl) { const x = (D.slips || []).find(y => y.id === +b.dataset.sl); if (!x) return; return slipPdf(x.data, 'PS-' + x.id); }
   if (b.id === 'slip') {
     const P = D.payslip, pf = D.profile;
     return PDF.doc({ file: 'قسيمة-راتب-' + pf.name + '.pdf', title: 'قسيمة راتب — ' + P.month, no: pf.id + '-' + new Date().toISOString().slice(0, 7), party: [['الموظف', pf.name], ['الرقم الوظيفي', pf.id], ['الوظيفة', pf.title || ''], ['القسم', pf.dept || '']],
