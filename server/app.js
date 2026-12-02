@@ -308,6 +308,8 @@ const INT = require('./integrations.js')({
 /* سجل الموظفين الحقيقي (ياخذ مكان الأسماء التجريبية في كل المنظومة) */
 const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* كتالوج الأدوية الحقيقي + جرد أول يوم */
+/* المراسلات الداخلية بين الأقسام */
+const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
 const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
@@ -622,6 +624,14 @@ const handler = async (req, res) => {
     if (p === '/api/presence/punch' && req.method === 'POST') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.punch(me, await body(req, 1e6), req)); }
     /* ---------- قسائم الرواتب لتطبيق الموظف: شؤون العاملين وشاشة الرواتب ---------- */
     if (p === '/api/payslip/send' && req.method === 'POST') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, { error: 'لشؤون العاملين والرواتب بس' }); const b = await body(req); return send(res, 200, EMP.sendSlips(b.all ? null : (Array.isArray(b.ids) ? b.ids : [b.id]).filter(Boolean), me)); }
+    /* ===== المراسلات الداخلية بين الأقسام ===== */
+    if (p === '/api/dm' || p.startsWith('/api/dm/')) {
+      if (!DM.allowed(me)) return send(res, 403, { error: 'المراسلات الداخلية لحسابات الأقسام' });
+      if (p === '/api/dm/n') return send(res, 200, DM.count(me));
+      if (p === '/api/dm/read' && req.method === 'POST') { const b = await body(req); return send(res, 200, DM.read(me, b.with)); }
+      if (p === '/api/dm' && req.method === 'POST') { const b = await body(req, 1e5), r = DM.send(me, b); return send(res, r.error ? 400 : 200, r); }
+      return send(res, 200, DM.list(me));
+    }
     if (p === '/api/payroll/archive') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); if (req.method === 'POST') return send(res, 200, EMP.closeMonth(me)); const k = url.searchParams.get('month'); return send(res, 200, k ? (EMP.archived(k) || { error: 'الشهر مش في الأرشيف' }) : EMP.archive()); }
     if (p === '/api/payslip/sent') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); return send(res, 200, EMP.slipsSent(String(url.searchParams.get('month') || ''))); }
     /* ---------- الحضور بالموقع: شؤون العاملين والمدير ---------- */

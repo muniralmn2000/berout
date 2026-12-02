@@ -57,9 +57,10 @@
     el.innerHTML = `<a class="logo" href="${home}"><span class="lm">${ARCHES}</span><div><b class="lgB">Beirut</b><b class="lgH">Hospital</b><small>${HOSP.name} • #صحتكم_تهمنا</small></div></a>` +
       nav.map(([t, items]) => (t ? `<div class="nav-t">${t}</div>` : '<div style="flex:1"></div>') + items.map(([href, ic, l]) =>
         `<a class="nav ${href === here || (href === here.split('?')[0] && !NAV.some(g => g[1].some(x => x[0] === here))) ? 'on' : ''}" href="${href}"><i data-lucide="${ic}"></i>${l}${badges[href] ? `<em>${badges[href]}</em>` : ''}</a>`).join('')).join('') +
-      (M ? `<div class="me-box"><span class="me-av">${esc((M.name || '?').replace(/^(قسم|مكتب|موظفو|موظفة|موظف|إدارة|وحدة) /, '').trim().replace(/^ال/, '')[0] || '?')}</span><div class="me-t"><b>${esc(M.name)}</b><small>${esc(M.grp || '')}</small></div><a class="me-b" href="account.html" title="حسابي وكلمة المرور"><i data-lucide="key-round"></i></a><button class="me-b" data-logout title="تسجيل خروج"><i data-lucide="log-out"></i></button></div>` : '');
+      (M ? `<div class="me-box"><span class="me-av">${esc((M.name || '?').replace(/^(قسم|مكتب|موظفو|موظفة|موظف|إدارة|وحدة) /, '').trim().replace(/^ال/, '')[0] || '?')}</span><div class="me-t"><b>${esc(M.name)}</b><small>${esc(M.grp || '')}</small></div>${!M.staff_id && !M.patient_mrn && M.username !== 'screens' ? '<button class="me-b dm-b" data-dm title="المراسلات الداخلية بين الأقسام"><i data-lucide="messages-square"></i><em class="dm-n"></em></button>' : ''}<a class="me-b" href="account.html" title="حسابي وكلمة المرور"><i data-lucide="key-round"></i></a><button class="me-b" data-logout title="تسجيل خروج"><i data-lucide="log-out"></i></button></div>` : '');
     const lo = el.querySelector('[data-logout]'); if (lo) lo.onclick = logout;
-    if (!document.getElementById('me-css')) { const s = document.createElement('style'); s.id = 'me-css'; s.textContent = '.me-box{display:flex;align-items:center;gap:10px;margin:14px 6px 6px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}.me-av{width:34px;height:34px;border-radius:10px;background:#2a6fc4;color:#fff;display:grid;place-items:center;font-weight:700;flex-shrink:0}.me-t{min-width:0;flex:1}.me-t b{display:block;font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.me-t small{display:block;font-size:11px;color:#9fb8da;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.me-b{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#cfe0f7;background:rgba(255,255,255,.08);border:0;cursor:pointer;flex-shrink:0}.me-b:hover{background:rgba(255,255,255,.18)}.me-b svg{width:16px;height:16px}'; document.head.appendChild(s); }
+    const dmb = el.querySelector('[data-dm]'); if (dmb && window.DM) { dmb.onclick = () => DM.open(); DM.start(); }
+    if (!document.getElementById('me-css')) { const s = document.createElement('style'); s.id = 'me-css'; s.textContent = '.me-box{display:flex;align-items:center;gap:10px;margin:14px 6px 6px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}.me-av{width:34px;height:34px;border-radius:10px;background:#2a6fc4;color:#fff;display:grid;place-items:center;font-weight:700;flex-shrink:0}.me-t{min-width:0;flex:1}.me-t b{display:block;font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.me-t small{display:block;font-size:11px;color:#9fb8da;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.me-b{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#cfe0f7;background:rgba(255,255,255,.08);border:0;cursor:pointer;flex-shrink:0}.me-b:hover{background:rgba(255,255,255,.18)}.me-b svg{width:16px;height:16px}.dm-b{position:relative}.dm-n{position:absolute;top:-5px;left:-5px;background:#e5484d;color:#fff;font-style:normal;font-size:10px;font-weight:700;border-radius:99px;padding:0 5px;min-width:16px;line-height:16px;display:none}.dm-n.on{display:block}'; document.head.appendChild(s); }
     icons(); guardTabs();
     document.dispatchEvent(new Event('ui:sidebar'));
   }
@@ -362,4 +363,47 @@
     };
   }
   window.UI = { scan, pager, duty, dutyChip, dutyPanel, DUTY, can, guardTabs, logout, MARK: ARCHES, qr, fillQR, waToast, line, bars, icons, sidebar, withLucide, NAV, kpis, toast, modal, close, load, save, money, hm, esc, tri, TRI, vitals, flagChip, av, patientFile, clock, say, beep };
+})();
+
+/* ===== المراسلات الداخلية بين الأقسام ===== */
+(function () {
+  let D = null, CH = null, N = 0, timer = null;
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'توا' : m < 60 ? 'من ' + m + ' د' : m < 1440 ? 'من ' + Math.round(m / 60) + ' س' : new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }); };
+  const isOpen = () => { const p = document.getElementById('dmPanel'), m = document.getElementById('modal'); return !!(p && m && m.classList.contains('open')); };
+  const badge = n => document.querySelectorAll('.dm-n').forEach(e => { e.textContent = n > 99 ? '99+' : n; e.classList.toggle('on', n > 0); });
+  async function poll() {
+    if (document.hidden) return;
+    try { const r = await fetch('/api/dm/n'); if (!r.ok) return; const j = await r.json();
+      if (j.n > N && N >= 0 && j.last && !isOpen()) { window.UI && UI.toast('📨 ' + j.last.from_name + ': ' + String(j.last.text).slice(0, 60)); window.UI && UI.beep && UI.beep(880); }
+      N = j.n; badge(N); if (isOpen()) { await load(); draw(); } } catch (e) {}
+  }
+  function start() { if (timer) return; N = -1; poll().then(() => { if (N < 0) N = 0; }); timer = setInterval(poll, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }
+  async function load() { const r = await fetch('/api/dm'); if (r.ok) D = await r.json(); }
+  async function open(w) { await load(); if (!D) return UI.toast('⚠ ما قدرناش نفتحوا المراسلات'); CH = w || null; UI.modal('messages-square', 't-accent', 'المراسلات الداخلية', 'بين أقسام المستشفى — كل قسم يشوف محادثاته بس', '<div id="dmPanel"></div>', ''); const b = document.getElementById('mbox'); if (b) b.style.maxWidth = '820px'; draw(); }
+  function draw() {
+    const el = document.getElementById('dmPanel'); if (!el || !D) return;
+    const T = D.threads, cur = CH ? (T.find(t => t.with === CH) || { with: CH, name: CH === 'all' ? '📢 تعميم لكل الأقسام' : ((D.units.find(u => u.id === CH) || {}).name || CH), broadcast: CH === 'all', msgs: [] }) : null;
+    const grp = {}; D.units.forEach(u => (grp[u.grp || 'أخرى'] = grp[u.grp || 'أخرى'] || []).push(u));
+    el.innerHTML = `<div style="display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:14px;min-height:400px">
+      <div style="border-inline-end:1px solid var(--line);padding-inline-end:10px;max-height:62vh;overflow:auto">
+        <select class="input" id="dmTo" style="margin-bottom:8px"><option value="">✉ رسالة جديدة لقسم…</option>${D.canAll ? '<option value="all">📢 تعميم لكل الأقسام</option>' : ''}${Object.entries(grp).map(([g, L]) => `<optgroup label="${esc(g)}">${L.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+        ${T.map(t => `<button data-dmw="${esc(t.with)}" style="display:flex;gap:8px;width:100%;text-align:right;padding:9px 8px;border:0;border-radius:10px;background:${cur && cur.with === t.with ? 'var(--accent-bg,#eef5fd)' : 'none'};cursor:pointer;font-family:inherit;align-items:center"><span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px">${esc(t.name)}</b><small style="display:block;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px">${t.last.from === D.me.id ? 'انت: ' : ''}${esc(t.last.text)}</small></span><span style="text-align:center;font-size:11px;color:var(--text3)">${ago(t.last.at)}${t.unread ? `<br><b style="background:#e5484d;color:#fff;border-radius:99px;padding:0 6px">${t.unread}</b>` : ''}</span></button>`).join('') || '<p class="muted" style="font-size:13px">ما فيش محادثات لسه — اختار قسم من فوق وابدا</p>'}
+      </div>
+      <div style="display:flex;flex-direction:column">${cur ? `<b style="font-size:16px;margin-bottom:8px">${esc(cur.name)}</b>
+        <div id="dmChat" style="flex:1;display:flex;flex-direction:column;gap:6px;max-height:48vh;overflow:auto;background:var(--soft,#f5f8fc);border-radius:12px;padding:10px">${cur.msgs.map(m => `<div style="max-width:80%;padding:7px 11px;border-radius:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word;${m.from === D.me.id ? 'align-self:flex-start;background:#1d5fb4;color:#fff' : 'align-self:flex-end;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.06)'}"><small style="display:block;opacity:.75;font-size:11px">${esc(m.fromName)} • ${ago(m.at)}${m.from === D.me.id && !cur.broadcast ? (m.read ? ' • ✓✓ اتقرت' : ' • ✓ وصلت') : ''}</small>${esc(m.text)}${m.mrn ? `<a href="records.html?mrn=${encodeURIComponent(m.mrn)}" style="display:inline-block;margin-top:4px;font-size:12px;font-weight:700;color:${m.from === D.me.id ? '#cfe0ff' : '#1d5fb4'}">📁 ملف المريض ${esc(m.mrn)}${window.AB && AB.patName ? ' — ' + esc(AB.patName(AB.read(), m.mrn)) : ''}</a>` : ''}</div>`).join('') || '<p class="muted" style="text-align:center;margin:auto">ابدا المحادثة…</p>'}</div>
+        ${cur.broadcast && !D.canAll ? '<p class="muted" style="font-size:12.5px;margin-top:8px">التعميمات للقراءة بس</p>' : `<div style="display:flex;gap:6px;margin-top:8px;align-items:flex-end"><textarea class="input" id="dmTx" rows="2" style="flex:1;min-height:48px" placeholder="اكتب رسالتك… (Enter للإرسال)"></textarea><input class="input" id="dmMrn" placeholder="رقم ملف (اختياري)" style="width:130px;height:48px" list="dmMrnL"><datalist id="dmMrnL">${window.AB && AB.allPatients ? AB.allPatients().slice(0, 300).map(p => `<option value="${esc(p.mrn)}">${esc(p.name)}</option>`).join('') : ''}</datalist><button class="btn primary" data-dmsend style="height:48px"><i data-lucide="send"></i></button></div>`}` : '<p class="muted" style="margin:auto;text-align:center">اختار محادثة، أو اختار قسم من «رسالة جديدة»</p>'}</div></div>`;
+    window.UI && UI.icons(); const c = document.getElementById('dmChat'); if (c) c.scrollTop = 1e6;
+    if (cur && cur.unread) { fetch('/api/dm/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ with: cur.with }) }).then(() => { N = Math.max(0, N - cur.unread); cur.unread = 0; badge(N); }); }
+    const tx = document.getElementById('dmTx'); if (tx) { tx.focus(); tx.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendIt(); } }; }
+  }
+  async function sendIt() {
+    const tx = document.getElementById('dmTx'), text = (tx && tx.value || '').trim(); if (!text || !CH) return;
+    const r = await fetch('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: CH, text, mrn: (document.getElementById('dmMrn') || {}).value || '' }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) return UI.toast('⚠ ' + (j.error || 'ما انبعتتش'));
+    await load(); draw();
+  }
+  document.addEventListener('click', e => { const t = e.target.closest('[data-dmw],[data-dmsend]'); if (!t) return; if (t.dataset.dmw) { CH = t.dataset.dmw; return draw(); } sendIt(); });
+  document.addEventListener('change', e => { if (e.target.id === 'dmTo' && e.target.value) { CH = e.target.value; draw(); } });
+  window.DM = { open, start };
 })();
