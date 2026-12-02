@@ -76,5 +76,67 @@ module.exports = function (ctx) {
   /* الإشعارات: ردود شؤون العاملين على طلباته (آخر 30 يوم) */
   const notices = id => db.prepare('SELECT id, type, subject, status, reply, replied_by, replied_at FROM emp_requests WHERE staff_id=? AND replied_at > ? ORDER BY replied_at DESC LIMIT 10').all(id, Date.now() - 30 * 864e5).map(r => Object.assign(r, { typeName: TYPES[r.type], statusName: STATUS[r.status] }));
   const openCount = () => db.prepare("SELECT COUNT(*) n FROM emp_requests WHERE status IN ('new','review')").get().n;
-  return { payslip, profile, create, mine, all, answer, openCount, leave, notices, TYPES, STATUS };
+
+  /* ===== الراتب نزل؟ حالة دورة الرواتب للشهر هذا (نفس مراحل شاشة الرواتب) ===== */
+  const PSTEP = { draft: 'لسه يتحضّر', reviewed: 'راجعه المحاسب', approved: 'اعتمده المدير', paid: 'نزل في حسابك المصرفي', sent: 'نزل في حسابك المصرفي' };
+  function salary() {
+    const P = getKv('payroll') || {}, x = new Date(), MK = x.getFullYear() + '-' + (x.getMonth() + 1);
+    const st = P.month === MK ? (P.status || 'draft') : 'draft', lg = P.log || {};
+    return { status: st, label: PSTEP[st] || st, paid: st === 'paid' || st === 'sent', at: st === 'draft' ? null : ((lg.paid || lg.sent || lg[st] || {}).at || null) };
+  }
+
+  /* ===== مواعيدي: الاجتماعات المدعو ليها، وللأطباء: العيادة والعمليات — أسبوعين لقدّام ===== */
+  const items = c => db.prepare('SELECT v FROM items WHERE coll=?').all(c).map(r => { try { return JSON.parse(r.v); } catch (e) { return null; } }).filter(Boolean);
+  const docOf = id => { const S = staff(id) || {}; return S.doc || ((HD.DOCTORS || []).find(D => D.staff === id) || {}).id || null; };
+  function agenda(id) {
+    const now = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0); const start = d0.getTime(), until = start + 14 * 864e5, out = [];
+    for (const m of items('meetings')) if (!m.cancelled && (m.who || []).includes(id) && m.at > now - 3 * 36e5 && m.at < until) out.push({ kind: 'meeting', at: m.at, title: 'اجتماع: ' + m.title, sub: [m.place, m.by ? 'من ' + m.by : ''].filter(Boolean).join(' • ') });
+    const doc = docOf(id);
+    if (doc) {
+      const days = {};
+      for (const b of items('bookings')) if (b.doctor === doc && b.at >= start && b.at < until && !['cancelled', 'canceled', 'noshow'].includes(b.status)) { const k = dk(b.at); (days[k] = days[k] || []).push(b); }
+      for (const L of Object.values(days)) { L.sort((a, b) => a.at - b.at); const left = L.filter(b => b.status !== 'done').length; out.push({ kind: 'clinic', at: L[0].at, title: `العيادة — ${L.length} ${L.length === 1 ? 'مريض' : 'مرضى'}`, sub: left < L.length ? `خلص ${L.length - left} • باقي ${left}` : 'أول موعد ' + new Date(L[0].at).toTimeString().slice(0, 5) }); }
+      for (let i = 0; i < 14; i++) { const t = start + i * 864e5; for (const o of getKv('ls:hosp.or.' + dk(t + 12 * 36e5)) || []) if (o.doc === doc) out.push({ kind: 'or', at: t + o.s * 36e5, title: 'عملية: ' + (o.name || ''), sub: `غرفة ${String(o.room || '').split('-')[1] || o.room} • ${o.pat || ''}` }); }
+    }
+    return out.sort((a, b) => a.at - b.at).slice(0, 40);
+  }
+
+  /* ===== الرسائل: الموظف ↔ شؤون العاملين، والموظف ↔ زميله، وتعميمات من الإدارة للكل أو لقسم =====
+     to_id: رقم الموظف (E012) • 'hr' = شؤون العاملين • 'all' = تعميم للكل • 'dept:<القسم>' = تعميم لقسم */
+  db.exec(`CREATE TABLE IF NOT EXISTS emp_msgs(id INTEGER PRIMARY KEY, from_id TEXT, from_name TEXT, to_id TEXT, text TEXT, at INTEGER, read_at INTEGER);
+  CREATE INDEX IF NOT EXISTS em_to ON emp_msgs(to_id, at); CREATE INDEX IF NOT EXISTS em_from ON emp_msgs(from_id, at);`);
+  const nameOf = id => id === 'hr' ? 'شؤون العاملين' : id === 'all' ? 'تعميم لكل الموظفين' : String(id).startsWith('dept:') ? 'تعميم — ' + String(id).slice(5) : ((staff(id) || {}).name || id);
+  function msgSend(fromId, fromName, to, text, isHR) {
+    to = String(to || ''); text = clean(text, 2000); if (!text) return { error: 'اكتب الرسالة' };
+    const okTo = to === 'hr' || !!staff(to) || (isHR && (to === 'all' || (to.startsWith('dept:') && (HD.STAFF || []).some(s => s.dept === to.slice(5)))));
+    if (!okTo) return { error: 'المرسل إليه مش موجود' }; if (to === fromId) return { error: 'ما تقدرش تبعت لروحك' };
+    const r = db.prepare('INSERT INTO emp_msgs(from_id,from_name,to_id,text,at) VALUES(?,?,?,?,?)').run(fromId, fromName, to, text, Date.now());
+    if (to === 'hr') log('mail', `رسالة لشؤون العاملين من ${fromName}`, 'hr');
+    if (to === 'all' || to.startsWith('dept:')) log('megaphone', `${nameOf(to)}: ${text.slice(0, 60)}`, 'hr');
+    return { ok: true, id: r.lastInsertRowid };
+  }
+  const row = r => ({ id: r.id, from: r.from_id, fromName: r.from_name, to: r.to_id, text: r.text, at: r.at, read: !!r.read_at });
+  // كل محادثات الموظف: مجمّعة حسب الطرف الثاني (التعميمات محادثة وحدة)
+  function threads(me, rows) {
+    const T = {};
+    for (const r of rows) {
+      const bc = r.to_id === 'all' || String(r.to_id).startsWith('dept:'), other = bc ? r.to_id : (r.from_id === me ? r.to_id : r.from_id);
+      const t = T[other] = T[other] || { with: other, name: nameOf(other), broadcast: bc, msgs: [], unread: 0 };
+      t.msgs.push(row(r)); if (!bc && r.to_id === me && !r.read_at) t.unread++;
+    }
+    return Object.values(T).map(t => Object.assign(t, { last: t.msgs[t.msgs.length - 1] })).sort((a, b) => b.last.at - a.last.at);
+  }
+  function msgsFor(id) {
+    const S = staff(id) || {};
+    const rows = db.prepare("SELECT * FROM emp_msgs WHERE to_id=? OR from_id=? OR to_id='all' OR to_id=? ORDER BY id DESC LIMIT 500").all(id, id, 'dept:' + (S.dept || '')).reverse();
+    return { threads: threads(id, rows), contacts: [{ id: 'hr', name: 'شؤون العاملين', dept: 'الإدارة' }].concat((HD.STAFF || []).filter(s => s.id !== id).map(s => ({ id: s.id, name: s.name, dept: s.dept || '', title: s.title || '' }))) };
+  }
+  function hrMsgs() {
+    const rows = db.prepare("SELECT * FROM emp_msgs WHERE to_id='hr' OR from_id='hr' OR to_id='all' OR to_id LIKE 'dept:%' ORDER BY id DESC LIMIT 800").all().reverse();
+    const depts = [...new Set((HD.STAFF || []).map(s => s.dept).filter(Boolean))];
+    return { threads: threads('hr', rows), contacts: (HD.STAFF || []).map(s => ({ id: s.id, name: s.name, dept: s.dept || '', title: s.title || '' })), depts };
+  }
+  const msgRead = (me, other) => { db.prepare('UPDATE emp_msgs SET read_at=? WHERE to_id=? AND from_id=? AND read_at IS NULL').run(Date.now(), me, String(other || '')); return { ok: true }; };
+  const unread = id => db.prepare('SELECT COUNT(*) n FROM emp_msgs WHERE to_id=? AND read_at IS NULL').get(id).n;
+  return { payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, TYPES, STATUS };
 };

@@ -55,6 +55,12 @@ textarea.inp{min-height:100px;resize:vertical}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#0a1f44;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:40;display:none}
 .muted{color:#8a9bb5;font-size:13px}
 .info .line b{font-weight:600;color:#0a1f44}
+.paid{background:linear-gradient(135deg,#0e9f6e,#057a55);color:#fff;border-radius:20px;padding:16px;margin-bottom:12px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 26px rgba(5,122,85,.25)}.paid svg{width:30px;height:30px;flex-shrink:0}.paid b{display:block;font-size:16px}.paid small{opacity:.9;font-size:12.5px}
+.paid.wait{background:linear-gradient(135deg,#1d5fb4,#0a1f44);box-shadow:0 10px 26px rgba(10,31,68,.2)}
+.ag{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #eef2f7}.ag:last-child{border-bottom:0}.ag .dt{min-width:54px;text-align:center;background:#f3f8ff;border-radius:12px;padding:6px 4px;color:#1d5fb4;font-size:11px}.ag .dt b{display:block;font-size:15px;color:#0a1f44}.ag .tx b{font-size:13.5px;color:#0a1f44;display:block}.ag .tx small{color:#6b7d99;font-size:12px}
+.th{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #eef2f7;cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;font-family:inherit;text-align:right}.th:last-child{border-bottom:0}.th .av2{width:42px;height:42px;border-radius:50%;background:#eaf2fc;color:#1d5fb4;display:grid;place-items:center;font-weight:700;flex-shrink:0}.th .av2.bc{background:#fff4e5;color:#b45309}.th .tx{flex:1;min-width:0}.th .tx b{display:block;font-size:14px;color:#0a1f44}.th .tx small{display:block;color:#6b7d99;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.th .n{background:#e5484d;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;font-weight:700}.th time{font-size:11px;color:#8a9bb5}
+.chat{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;padding:4px 0 10px}.bb{max-width:82%;padding:8px 12px;border-radius:16px;font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word}.bb time{display:block;font-size:10.5px;opacity:.7;margin-top:2px}.bb.me{align-self:flex-start;background:#1d5fb4;color:#fff;border-bottom-right-radius:4px}.bb.them{align-self:flex-end;background:#f1f5fa;color:#0a1f44;border-bottom-left-radius:4px}.bb .who{font-size:11.5px;font-weight:700;color:#b45309;display:block}
+.send{display:flex;gap:8px;align-items:flex-end}.send textarea{min-height:46px;height:46px;flex:1}.send button{width:52px;height:46px;flex-shrink:0}
 button.go{width:100%;border:0;cursor:pointer;font-family:inherit}button.go:disabled{opacity:.6}
 .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .ck{display:flex;align-items:center;gap:8px;background:#f7fafd;border-radius:12px;padding:9px;font-size:12.5px;font-weight:600;color:#33476a}
@@ -84,7 +90,7 @@ button.go{width:100%;border:0;cursor:pointer;font-family:inherit}button.go:disab
   <button data-v="att"><i data-lucide="calendar-check"></i>حضوري</button>
   <button data-v="pay"><i data-lucide="wallet"></i>راتبي</button>
   <button data-v="req"><i data-lucide="message-square-text"></i>طلباتي<em id="rqn" style="display:none"></em></button>
-  <button data-v="me"><i data-lucide="user-round"></i>ملفي</button>
+  <button data-v="msg"><i data-lucide="message-circle"></i>رسائل<em id="mgn" style="display:none"></em></button><button data-v="me"><i data-lucide="user-round"></i>ملفي</button>
 </nav>
 <div class="sheet" id="sheet"><div class="in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
@@ -113,6 +119,7 @@ function head() {
   $('hi').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + '، ' + P.name.split(' ').slice(0, 2).join(' ') + ' 👋';
   const open = D.requests.filter(x => x.status === 'new' || x.status === 'review').length, ans = D.requests.filter(x => x.reply && Date.now() - (x.replied_at || 0) < 3 * 864e5).length;
   $('rqn').style.display = ans ? '' : 'none'; $('rqn').textContent = ans;
+  $('mgn').style.display = D.unread ? '' : 'none'; $('mgn').textContent = D.unread;
 }
 function statusCard() {
   const t = D.presence.today, live = t.in && !t.out;
@@ -132,6 +139,18 @@ function weekCard() {
   const days = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() + i * 864e5));
   return `<div class="card"><h3><i data-lucide="calendar-clock"></i>جدول دوامي — الأسبوع الجاي</h3><div class="week">${days.map((x, i) => { const on = sc.days.includes(x.getDay()); return `<div class="${on ? 'on' : 'off'} ${i === 0 ? 'td' : ''}">${DAYS[x.getDay()].replace('ال', '')}<b>${x.getDate()}/${x.getMonth() + 1}</b>${on ? sc.start + '<br>' + sc.end : 'راحة'}</div>`; }).join('')}</div>
     <p class="muted" style="margin-top:8px">وردية ${esc(sc.name)} • سماح ${sc.grace} دقايق قبل ما يتحسب تأخير</p></div>`;
+}
+// الراتب نزل؟ (من مراحل شاشة الرواتب: اعتماد المدير ← تحويل للمصرف)
+function salaryCard() {
+  const S = D.salary, P = D.payslip; if (!S || S.status === 'draft') return '';
+  if (S.paid) return `<div class="paid"><i data-lucide="badge-dollar-sign"></i><div><b>راتب ${esc(P ? P.month : '')} نزل في حسابك 🎉</b><small>الصافي ${P ? money(P.net) : ''}${S.at ? ' • ' + new Date(S.at).toLocaleDateString('en-GB') : ''}${P && P.bank ? ' • ' + esc(P.bank) : ''}</small></div></div>`;
+  return `<div class="paid wait"><i data-lucide="hourglass"></i><div><b>راتب ${esc(P ? P.month : '')}: ${esc(S.label)}</b><small>نبلغوك هنا أول ما ينزل في حسابك</small></div></div>`;
+}
+// مواعيدي: الاجتماعات، والعيادة والعمليات للأطباء
+const AGI = { meeting: 'calendar-days', clinic: 'stethoscope', or: 'scissors' };
+function agendaCard(n) {
+  const A = (D.agenda || []).slice(0, n || 40), td = new Date().toDateString(), tm = new Date(Date.now() + 864e5).toDateString();
+  return `<div class="card"><h3><i data-lucide="calendar-range"></i>مواعيدي</h3>${A.map(a => { const x = new Date(a.at), dd = x.toDateString() === td ? 'اليوم' : x.toDateString() === tm ? 'بكرة' : DAYS[x.getDay()]; return `<div class="ag"><div class="dt">${dd}<b>${x.toTimeString().slice(0, 5)}</b></div><div class="tx"><b><i data-lucide="${AGI[a.kind] || 'calendar'}" style="width:14px;height:14px;vertical-align:-2px"></i> ${esc(a.title)}</b><small>${esc(a.sub || '')}</small></div></div>`; }).join('') || '<p class="muted">ما عندكش مواعيد في الأسبوعين الجايين. الاجتماعات اللي تنعزم عليها تطلع هنا${D.profile.role === "doctor" ? "، وعيادتك وعملياتك" : ""}.</p>'}</div>`;
 }
 function leaveCard() {
   const L = D.leave;
@@ -181,23 +200,26 @@ function render() {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
   const P = D.payslip, M = D.presence.month, R = D.requests;
   if (V === 'home') {
-    $('view').innerHTML = statusCard() + noticesCard() + `<div class="tiles">
+    const punches = (M.days || []).reduce((n, x) => n + (x.in ? 1 : 0) + (x.out ? 1 : 0), 0);
+    $('view').innerHTML = salaryCard() + statusCard() + noticesCard() + `<div class="tiles">
+      <button class="tile" data-go="att"><i class="t-b"><i data-lucide="fingerprint"></i></i><b>${punches}</b><small>بصمة هذا الشهر (حضور وانصراف)</small></button>
+      <button class="tile" data-go="pay"><i class="t-r"><i data-lucide="trending-down"></i></i><b>${P ? money(P.dsum) : '—'}</b><small>خصومات الشهر</small></button>
       <button class="tile" data-go="pay"><i class="t-g"><i data-lucide="wallet"></i></i><b>${P ? money(P.net) : '—'}</b><small>صافي راتب ${P ? esc(P.month) : ''}</small></button>
       <button class="tile" data-go="att"><i class="t-b"><i data-lucide="calendar-check"></i></i><b>${M.present}</b><small>يوم حضور هذا الشهر</small></button>
       <button class="tile" data-go="att"><i class="t-a"><i data-lucide="clock-alert"></i></i><b>${M.lateMin} د</b><small>تأخير (${M.lateDays} أيام)</small></button>
       <button class="tile" data-go="att"><i class="t-r"><i data-lucide="user-x"></i></i><b>${M.absent}</b><small>أيام غياب</small></button>
       <button class="tile" data-go="req"><i class="t-v"><i data-lucide="plane"></i></i><b>${D.leave.left}</b><small>يوم إجازة باقي</small></button>
-      <button class="tile" data-go="req"><i class="t-b"><i data-lucide="inbox"></i></i><b>${R.filter(x => x.status === 'new' || x.status === 'review').length}</b><small>طلبات تنتظر الرد</small></button></div>
+      <button class="tile" data-go="req"><i class="t-b"><i data-lucide="inbox"></i></i><b>${R.filter(x => x.status === 'new' || x.status === 'review').length}</b><small>طلبات تنتظر الرد</small></button></div>` + agendaCard(4) + `
       <div class="card"><h3><i data-lucide="message-square-text"></i>آخر طلباتي</h3>${R.slice(0, 3).map(reqRow).join('') || '<p class="muted">ما عندكش طلبات</p>'}<button class="btn sec" data-new style="margin-top:10px"><i data-lucide="plus"></i>طلب أو شكوى جديدة</button></div>`;
   } else if (V === 'att') {
-    $('view').innerHTML = statusCard() + weekCard() + `<div class="card"><h3><i data-lucide="calendar-days"></i>حضوري وغيابي — هذا الشهر</h3>
+    $('view').innerHTML = statusCard() + weekCard() + agendaCard() + `<div class="card"><h3><i data-lucide="calendar-days"></i>حضوري وغيابي — هذا الشهر</h3>
       <div class="sum"><div><b>${M.present}</b><small>حضور</small></div><div><b>${M.lateDays}</b><small>تأخير</small></div><div><b>${M.absent}</b><small>غياب</small></div><div><b>${Math.round(M.otMin / 60 * 10) / 10}</b><small>ساعات إضافي</small></div></div>
       <p class="muted" style="margin-bottom:8px">مجموع التأخير ${M.lateMin} دقيقة • خروج مبكر ${M.earlyMin} دقيقة</p>
       <div style="overflow:auto"><table class="tbl"><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>ملاحظة</th></tr>${M.days.slice().reverse().map(d => { const s = ST[d.st] || ST.none, x = new Date(d.t); return `<tr><td>${DAYS[x.getDay()]} ${x.getDate()}/${x.getMonth() + 1}</td><td><span class="chip ${s[1]}">${s[0]}</span></td><td>${hm(d.in)}</td><td>${hm(d.out)}</td><td style="font-size:12px">${[d.st === 'late' ? 'تأخير ' + d.late + ' د' : '', d.early ? 'مبكر ' + d.early + ' د' : '', d.ot ? 'إضافي ' + d.ot + ' د' : ''].filter(Boolean).join(' • ')}</td></tr>`; }).join('')}</table></div></div>
       <div class="card"><h3><i data-lucide="history"></i>آخر محاولات التسجيل</h3>${D.presence.recent.map(e => `<div class="line"><span>${e.ok ? '✅' : '❌'} ${e.kind === 'in' ? 'حضور' : 'انصراف'}<small>${e.ok ? '' : esc(e.reasons)}</small></span><b style="font-weight:500;font-size:13px">${new Date(e.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</b></div>`).join('') || '<p class="muted">ما فيش محاولات لسه</p>'}</div>`;
   } else if (V === 'pay') {
     if (!P) { $('view').innerHTML = '<div class="card">ما فيش بيانات راتب</div>'; return icons(); }
-    $('view').innerHTML = `<div class="net"><small>صافي الراتب — ${esc(P.month)}</small><b>${money(P.net)}</b><div class="r"><span>الإجمالي ${money(P.gross)}</span><span>الخصومات ${money(P.dsum)}</span></div></div>
+    $('view').innerHTML = salaryCard() + `<div class="net"><small>صافي الراتب — ${esc(P.month)}</small><b>${money(P.net)}</b><div class="r"><span>الإجمالي ${money(P.gross)}</span><span>الخصومات ${money(P.dsum)}</span></div></div>
       <div class="card"><h3><i data-lucide="trending-up"></i>المستحقات</h3>${P.earn.map(([n, v, w]) => `<div class="line"><span>${esc(n)}${w ? `<small>${esc(w)}</small>` : ''}</span><b class="${''}">${money(v)}</b></div>`).join('')}<div class="line t"><span>الإجمالي</span><b>${money(P.gross)}</b></div></div>
       <div class="card"><h3><i data-lucide="trending-down"></i>الخصومات</h3>${P.ded.map(([n, v, w]) => `<div class="line"><span>${esc(n)}${w ? `<small>${esc(w)}</small>` : ''}</span><b style="color:#b42318">− ${money(v)}</b></div>`).join('')}<div class="line t"><span>مجموع الخصومات</span><b style="color:#b42318">− ${money(P.dsum)}</b></div></div>
       <div class="card"><h3><i data-lucide="calendar-check"></i>أيام الشهر في الراتب</h3><div class="sum"><div><b>${P.days.present}</b><small>حضور</small></div><div><b>${P.days.absent}</b><small>غياب</small></div><div><b>${P.days.lateMin}</b><small>دقايق تأخير</small></div><div><b>${P.days.ot}</b><small>ساعات إضافي</small></div></div>
@@ -206,6 +228,8 @@ function render() {
       <button class="btn sec" data-new="salary" style="margin-top:8px"><i data-lucide="circle-help"></i>استفسار عن الراتب</button>`;
   } else if (V === 'req') {
     $('view').innerHTML = `<div class="card"><button class="btn" data-new><i data-lucide="plus"></i>طلب أو شكوى جديدة</button></div>${leaveCard()}<div class="card"><h3><i data-lucide="inbox"></i>كل طلباتي</h3>${R.map(reqRow).join('') || '<p class="muted">ما عندكش طلبات لسه. تقدر تبعت شكوى، أو طلب إجازة أو سلفة، أو استفسار عن راتبك — وشؤون العاملين ترد عليك هنا.</p>'}</div>`;
+  } else if (V === 'msg') {
+    msgView(); return;
   } else {
     const pf = D.profile;
     $('view').innerHTML = `<div class="card info"><h3><i data-lucide="id-card"></i>ملفي</h3>${[['الرقم الوظيفي', pf.id], ['الاسم', pf.name], ['الوظيفة', pf.title], ['القسم', pf.dept], ['البطاقة', pf.badge], ['الهاتف', pf.phone], ['الدوام', pf.shift], ['وردية الحضور', D.presence.sched.name + ' ' + D.presence.sched.start + '–' + D.presence.sched.end]].filter(x => x[1]).map(([k, v]) => `<div class="line"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}
@@ -214,6 +238,35 @@ function render() {
       <a class="btn sec" href="account.html" style="text-decoration:none"><i data-lucide="key-round"></i>تغيير كلمة المرور</a>`;
   }
   icons();
+}
+/* ===== الرسائل ===== */
+let MS = null, CHAT = null;
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'توا' : m < 60 ? m + ' د' : m < 1440 ? Math.round(m / 60) + ' س' : new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }); };
+async function msgLoad() { const r = await fetch('/api/emp/msgs'); if (r.ok) MS = await r.json(); }
+async function msgView() {
+  if (!MS) { $('view').innerHTML = '<div class="card"><p class="muted">نحمّلوا الرسائل…</p></div>'; await msgLoad(); if (V !== 'msg') return; }
+  if (CHAT) return chatView();
+  const T = MS.threads;
+  $('view').innerHTML = `<div class="card"><button class="btn" id="mnew"><i data-lucide="pen-square"></i>رسالة جديدة</button></div><div class="card"><h3><i data-lucide="messages-square"></i>محادثاتي</h3>${T.map(t => `<button class="th" data-chat="${esc(t.with)}"><span class="av2 ${t.broadcast ? 'bc' : ''}">${t.broadcast ? '📢' : esc((t.name.replace(/^د\. /, '') || '?')[0])}</span><span class="tx"><b>${esc(t.name)}</b><small>${t.last.from === D.profile.id ? 'انت: ' : ''}${esc(t.last.text)}</small></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><time>${ago(t.last.at)}</time>${t.unread ? `<span class="n">${t.unread}</span>` : ''}</span></button>`).join('') || '<p class="muted">ما عندكش رسائل لسه. تقدر تراسل شؤون العاملين أو أي زميل — والتعميمات من الإدارة توصلك هنا.</p>'}</div>`;
+  icons();
+}
+function chatView() {
+  const t = MS.threads.find(x => x.with === CHAT) || { with: CHAT, name: (MS.contacts.find(c => c.id === CHAT) || {}).name || CHAT, msgs: [], broadcast: CHAT === 'all' || String(CHAT).startsWith('dept:') };
+  $('view').innerHTML = `<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button class="btn sec" id="mback" style="width:46px;height:40px;padding:0"><i data-lucide="arrow-right"></i></button><b style="font-size:16px">${esc(t.name)}</b></div>
+    <div class="chat" id="chat">${t.msgs.map(m => `<div class="bb ${m.from === D.profile.id ? 'me' : 'them'}">${t.broadcast && m.from !== D.profile.id ? `<span class="who">${esc(m.fromName)}</span>` : ''}${esc(m.text)}<time>${ago(m.at)}</time></div>`).join('') || '<p class="muted">ابدا المحادثة…</p>'}</div>
+    ${t.broadcast ? '<p class="muted">التعميمات للقراءة بس — للرد ابعت لشؤون العاملين.</p>' : `<div class="send"><textarea class="inp" id="mtx" placeholder="اكتب رسالتك…"></textarea><button class="btn" id="msend"><i data-lucide="send"></i></button></div>`}</div>`;
+  icons(); const c = $('chat'); if (c) c.scrollTop = 1e6;
+  if (t.unread) { fetch('/api/emp/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ with: CHAT }) }).then(() => { t.unread = 0; D.unread = Math.max(0, (D.unread || 0) - 1); head(); }); }
+}
+function newMsg() {
+  const C = MS.contacts;
+  $('sheetIn').innerHTML = `<h3>رسالة جديدة</h3><label>لمين؟</label><input class="inp" id="mto" list="mtoL" placeholder="اكتب الاسم… أو اختار «شؤون العاملين»"><datalist id="mtoL">${C.map(c => `<option value="${esc(c.name)}${c.dept ? ' — ' + esc(c.dept) : ''}">`).join('')}</datalist>
+    <label>الرسالة</label><textarea class="inp" id="mnt"></textarea><p class="err" id="mer"></p><button class="btn" id="mgo" style="margin-top:12px"><i data-lucide="send"></i>إرسال</button><button class="btn sec" id="rcancel" style="margin-top:8px">إلغاء</button>`;
+  $('sheet').classList.add('open'); icons();
+}
+async function sendMsg(to, text) {
+  const r = await fetch('/api/emp/msgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, text }) }), j = await r.json();
+  if (j.error) { toast('⚠ ' + j.error); return false; } await msgLoad(); return true;
 }
 function reqRow(x) {
   return `<div class="rq"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${esc(x.subject)}</b><small>${esc(x.typeName)} • ${new Date(x.at).toLocaleDateString('en-GB')}${x.d_from ? ' • من ' + x.d_from + ' لين ' + x.d_to : ''}${x.amount ? ' • ' + money(x.amount) : ''}</small></div><span class="chip s-${x.status}">${esc(x.statusName)}</span></div>
@@ -233,7 +286,7 @@ function newReq(type) {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) { if (e.target.id === 'sheet') $('sheet').classList.remove('open'); return; }
   if (b.id === 'punch') return punch();
-  if (b.dataset.v) { V = b.dataset.v; window.scrollTo(0, 0); return render(); }
+  if (b.dataset.v) { V = b.dataset.v; if (V === 'msg') { CHAT = null; MS = null; } window.scrollTo(0, 0); return render(); }
   if (b.dataset.go) { V = b.dataset.go; return render(); }
   if (b.dataset.new !== undefined) return newReq(b.dataset.new || 'complaint');
   if (b.dataset.t) { const keep = { s: ($('rs') || {}).value, x: ($('rx') || {}).value }; newReq(b.dataset.t); if (keep.x) $('rx').value = keep.x; return; }
@@ -250,9 +303,15 @@ document.addEventListener('click', async e => {
     return PDF.doc({ file: 'قسيمة-راتب-' + pf.name + '.pdf', title: 'قسيمة راتب — ' + P.month, no: pf.id + '-' + new Date().toISOString().slice(0, 7), party: [['الموظف', pf.name], ['الرقم الوظيفي', pf.id], ['الوظيفة', pf.title || ''], ['القسم', pf.dept || '']],
       tables: [{ title: 'المستحقات', head: ['البند', 'المبلغ', 'ملاحظة'], rows: P.earn.map(([n, v, w]) => [n, money(v), w || '']), foot: [['الإجمالي', money(P.gross), '']] }, { title: 'الخصومات', head: ['البند', 'المبلغ', 'ملاحظة'], rows: P.ded.map(([n, v, w]) => [n, money(v), w || '']), foot: [['مجموع الخصومات', money(P.dsum), '']] }, { head: ['صافي الراتب', money(P.net)], rows: [] }] });
   }
+  if (b.dataset.chat) { CHAT = b.dataset.chat; return chatView(); }
+  if (b.id === 'mback') { CHAT = null; return msgView(); }
+  if (b.id === 'mnew') return newMsg();
+  if (b.id === 'msend') { const tx = $('mtx').value.trim(); if (!tx) return; b.disabled = true; if (await sendMsg(CHAT, tx)) chatView(); b.disabled = false; return; }
+  if (b.id === 'mgo') { const v = $('mto').value.trim(), nm = v.split(' — ')[0].trim(), c = MS.contacts.find(x => x.name === nm || x.id === v); if (!c) { $('mer').textContent = 'اختار الشخص من القائمة'; return; } if (!$('mnt').value.trim()) { $('mer').textContent = 'اكتب الرسالة'; return; }
+    b.disabled = true; const ok = await sendMsg(c.id, $('mnt').value.trim()); b.disabled = false; if (!ok) return; $('sheet').classList.remove('open'); CHAT = c.id; toast('✓ الرسالة وصلت'); return chatView(); }
   if (b.id === 'out') { await fetch('/api/logout', { method: 'POST' }); location.replace('/login.html'); }
 });
-load(); setInterval(() => { if (!$('sheet').classList.contains('open')) load(); }, 60000);
+load(); setInterval(async () => { if ($('sheet').classList.contains('open')) return; if (V === 'msg') { const typing = $('mtx') && $('mtx').value; await msgLoad(); if (!typing) { if (CHAT) chatView(); else msgView(); } const r = await fetch('/api/emp/me', { headers: { 'x-device': TOKEN } }); if (r.ok) { D = await r.json(); head(); } return; } load(); }, 30000);
 </script>
 </body>
 </html>

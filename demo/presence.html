@@ -35,7 +35,7 @@
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>الحضور والانصراف بالموقع</h1><p>الموظف يسجّل من موبايله: الموقع داخل المستشفى + شبكة المستشفى + جهازه المعتمد + سيلفي. والتأخير والغياب والإضافي ينزلوا في الرواتب وحدهم.</p></div>
       <div class="end"><div class="seg" id="tab">
-        <button data-v="now" class="on">الآن</button><button data-v="log">سجل موظف</button><button data-v="att">المحاولات والسيلفي</button><button data-v="dev">الأجهزة <em id="pd"></em></button><button data-v="sch">الدوام</button><button data-v="req">طلبات الموظفين <em id="rqc"></em></button><button data-v="acc">حسابات الموظفين</button><button data-v="set">الإعدادات</button>
+        <button data-v="now" class="on">الآن</button><button data-v="log">سجل موظف</button><button data-v="att">المحاولات والسيلفي</button><button data-v="dev">الأجهزة <em id="pd"></em></button><button data-v="sch">الدوام</button><button data-v="req">طلبات الموظفين <em id="rqc"></em></button><button data-v="msg">رسائل الموظفين <em id="mgc"></em></button><button data-v="acc">حسابات الموظفين</button><button data-v="set">الإعدادات</button>
       </div></div></header>
     <section class="kpis" id="kpis"></section>
     <div id="view"></div>
@@ -61,7 +61,7 @@ async function load() {
     ['user-x', 't-red', 'غياب اليوم', c('absent'), 'خلصت ورديتهم بدون تسجيل'],
     ['shield-alert', B.rejectedToday ? 't-red' : 't-blue', 'محاولات مرفوضة', B.rejectedToday, 'اليوم'],
   ]);
-  $('pd').textContent = B.pendingDevices || ''; $('rqc').textContent = B.openRequests || ''; render();
+  $('pd').textContent = B.pendingDevices || ''; $('rqc').textContent = B.openRequests || ''; $('mgc').textContent = B.unreadMsgs || ''; render();
 }
 async function render() {
   document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
@@ -97,6 +97,16 @@ async function render() {
       <div style="overflow:auto;max-height:70vh"><table class="tb"><tr><th><input type="checkbox" id="all"></th><th>الموظف</th><th>القسم</th><th>الوردية</th><th>أيام الدوام</th><th></th></tr>${B.staff.map(s => `<tr><td><input type="checkbox" class="pick" value="${s.id}"></td><td><b>${esc(s.name)}</b>${s.enrolled ? '' : ' <small style="color:#8a9bb5">(ما عندهش حساب)</small>'}</td><td>${esc(s.dept)}</td>
         <td><select class="input" data-sh="${s.id}" style="height:36px">${C.shifts.map(x => `<option value="${x.id}" ${x.id === s.sched.shift ? 'selected' : ''}>${esc(x.name)} ${x.start}–${x.end}</option>`).join('')}</select></td>
         <td><div class="days">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" data-day="${s.id}" value="${d}" ${s.sched.days.includes(d) ? 'checked' : ''}>${DAYS[d].replace('ال', '')}</label>`).join('')}</div></td><td><button class="btn sm ok" data-save="${s.id}">حفظ</button></td></tr>`).join('')}</table></div></div>`;
+  } else if (V === 'msg') {
+    const MG = await api('msgs'); window.__MG = MG; const T = MG.threads, cur = T.find(t => t.with === window.__MW) || null;
+    const nm = t => esc(t.name) + (t.broadcast ? '' : (MG.contacts.find(c => c.id === t.with) || {}).dept ? '<br><small style="color:#8a9bb5">' + esc((MG.contacts.find(c => c.id === t.with) || {}).dept) + '</small>' : '');
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="messages-square"></i>رسائل الموظفين (من تطبيق الموظف)</h3><div class="tools end"><button class="btn primary" data-mx="new"><i data-lucide="pen-square"></i>رسالة / تعميم</button></div></div>
+      <div style="display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:14px;min-height:380px">
+        <div style="border-inline-end:1px solid #eef2f7;max-height:60vh;overflow:auto">${T.map(t => `<button data-mw="${esc(t.with)}" style="display:flex;gap:10px;width:100%;text-align:right;padding:10px;border:0;border-bottom:1px solid #eef2f7;background:${cur && cur.with === t.with ? '#eef5fd' : '#fff'};cursor:pointer;font-family:inherit"><span style="flex:1;min-width:0"><b>${t.broadcast ? '📢 ' : ''}${nm(t)}</b><small style="display:block;color:#6b7d99;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last.text)}</small></span><span style="font-size:11px;color:#8a9bb5;white-space:nowrap">${new Date(t.last.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${t.unread ? `<br><b style="background:#e5484d;color:#fff;border-radius:99px;padding:0 7px">${t.unread}</b>` : ''}</span></button>`).join('') || '<p style="padding:14px;color:#8a9bb5">ما فيش رسائل لسه</p>'}</div>
+        <div>${cur ? `<b style="font-size:16px">${cur.broadcast ? '📢 ' : ''}${esc(cur.name)}</b><div id="mchat" style="display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;margin:10px 0">${cur.msgs.map(m => `<div style="max-width:78%;padding:8px 12px;border-radius:14px;line-height:1.7;white-space:pre-wrap;${m.from === 'hr' ? 'align-self:flex-start;background:#1d5fb4;color:#fff' : 'align-self:flex-end;background:#f1f5fa'}"><small style="display:block;opacity:.75;font-size:11px">${esc(m.fromName)} • ${new Date(m.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>${esc(m.text)}</div>`).join('')}</div>
+          <div style="display:flex;gap:8px"><textarea class="input" id="mrp" style="flex:1;min-height:56px" placeholder="${cur.broadcast ? 'تعميم جديد لنفس الجهة…' : 'ردّك…'}"></textarea><button class="btn primary" data-mx="reply"><i data-lucide="send"></i>إرسال</button></div>` : '<p style="color:#8a9bb5;padding:20px">اختار محادثة من اليمين، أو اضغط «رسالة / تعميم»</p>'}</div></div></div>`;
+    const mc = $('mchat'); if (mc) mc.scrollTop = 1e6;
+    if (cur && cur.unread) { await api('read', { with: cur.with }); }
   } else if (V === 'req') {
     const RQ = await api('requests' + (AF === 'open' ? '?open=1' : '')); window.__RQ = RQ;
     const SC = { new: 's-none', review: 's-late', approved: 's-in', done: 's-in', rejected: 's-absent' };
@@ -172,6 +182,13 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'fst' || e.target.id === 'fat' || e.target.id === 'frq') { AF = e.target.value; render(); } if (e.target.id === 'all') document.querySelectorAll('.pick').forEach(x => x.checked = e.target.checked); });
 load(); setInterval(() => { if ((V === 'now') && !document.querySelector('#modal.open')) load(); }, 30000);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-mw],[data-mx]'); if (!b) return; const MG = window.__MG || { contacts: [], depts: [] };
+  if (b.dataset.mw) { window.__MW = b.dataset.mw; return render(); }
+  if (b.dataset.mx === 'reply') { const tx = $('mrp').value.trim(); if (!tx) return; b.disabled = true; try { await api('msgs', { to: window.__MW, text: tx }); UI.toast('✓ انبعتت'); } catch (er) { UI.toast('⚠ ' + er.message); } b.disabled = false; return render(); }
+  if (b.dataset.mx === 'new') return UI.modal('pen-square', 't-accent', 'رسالة أو تعميم', 'توصل في تطبيق الموظف', `<div class="field"><label>لمين؟</label><select class="input" id="mto"><option value="all">📢 تعميم لكل الموظفين</option><optgroup label="تعميم لقسم">${MG.depts.map(x => `<option value="dept:${esc(x)}">📢 ${esc(x)}</option>`).join('')}</optgroup><optgroup label="موظف">${MG.contacts.map(c => `<option value="${esc(c.id)}">${esc(c.name)} — ${esc(c.dept)}</option>`).join('')}</optgroup></select></div><div class="field"><label>الرسالة</label><textarea class="input" id="mtx" rows="5" data-must></textarea></div>`, '<button class="btn primary" data-mx="go"><i data-lucide="send"></i>إرسال</button>');
+  if (b.dataset.mx === 'go') { const to = $('mto').value, tx = $('mtx').value.trim(); if (!tx) return UI.toast('⚠ اكتب الرسالة'); try { await api('msgs', { to, text: tx }); } catch (er) { return UI.toast('⚠ ' + er.message); } UI.close(); window.__MW = to; UI.toast('✓ انبعتت — تطلع في تطبيق الموظف'); V = 'msg'; return render(); }
+});
 </script>
 </body>
 </html>
