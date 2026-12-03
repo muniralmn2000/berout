@@ -190,7 +190,7 @@ module.exports = function (ctx) {
     ip = String(ip || '').replace('::ffff:', '');
     return list.some(e => { e = String(e).trim(); if (!e) return false; if (e.includes('/')) { const [base, bits] = e.split('/'), b = ip4(base), v = ip4(ip), n = +bits; if (b == null || v == null || !(n >= 0 && n <= 32)) return false; const mask = n === 0 ? 0 : (~0 << (32 - n)) >>> 0; return ((b & mask) >>> 0) === ((v & mask) >>> 0); } return e === ip; });
   }
-  const clientIp = req => { const c = cfg(); if (c.trustProxy && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim(); return String(req.socket.remoteAddress || '').replace('::ffff:', ''); };
+  const clientIp = req => { const c = cfg(); if (req.headers['cf-connecting-ip'] && /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress || '')) return String(req.headers['cf-connecting-ip']).trim(); if (c.trustProxy && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim(); return String(req.socket.remoteAddress || '').replace('::ffff:', ''); };
   const tokHash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 
   function device(u, token, ua) {

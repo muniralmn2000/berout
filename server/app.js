@@ -121,7 +121,10 @@ function canPage(u, file, t) {
   }
   return u.pagesArr.some(p => { const [f, q] = p.split('?'); let pt = q && new URLSearchParams(q).get('t'); if (!pt && TABBED[f]) pt = TABBED[f]; return f === file && (!pt || !t || pt === t); });
 }
-const ipOf = req => (req.socket.remoteAddress || '').replace('::ffff:', '');
+const loop = req => /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress || '');
+// جاي من الرابط العام: cloudflared على نفس الجهاز يحط CF-Connecting-IP
+const viaTunnel = req => loop(req) && !!req.headers['cf-connecting-ip'];
+const ipOf = req => viaTunnel(req) ? String(req.headers['cf-connecting-ip']).trim() : (req.socket.remoteAddress || '').replace('::ffff:', '');
 const audit = (u, action, coll, ref, req) => db.prepare('INSERT INTO audit(at,user,unit,action,coll,ref,ip) VALUES(?,?,?,?,?,?,?)').run(Date.now(), u ? u.username : '-', u ? u.unit : '-', action, coll || '', String(ref || '').slice(0, 200), req ? ipOf(req) : '');
 
 /* ===== حالة المنظومة (نفس شكل المخزن في الواجهة) ===== */
@@ -443,6 +446,7 @@ const handler = async (req, res) => {
       if (f.until > Date.now()) return send(res, 429, { error: 'محاولات كثيرة — استنى دقيقة وجرّب' });
       const { u, pw } = await body(req);
       const user = db.prepare('SELECT * FROM users WHERE username=?').get(String(u || '').trim().toLowerCase());
+      if (user && user.active && user.must_change && viaTunnel(req) && hashPw(String(pw || ''), user.salt) === user.pass) { audit(user, 'login-blocked-temp', '', 'رابط عام', req); return send(res, 403, { error: 'كلمة المرور المؤقتة ما تنفعش من برا المستشفى — ادخل مرة من شبكة المستشفى وغيّرها، وبعدها تقدر تدخل من أي مكان' }); }
       if (!user || !user.active || hashPw(String(pw || ''), user.salt) !== user.pass) {
         f.n++; if (f.n >= 5) { f.until = Date.now() + 60000; f.n = 0; } fails.set(ip, f);
         audit(user, 'login-fail', '', u, req); return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غلط' });
@@ -455,6 +459,7 @@ const handler = async (req, res) => {
       return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${SESSION_H * 3600}` });
     }
     /* رابط فتح المنظومة من الموبايل (الرابط الآمن على شبكة المستشفى أو الرابط العام) — لصفحة تنزيل التطبيق */
+    if (p === '/api/pub/app' && viaTunnel(req) && /^[a-z0-9.-]+$/i.test(req.headers.host || '')) return send(res, 200, { base: 'https://' + req.headers.host, http: 'https://' + req.headers.host, secure: true, cert: false, tunnel: true });
     if (p === '/api/pub/app') return send(res, 200, { base: appBase(), http: DOCS.base(), secure: !!req.socket.encrypted, cert: fs.existsSync(path.join(DATA, 'certs', 'ca.crt')) && !meta('public_url') });
     if (p === '/api/plogin' && req.method === 'POST') {
       const ip = ipOf(req), f = fails.get('p:' + ip) || { n: 0, until: 0 };
@@ -510,6 +515,7 @@ const handler = async (req, res) => {
       if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة' });
       return send(res, 200, db.prepare("SELECT username, name, grp, home, staff_id FROM users WHERE active=1 AND admin=0 AND patient_mrn IS NULL AND username NOT LIKE 'qa-%' ORDER BY id").all());
     }
+    if ((p === '/api/admin/as' || p === '/api/test/as') && req.method === 'POST' && viaTunnel(req)) return send(res, 403, { error: 'الدخول باسم حساب ثاني من داخل المستشفى بس' });
     if ((p === '/api/admin/as' || p === '/api/test/as') && req.method === 'POST') {
       if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'لوحة التجارب للحساب الأعلى بس' });
       if (!testingOn()) return send(res, 403, { error: 'لوحة التجارب مقفولة — افتحها من صفحة التجارب' });
