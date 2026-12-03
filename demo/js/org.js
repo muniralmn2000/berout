@@ -39,7 +39,7 @@
       ['lab', 'قسم المختبرات الطبية', 'flask-conical', 'lab.html', 'الطلبات والعينات والنتائج للطبيب والمريض', 'lab', d => `${d.orders.filter(o => o.kind === 'lab' && o.status !== 'ready').length} قيد التنفيذ`],
       ['rad', 'قسم الأشعة', 'scan', 'pacs.html', 'جدول الأشعة، عارض الصور PACS، والتقارير', 'lab', d => `${d.orders.filter(o => o.kind === 'rad' && o.status !== 'ready').length} تنتظر`],
       ['opd', 'قسم العيادات الخارجية', 'stethoscope', 'clinic.html', 'الطابور، الكشف، الوصفة الإلكترونية، وشاشة الانتظار', 'doctor', d => `${d.bookings.filter(b => b.status === 'waiting').length} في الانتظار`],
-      ['pharm', 'قسم الصيدلية', 'pill', 'pharmacy.html', 'صرف الوصفات، المخزون، والصيدلة السريرية', 'pharm', d => `${d.rx.filter(r => r.status !== 'done').length} وصفات`],
+      ['pharm', 'قسم الصيدلية', 'pill', 'pharmacy.html', 'صرف الوصفات، المخزون، والصيدلة السريرية', 'pharm', d => `${d.rx.filter(r => r.status !== 'done' && r.status !== 'rejected').length} وصفات`],
       ['amb', 'قسم النقل والإسعاف', 'ambulance', 'dispatch.html', 'البلاغات وزر SOS والسيارات على الخريطة', 'er', d => `${d.sos.filter(s => !['arrived', 'cancel'].includes(s.status)).length} مهام شغالة`],
     ] },
   ];

@@ -331,9 +331,9 @@ function ambFlow() {
 function rxFlow() {
   const d = AB.read(), L = d.rx.filter(r => FAMILY.some(f => f.mrn === r.mrn)).sort((a, b) => b.at - a.at);
   showFlow(`<div class="back"><button data-s="home"><i data-lucide="arrow-right"></i></button>وصفاتي</div>
-    ${L.map(r => `<div class="m-card"><div class="res"><span class="ico t-green"><i data-lucide="pill"></i></span><div><b>${r.no} — ${HD.doc(r.doctor).name}</b><small>${AB.dateLabel(r.at)} • ${AB.patName(d, r.mrn)}</small></div><div class="end">${r.status === 'done' ? '<span class="chip green">استلمتها</span>' : r.status === 'ready' ? '<span class="chip blue">جاهزة</span>' : '<span class="chip amber">قيد التحضير</span>'}</div></div>
+    ${L.map(r => `<div class="m-card"><div class="res"><span class="ico t-green"><i data-lucide="pill"></i></span><div><b>${r.no} — ${HD.doc(r.doctor).name}</b><small>${AB.dateLabel(r.at)} • ${AB.patName(d, r.mrn)}</small></div><div class="end">${r.status === 'done' ? '<span class="chip green">استلمتها</span>' : r.status === 'ready' ? '<span class="chip blue">جاهزة</span>' : r.status === 'rejected' ? '<span class="chip red">راجع طبيبك</span>' : '<span class="chip amber">قيد التحضير</span>'}</div></div>
       <div style="padding:0 14px 12px">${r.items.map(i => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><i data-lucide="alarm-clock" class="sm" style="color:var(--accent)"></i><div><b style="font-weight:600">${i.drug}</b><small style="display:block;color:var(--text3)">${i.dose} • ${i.days} يوم</small></div></div>`).join('')}
-      ${r.status !== 'done' ? `<button class="btn sm" style="width:100%;margin-top:6px" data-deliver="${r.id}"><i data-lucide="bike"></i>وصّلهولي للبيت (10 د.ل)</button>` : `<button class="btn sm" style="width:100%;margin-top:6px" data-refill="${r.id}"><i data-lucide="repeat"></i>اطلب تجديد الوصفة</button>`}</div></div>`).join('')}`);
+      ${r.status === 'rejected' ? '' : r.status !== 'done' ? `<button class="btn sm" style="width:100%;margin-top:6px" data-deliver="${r.id}"><i data-lucide="bike"></i>وصّلهولي للبيت (10 د.ل)</button>` : `<button class="btn sm" style="width:100%;margin-top:6px" data-refill="${r.id}"><i data-lucide="repeat"></i>اطلب تجديد الوصفة</button>`}</div></div>`).join('')}`);
 }
 
 /* ===== استشارة الفيديو ===== */
