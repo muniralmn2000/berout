@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # تجهيز سيرفر سحابي (Ubuntu 22.04/24.04) لمنظومة مستشفى بيروت — يتشغّل مرة وحدة كـ root
-#   bash setup.sh app.beiruthospital21.com
+#   sudo bash setup.sh app.beiruthospital21.com      ← بدومين
+#   sudo bash setup.sh                               ← بدون دومين: رابط مجاني <IP>.sslip.io (https حقيقي)
 # يركّب: Node.js 22، وCaddy (شهادة https مجانية وتلقائية من Let's Encrypt)، وخدمة systemd تشغّل المنظومة ديما،
 # وجدار حماية (22 و80 و443 بس)، ونسخة احتياطية يومية. الكود يكون في /opt/hosp والبيانات في /var/lib/hosp
 set -euo pipefail
-DOMAIN="${1:?اكتب الدومين: bash setup.sh app.example.com}"
+DOMAIN="${1:-}"
+if [ -z "$DOMAIN" ]; then IP=$(curl -fsS4 https://api.ipify.org || curl -fsS4 https://ifconfig.me); DOMAIN="${IP//./-}.sslip.io"; echo "== بدون دومين: الرابط هو https://$DOMAIN"; fi
 APP=/opt/hosp; DATA=/var/lib/hosp
 
 echo "== 1) التحديثات والأدوات"
@@ -73,7 +75,14 @@ $DOMAIN {
 EOF
 
 echo "== 7) جدار الحماية"
-ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+if [ -f /etc/iptables/rules.v4 ] && grep -q 'REJECT' /etc/iptables/rules.v4; then
+  # Oracle Cloud: صوره فيها iptables يرفض كل شي — نفتحوا 80 و443 قبل قاعدة الرفض ونحفظوا
+  for P in 443 80; do iptables -C INPUT -p tcp --dport $P -m state --state NEW -j ACCEPT 2>/dev/null || iptables -I INPUT 5 -p tcp --dport $P -m state --state NEW -j ACCEPT; done
+  netfilter-persistent save || iptables-save > /etc/iptables/rules.v4
+  echo "   (Oracle: افتح كمان 80 و443 في Security List متاع الشبكة من لوحة Oracle)"
+else
+  ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+fi
 
 echo "== 8) نسخة احتياطية يومية (3 الصبح) — المنظومة نفسها تعمل نسخها في $DATA/backups"
 cat > /etc/cron.d/hosp-backup <<EOF
