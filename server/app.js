@@ -669,6 +669,7 @@ const handler = async (req, res) => {
         return send(res, r.error ? 400 : 200, r); }
       return send(res, 200, DM.list(me));
     }
+    if (p === '/api/payroll/docshare') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); return send(res, 200, EMP.docShares()); }
     if (p === '/api/payroll/archive') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); if (req.method === 'POST') return send(res, 200, EMP.closeMonth(me)); const k = url.searchParams.get('month'); return send(res, 200, k ? (EMP.archived(k) || { error: 'الشهر مش في الأرشيف' }) : EMP.archive()); }
     if (p === '/api/payslip/sent') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); return send(res, 200, EMP.slipsSent(String(url.searchParams.get('month') || ''))); }
     /* ---------- الحضور بالموقع: شؤون العاملين والمدير ---------- */
@@ -678,6 +679,8 @@ const handler = async (req, res) => {
       if (sub === 'board') return send(res, 200, Object.assign(PRES.board(), { openRequests: EMP.openCount(), unreadMsgs: EMP.unread('hr') }));
       if (sub === 'requests') { if (req.method === 'POST') return send(res, 200, EMP.answer(await body(req), me)); return send(res, 200, EMP.all(Object.fromEntries(q))); }
       if (sub === 'payslip') return send(res, 200, EMP.payslip(q.get('staff')));
+      if (sub === 'evals') { if (req.method === 'POST') { const r = EMP.saveEval(await body(req), me); return send(res, r.error ? 400 : 200, r); } return send(res, 200, { crit: EMP.CRIT, list: EMP.evals(String(q.get('staff') || '')) }); }
+      if (sub === 'eos') { if (req.method === 'POST') { const b = await body(req), r = EMP.eosDone(String(b.staff || ''), b.last, b.reason, me); if (r.ok) STF.setActive(String(b.staff), false, me); return send(res, r.error ? 400 : 200, r); } return send(res, 200, EMP.eos(String(q.get('staff') || ''), q.get('last'), q.get('reason'))); }
       if (sub === 'roster') { if (req.method === 'POST') { const b = await body(req, 2e6), r = PRES.saveRoster(b, me);
           if (b.notify && r.changed.length) { const [y, m] = String(b.month || '').split('-'); r.changed.forEach(id => EMP.msgSend('hr', me.name || 'شؤون العاملين', id, `جدول مناوباتك لشهر ${m}/${y} نزل 📅\nشوفه في «حضوري» ← جدول دوامي.`, true, 'notice')); }
           return send(res, 200, r); } return send(res, 200, PRES.roster(q.get('month'))); }

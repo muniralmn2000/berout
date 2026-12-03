@@ -195,5 +195,46 @@ module.exports = function (ctx) {
   const archive = () => db.prepare('SELECT month, label, total, count, status, closed_at, by FROM payroll_archive ORDER BY closed_at DESC').all();
   const archived = k => { const r = db.prepare('SELECT * FROM payroll_archive WHERE month=?').get(String(k)); return r ? Object.assign(r, { data: JSON.parse(r.data) }) : null; };
   const loansOf = id => ((getKv('loans') || {})[id] || []).map(L => { const H = engine(); return Object.assign({}, L, { left: H.loanLeft(L), inst: (H.loanInst(L, H.mkey()) || {}).amt || 0 }); });
-  return { closeMonth, archive, archived, loansOf, LTYPES, sendSlips, slips, slipsSent, payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
+  /* ===== نسبة الأطباء: الكشوفات المدفوعة الشهر هذا لكل طبيب × نسبته ===== */
+  function docShares() {
+    const x = new Date(), from = new Date(x.getFullYear(), x.getMonth(), 1).getTime(), to = new Date(x.getFullYear(), x.getMonth() + 1, 1).getTime();
+    const inv = Object.fromEntries(items('invoices').map(i => [i.id, i])), B = items('bookings'), out = {};
+    for (const D of HD.DOCTORS || []) {
+      const sid = D.staff || ((HD.STAFF || []).find(s => s.doc === D.id) || {}).id; if (!sid || !(+D.pct > 0)) continue; let n = 0, rev = 0;
+      for (const b of B) { if (b.doctor !== D.id || !b.inv) continue; const v = inv[b.inv]; if (!v || v.status !== 'paid' || !(v.paidAt >= from && v.paidAt < to)) continue;
+        const L = (v.items || []).filter(t => t.kind === 'visit'), mine = L.length > 1 ? L.filter(t => String(t.name || '').includes(D.name)) : L, amt = mine.reduce((s, t) => s + (+t.amt || 0), 0); if (amt > 0) { n++; rev += amt; } }
+      if (n) out[sid] = { n, rev, pct: +D.pct, amt: Math.round(rev * D.pct / 100), doc: D.id, name: D.full || D.name };
+    }
+    return { month: x.getFullYear() + '-' + (x.getMonth() + 1), shares: out };
+  }
+  /* ===== تقييم الأداء السنوي ===== */
+  db.exec('CREATE TABLE IF NOT EXISTS staff_evals(id INTEGER PRIMARY KEY, staff_id TEXT, year INTEGER, scores TEXT, total REAL, note TEXT, by TEXT, at INTEGER)');
+  const CRIT = [['disc', 'الانضباط والحضور'], ['quality', 'جودة العمل'], ['patients', 'التعامل مع المرضى'], ['team', 'العمل الجماعي'], ['init', 'المبادرة والتطوير']];
+  const evals = id => db.prepare('SELECT * FROM staff_evals WHERE staff_id=? ORDER BY year DESC, id DESC').all(id).map(r => Object.assign(r, { scores: JSON.parse(r.scores || '{}') }));
+  function saveEval(b, by) {
+    const id = String(b.staff || ''); if (!staff(id)) return { error: 'الموظف مش موجود' }; const year = Math.max(2000, Math.min(2100, +b.year || new Date().getFullYear())), sc = {};
+    for (const [k] of CRIT) { const v = Math.round(+((b.scores || {})[k]) || 0); if (v < 1 || v > 5) return { error: 'قيّم كل البنود من 1 لين 5' }; sc[k] = v; }
+    const total = Math.round(Object.values(sc).reduce((a, x) => a + x, 0) / CRIT.length * 20); // من 100
+    db.prepare('DELETE FROM staff_evals WHERE staff_id=? AND year=?').run(id, year);
+    db.prepare('INSERT INTO staff_evals(staff_id,year,scores,total,note,by,at) VALUES(?,?,?,?,?,?,?)').run(id, year, JSON.stringify(sc), total, clean(b.note, 1000), by.name || by.username, Date.now());
+    audit(by, 'staff-eval', 'hr', id + ' ' + year + ': ' + total); if (b.tell) msgSend('hr', by.name || 'شؤون العاملين', id, `تقييم أدائك لسنة ${year} اتسجل: ${total} من 100 ⭐${b.note ? '\n' + clean(b.note, 300) : ''}`, true, 'notice');
+    return { ok: true, total };
+  }
+  /* ===== نهاية الخدمة: تسوية تقديرية (لائحة المستشفى في الإعدادات eos) ===== */
+  function eos(id, last, reason) {
+    const S = staff(id); if (!S) return { error: 'الموظف مش موجود' };
+    const cfg = (() => { try { const r = db.prepare("SELECT v FROM settings WHERE k='eos'").get(); return Object.assign({ first: 0.5, after: 1, years: 5 }, r ? JSON.parse(r.v) : {}); } catch (e) { return { first: 0.5, after: 1, years: 5 }; } })();
+    const L = /^\d{4}-\d{2}-\d{2}$/.test(last || '') ? new Date(last + 'T12:00:00') : new Date(), hiredY = +S.hired || L.getFullYear();
+    const years = Math.max(0, Math.round(((L - new Date(hiredY, 0, 1)) / (365.25 * 864e5)) * 10) / 10), base = +S.base || 0, dayRate = base / 26;
+    const gr = Math.round(base * (Math.min(years, cfg.years) * cfg.first + Math.max(0, years - cfg.years) * cfg.after));
+    const lv = leave(id), leavePay = Math.round(lv.left * dayRate), lastDays = L.getDate(), lastPay = Math.round(base / 30 * Math.min(30, lastDays));
+    const loans = loansOf(id).reduce((s, x) => s + (x.stop ? 0 : x.left || 0), 0);
+    const lines = [['راتب أيام الشهر الأخير', lastPay, lastDays + ' يوم من ' + base + ' د.ل'], ['بدل رصيد الإجازات', leavePay, lv.left + ' يوم × ' + Math.round(dayRate)], ['مكافأة نهاية الخدمة', reason === 'dismiss_cause' ? 0 : gr, years + ' سنة — ' + cfg.first + ' راتب/سنة لأول ' + cfg.years + ' سنين، و' + cfg.after + ' بعدها' + (reason === 'dismiss_cause' ? ' (ما تستحقش: فصل بسبب)' : '')]];
+    const ded = loans ? [['باقي السلف', loans, 'تنخصم من التسوية']] : [];
+    const total = lines.reduce((s, x) => s + x[1], 0) - ded.reduce((s, x) => s + x[1], 0);
+    return { staff: { id, name: S.name, dept: S.dept, title: S.title, hired: hiredY, base }, last: L.toISOString().slice(0, 10), reason, years, lines, ded, total, cfg };
+  }
+  db.exec('CREATE TABLE IF NOT EXISTS staff_exits(id INTEGER PRIMARY KEY, staff_id TEXT, last TEXT, reason TEXT, data TEXT, by TEXT, at INTEGER)');
+  function eosDone(id, last, reason, by) { const r = eos(id, last, reason); if (r.error) return r; db.prepare('INSERT INTO staff_exits(staff_id,last,reason,data,by,at) VALUES(?,?,?,?,?,?)').run(id, r.last, reason, JSON.stringify(r), by.name || by.username, Date.now()); audit(by, 'staff-exit', 'hr', id + ' ' + r.last + ' ' + reason); log('user-minus', `نهاية خدمة: ${r.staff.name} — آخر يوم ${r.last}، التسوية ${Math.round(r.total)} د.ل`, 'hr'); return Object.assign({ ok: true }, r); }
+  return { docShares, CRIT, evals, saveEval, eos, eosDone, closeMonth, archive, archived, loansOf, LTYPES, sendSlips, slips, slipsSent, payslip, profile, create, mine, all, answer, openCount, leave, notices, salary, agenda, msgSend, msgsFor, hrMsgs, msgRead, unread, alerts, alertDone, thread, TYPES, STATUS };
 };

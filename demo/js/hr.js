@@ -106,6 +106,8 @@
     const otA = (P.otOk || {})[S.id], otH = d.seeded === 'live' ? (otA == null ? 0 : +otA) : (otA == null ? M.ot : +otA); M.otPending = d.seeded === 'live' && otA == null ? M.ot : 0; M.otApproved = otH;
     if (otH) earn.push(['ساعات إضافية', Math.round(otH * hourRate * R.otRate), `${otH} ساعة × ${hourRate.toFixed(1)} × 1.5${otA != null && +otA !== M.ot ? ' (معتمد من ' + M.ot + ')' : ''}`]);
     if (P.bonus && P.bonus[S.id]) earn.push(['مكافأة', P.bonus[S.id], 'تقدير الأداء']);
+    // نسبة الطبيب من الكشوفات المدفوعة الشهر هذا (تتحسب من شاشة الرواتب: «نسب الأطباء»)
+    if (P.docShare && P.docShareMonth === mkey() && P.docShare[S.id]) { const q = P.docShare[S.id]; earn.push(['نسبة الكشوفات', q.amt, `${q.n} كشف — ${q.pct}% من ${q.rev} د.ل`]); }
     // البنود الإضافية: للشهر هذا (payx['2026-12']) أو كل شهر (payx.rec)
     const K = mkey(), X = d.payx || {}, items = [].concat(((X[K] || {})[S.id]) || [], ((X.rec || {})[S.id]) || []);
     items.filter(x => x.kind === 'earn' && +x.amt > 0).forEach(x => earn.push([x.name || 'مكافأة', +x.amt, [x.note, x.every ? 'كل شهر' : ''].filter(Boolean).join(' • ')]));
