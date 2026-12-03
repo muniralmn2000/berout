@@ -54,7 +54,21 @@
     if (!window.isSecureContext) return sheet(top + '<ol><li>ركّب <b>شهادة المستشفى</b> مرة وحدة (من الزر تحت)</li><li>افتح <b>الرابط الآمن</b> (https)</li><li>من قائمة المتصفح ⋮ اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b></li></ol><a class="bt" href="/cert.html">١) ركّب شهادة المستشفى</a><a class="bt sec" href="' + (await httpsUrl()) + '">٢) افتح الرابط الآمن</a>');
     return sheet(top + '<ol><li>افتح قائمة المتصفح <b>⋮</b> (فوق على اليمين أو اليسار)</li><li>اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b></li><li>اضغط <b>«تثبيت»</b> — الأيقونة تطلع مع تطبيقاتك</li></ol>');
   }
-  window.PWA = { install, standalone, kind };
+  /* إشعارات الموبايل: لازم ضغطة من المستخدم — وفي الآيفون لازم التطبيق يكون منزّل على الشاشة الرئيسية */
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+  const u8 = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  async function pushState() { if (!pushOk()) return 'unsupported'; if (Notification.permission === 'denied') return 'denied'; try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); return s && Notification.permission === 'granted' ? 'on' : 'off'; } catch (e) { return 'off'; } }
+  async function pushEnable() {
+    if (!pushOk()) { if (ios && !standalone()) return { error: 'في الآيفون: نزّل التطبيق على الشاشة الرئيسية الأول، وافتحه من الأيقونة، وبعدها فعّل الإشعارات' }; return { error: window.isSecureContext ? 'المتصفح هذا ما يدعمش الإشعارات' : 'الإشعارات تحتاج الرابط الآمن (https)' }; }
+    const perm = await Notification.requestPermission(); if (perm !== 'granted') return { error: 'ما سمحتش بالإشعارات — تقدر تسمح بيها من إعدادات الموبايل' };
+    const reg = await navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready);
+    const k = await (await fetch('/api/push/key')).json(); let s = await reg.pushManager.getSubscription();
+    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.key) });
+    const r = await fetch('/api/push/sub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: s.toJSON() }) }); if (!r.ok) return { error: 'ما قدرناش نسجلوا الموبايل' };
+    await fetch('/api/push/test', { method: 'POST' }); return { ok: true };
+  }
+  async function pushOff() { try { const reg = await navigator.serviceWorker.getRegistration(), s = reg && await reg.pushManager.getSubscription(); if (s) { await fetch('/api/push/unsub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: s.endpoint }) }); await s.unsubscribe(); } } catch (e) {} return { ok: true }; }
+  window.PWA = { install, standalone, kind, push: { state: pushState, enable: pushEnable, off: pushOff, ok: pushOk } };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', chip); else chip();
   if (ios) setTimeout(chip, 400);
 })();

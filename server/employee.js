@@ -122,6 +122,7 @@ module.exports = function (ctx) {
     if (!okTo) return { error: 'المرسل إليه مش موجود' }; if (to === fromId) return { error: 'ما تقدرش تبعت لروحك' };
     const k = isHR && kind === 'notice' ? 'notice' : null;
     const r = db.prepare('INSERT INTO emp_msgs(from_id,from_name,to_id,text,at,kind) VALUES(?,?,?,?,?,?)').run(fromId, fromName, to, text, Date.now(), k);
+    try { if (ctx.notify) ctx.notify(to, fromName, text, k); } catch (e) {} // إشعار على موبايل المرسل إليه
     if (to === 'hr') log('mail', `رسالة لشؤون العاملين من ${fromName}`, 'hr');
     if (to === 'all' || to.startsWith('dept:')) log('megaphone', `${nameOf(to)}: ${text.slice(0, 60)}`, 'hr');
     return { ok: true, id: r.lastInsertRowid };

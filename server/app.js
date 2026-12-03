@@ -308,6 +308,20 @@ const INT = require('./integrations.js')({
 /* سجل الموظفين الحقيقي (ياخذ مكان الأسماء التجريبية في كل المنظومة) */
 const STF = require('./staff.js')({ db, HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 /* كتالوج الأدوية الحقيقي + جرد أول يوم */
+/* إشعارات الموبايل الحقيقية (Web Push) */
+const PUSH = require('./push.js')({ db, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
+// رسالة/إشعار لموظف (أو لشؤون العاملين، أو تعميم) ← إشعار على موبايلاتهم
+function notifyEmp(to, from, text, kind) {
+  try {
+    to = String(to || ''); const data = { title: (kind === 'notice' ? '🔔 ' : '💬 ') + from, body: String(text || '').slice(0, 200), url: '/emp.html', tag: 'emp-' + to + '-' + Date.now() };
+    let ids = [];
+    if (to === 'hr') { ids = PUSH.usersWhere("unit='staff' AND (staff_id IS NULL OR staff_id='')"); data.url = '/presence.html'; data.title = '💬 ' + from + ' — تطبيق الموظف'; }
+    else if (to === 'all') ids = PUSH.usersWhere("staff_id IS NOT NULL AND staff_id<>''");
+    else if (to.startsWith('dept:')) { const S = new Set((HDATA.STAFF || []).filter(s => s.dept === to.slice(5)).map(s => s.id)); ids = db.prepare("SELECT id, staff_id FROM users WHERE active=1 AND staff_id IS NOT NULL").all().filter(u => S.has(u.staff_id)).map(u => u.id); }
+    else ids = PUSH.usersWhere('staff_id=?', to);
+    PUSH.toUsers(ids, data);
+  } catch (e) { console.error('notifyEmp', e.message); }
+}
 /* المراسلات الداخلية بين الأقسام */
 const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
 const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
@@ -327,7 +341,7 @@ const PRES = require('./presence.js')({
 });
 /* ===== تطبيق الموظف ===== */
 const EMP = require('./employee.js')({
-  db, WEB, HD: HDATA, PRES, ops: o => serverOps(o), audit: (u, a, c, r) => audit(u, a, c, r),
+  db, WEB, HD: HDATA, PRES, ops: o => serverOps(o), notify: (...a) => notifyEmp(...a), audit: (u, a, c, r) => audit(u, a, c, r),
   getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; },
   log: (icon, text, tag) => { const id = 'ES' + crypto.randomBytes(5).toString('hex'); serverOps([{ c: 'events', op: 'put', id, v: { id, at: Date.now(), icon, text, tag: tag || '' } }]); },
 });
@@ -626,12 +640,23 @@ const handler = async (req, res) => {
     if (p === '/api/presence/punch' && req.method === 'POST') { if (!me.staff_id) return send(res, 403, { error: 'الحساب هذا مش مربوط بموظف' }); return send(res, 200, PRES.punch(me, await body(req, 1e6), req)); }
     /* ---------- قسائم الرواتب لتطبيق الموظف: شؤون العاملين وشاشة الرواتب ---------- */
     if (p === '/api/payslip/send' && req.method === 'POST') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, { error: 'لشؤون العاملين والرواتب بس' }); const b = await body(req); return send(res, 200, EMP.sendSlips(b.all ? null : (Array.isArray(b.ids) ? b.ids : [b.id]).filter(Boolean), me)); }
+    /* ===== إشعارات الموبايل: الاشتراك من التطبيق ===== */
+    if (p.startsWith('/api/push/')) {
+      if (me.patient_mrn) return send(res, 403, {});
+      if (p === '/api/push/key') return send(res, 200, { key: PUSH.publicKey(), n: PUSH.mine(me) });
+      if (p === '/api/push/sub' && req.method === 'POST') { const r = PUSH.subscribe(me, await body(req), req.headers['user-agent']); return send(res, r.error ? 400 : 200, r); }
+      if (p === '/api/push/unsub' && req.method === 'POST') { const b = await body(req); return send(res, 200, PUSH.unsubscribe(me, b.endpoint)); }
+      if (p === '/api/push/test' && req.method === 'POST') return send(res, 200, { sent: PUSH.toUsers([me.id], { title: '✅ الإشعارات شغالة', body: 'من هنا توصلك رسائل ' + (me.staff_id ? 'شؤون العاملين والراتب والجدول' : 'الأقسام') + ' حتى والتطبيق مسكّر', url: me.staff_id ? '/emp.html' : '/', tag: 'test' }) });
+      return send(res, 404, {});
+    }
     /* ===== المراسلات الداخلية بين الأقسام ===== */
     if (p === '/api/dm' || p.startsWith('/api/dm/')) {
       if (!DM.allowed(me)) return send(res, 403, { error: 'المراسلات الداخلية لحسابات الأقسام' });
       if (p === '/api/dm/n') return send(res, 200, DM.count(me));
       if (p === '/api/dm/read' && req.method === 'POST') { const b = await body(req); return send(res, 200, DM.read(me, b.with)); }
-      if (p === '/api/dm' && req.method === 'POST') { const b = await body(req, 1e5), r = DM.send(me, b); return send(res, r.error ? 400 : 200, r); }
+      if (p === '/api/dm' && req.method === 'POST') { const b = await body(req, 1e5), r = DM.send(me, b);
+        if (!r.error) { const to = String(b.to || ''), ids = to === 'all' ? PUSH.usersWhere("(staff_id IS NULL OR staff_id='') AND (patient_mrn IS NULL OR patient_mrn='') AND username<>'screens' AND username<>?", me.username) : PUSH.usersWhere('username=?', to); PUSH.toUsers(ids, { title: '📨 ' + (me.name || me.username), body: String(b.text || '').slice(0, 200), url: '/#dm', tag: 'dm-' + me.username }); }
+        return send(res, r.error ? 400 : 200, r); }
       return send(res, 200, DM.list(me));
     }
     if (p === '/api/payroll/archive') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); if (req.method === 'POST') return send(res, 200, EMP.closeMonth(me)); const k = url.searchParams.get('month'); return send(res, 200, k ? (EMP.archived(k) || { error: 'الشهر مش في الأرشيف' }) : EMP.archive()); }

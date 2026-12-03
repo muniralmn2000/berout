@@ -383,7 +383,7 @@ if (!window.PWA && !document.querySelector('script[src$="pwa.js"]')) { const s =
   }
   function start() { if (timer) return; N = -1; poll().then(() => { if (N < 0) N = 0; }); timer = setInterval(poll, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }
   async function load() { const r = await fetch('/api/dm'); if (r.ok) D = await r.json(); }
-  async function open(w) { await load(); if (!D) return UI.toast('⚠ ما قدرناش نفتحوا المراسلات'); CH = w || null; UI.modal('messages-square', 't-accent', 'المراسلات الداخلية', 'بين أقسام المستشفى — كل قسم يشوف محادثاته بس', '<div id="dmPanel"></div>', ''); const b = document.getElementById('mbox'); if (b) b.style.maxWidth = '820px'; draw(); }
+  async function open(w) { await load(); if (!D) return UI.toast('⚠ ما قدرناش نفتحوا المراسلات'); CH = w || null; UI.modal('messages-square', 't-accent', 'المراسلات الداخلية', 'بين أقسام المستشفى — كل قسم يشوف محادثاته بس', '<div id="dmPanel"></div>', window.PWA && PWA.push ? '<button class="btn" data-dmpush><i data-lucide="bell"></i>إشعارات على الجهاز هذا</button>' : ''); const b = document.getElementById('mbox'); if (b) b.style.maxWidth = '820px'; draw(); }
   function draw() {
     const el = document.getElementById('dmPanel'); if (!el || !D) return;
     const T = D.threads, cur = CH ? (T.find(t => t.with === CH) || { with: CH, name: CH === 'all' ? '📢 تعميم لكل الأقسام' : ((D.units.find(u => u.id === CH) || {}).name || CH), broadcast: CH === 'all', msgs: [] }) : null;
@@ -406,7 +406,9 @@ if (!window.PWA && !document.querySelector('script[src$="pwa.js"]')) { const s =
     if (!r.ok || j.error) return UI.toast('⚠ ' + (j.error || 'ما انبعتتش'));
     await load(); draw();
   }
-  document.addEventListener('click', e => { const t = e.target.closest('[data-dmw],[data-dmsend]'); if (!t) return; if (t.dataset.dmw) { CH = t.dataset.dmw; return draw(); } sendIt(); });
+  document.addEventListener('click', async e => { const t = e.target.closest('[data-dmw],[data-dmsend],[data-dmpush]'); if (!t) return;
+    if ('dmpush' in t.dataset) { const r = await PWA.push.enable(); return UI.toast(r.error ? '⚠ ' + r.error : '✓ الإشعارات اتفعّلت على الجهاز هذا — وصلك إشعار تجربة'); } if (t.dataset.dmw) { CH = t.dataset.dmw; return draw(); } sendIt(); });
   document.addEventListener('change', e => { if (e.target.id === 'dmTo' && e.target.value) { CH = e.target.value; draw(); } });
   window.DM = { open, start };
+  if (location.hash === '#dm') setTimeout(() => { if (document.querySelector('[data-dm]')) open(); }, 900); // فتح من إشعار المراسلات
 })();
