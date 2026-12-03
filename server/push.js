@@ -4,6 +4,7 @@
    - الآيفون: لازم التطبيق يكون منزّل على الشاشة الرئيسية (iOS 16.4 وفوق)، والإذن يتعطى بضغطة من المستخدم */
 'use strict';
 const crypto = require('crypto');
+try { require('dns').setDefaultResultOrder('ipv4first'); require('net').setDefaultAutoSelectFamily && require('net').setDefaultAutoSelectFamily(true); } catch (e) {} // شبكات بدون IPv6: خوادم الإشعارات تتوصل على IPv4
 module.exports = function ({ db, meta, audit }) {
   db.exec(`CREATE TABLE IF NOT EXISTS push_subs(id INTEGER PRIMARY KEY, user_id INTEGER, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT, ua TEXT, at INTEGER, last_ok INTEGER, fails INTEGER DEFAULT 0);
   CREATE INDEX IF NOT EXISTS ps_user ON push_subs(user_id);`);
@@ -36,13 +37,14 @@ module.exports = function ({ db, meta, audit }) {
     const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
     return Buffer.concat([salt, rs, Buffer.from([as.length]), as, body]);
   }
+  let lastErr = '';
   async function sendOne(s, data) {
     try {
       const r = await fetch(s.endpoint, { method: 'POST', headers: { Authorization: vapid(s.endpoint), TTL: '86400', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' }, body: encrypt(s, JSON.stringify(data)) });
       if (r.status === 404 || r.status === 410) { db.prepare('DELETE FROM push_subs WHERE id=?').run(s.id); return false; } // الاشتراك انتهى (حذف التطبيق مثلاً)
       if (r.ok) { db.prepare('UPDATE push_subs SET last_ok=?, fails=0 WHERE id=?').run(Date.now(), s.id); return true; }
-      db.prepare('UPDATE push_subs SET fails=fails+1 WHERE id=?').run(s.id); console.error('push', r.status, (await r.text().catch(() => '')).slice(0, 160)); return false;
-    } catch (e) { console.error('push', e.message); return false; }
+      const why = (await r.text().catch(() => '')).slice(0, 200); db.prepare('UPDATE push_subs SET fails=fails+1 WHERE id=?').run(s.id); console.error('push', r.status, why); lastErr = r.status + ' ' + why; return false;
+    } catch (e) { console.error('push', e.message); lastErr = 'network: ' + (e.cause && e.cause.code || e.message); db.prepare('UPDATE push_subs SET fails=fails+1 WHERE id=?').run(s.id); return false; }
   }
   /* إرسال لمجموعة حسابات (أرقام users.id) */
   function toUsers(ids, data) {
@@ -58,5 +60,5 @@ module.exports = function ({ db, meta, audit }) {
   }
   const unsubscribe = (me, endpoint) => { db.prepare('DELETE FROM push_subs WHERE user_id=? AND endpoint=?').run(me.id, String(endpoint || '')); return { ok: true }; };
   const mine = me => db.prepare('SELECT COUNT(*) n FROM push_subs WHERE user_id=?').get(me.id).n;
-  return { publicKey, subscribe, unsubscribe, mine, toUsers, usersWhere, encrypt, _keys: keys };
+  return { publicKey, subscribe, unsubscribe, mine, toUsers, usersWhere, encrypt, sendOne, lastErr: () => lastErr, _keys: keys };
 };
