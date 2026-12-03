@@ -28,7 +28,7 @@
     ] },
     { id: 'med', name: 'الإدارة الطبية', ic: 'stethoscope', c: '#0e7c66', units: [
       ['stores', 'المشتريات ومخازن الأدوية (الرئيسي والفرعية)', 'warehouse', 'stores.html', 'المخزن الرئيسي والمخازن الفرعية داخل المستشفى وأوامر الشراء', 'pharm', d => `${d.reqs.filter(r => r.status !== 'done').length} طلبات صرف`],
-      ['or', 'قسم العمليات', 'scissors', 'surgery.html', 'جدول الغرف، قائمة السلامة الجراحية، وشاشة الأهل', 'doctor', () => '6 عمليات اليوم'],
+      ['or', 'قسم العمليات', 'scissors', 'surgery.html', 'جدول الغرف، قائمة السلامة الجراحية، وشاشة الأهل', 'doctor', d => ((d['ls:hosp.or.' + AB.todayKey()] || []).filter(o => !o.off).length) + ' عمليات اليوم'],
       ['nursing', 'الإشراف التمريضي (رئيس هيئة التمريض)', 'heart-handshake', 'nursing.html', 'الورديات، نداءات المرضى، وجدول إعطاء الأدوية', 'nurse', d => `${d.nurse.filter(c => c.status !== 'done').length} نداءات مفتوحة`],
       ['archive', 'إدارة الأرشيف الطبي', 'archive', 'archive.html', 'الملف الطبي الموحد، طلبات الملفات، والأرشفة الرقمية', 'recep', d => `${d.arch.filter(a => a.status !== 'returned').length} ملفات معارة`],
       ['contract', 'قسم المتعاقدين', 'file-signature', 'contracts.html', 'الأطباء الزائرين والشركات المتعاقدة والنسب والتسويات', 'admin', d => `${d.contr.filter(c => c.days <= 30).length} عقود تنتهي قريب`],

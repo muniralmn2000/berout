@@ -40,7 +40,7 @@
     <header class="ph"><div><h1>غرف العمليات</h1><p>جدول الغرف اليوم، وقائمة السلامة الجراحية، وشاشة لأهل المريض يتابعوا فيها بكود بدون أسماء</p></div>
       <div class="end"><button class="btn primary" id="add"><i data-lucide="calendar-plus"></i>جدولة عملية</button></div></header>
     <div id="sreq"></div><section class="kpis" id="kpis"></section>
-    <section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="calendar-range"></i>جدول اليوم</h3><span class="meta">8:00 الصبح — 8:00 الليل</span></div><div class="tl" id="tl"></div></section>
+    <section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="calendar-range"></i><span id="tltitle">جدول اليوم</span></h3><span class="meta">8:00 الصبح — 8:00 الليل <select class="input" id="vday" style="width:auto;display:inline-block;margin-inline-start:8px"></select></span></div><div class="tl" id="tl"></div></section>
     <section class="grid2">
       <div class="fam"><div style="display:flex;align-items:center;gap:10px"><i data-lucide="tv"></i><b style="font-size:16px">شاشة صالة انتظار الأهل</b><small style="opacity:.6;margin-inline-start:auto">الأهل يتابعوا بالكود اللي وصلهم على الواتساب</small></div><div id="fam"></div></div>
       <div class="card" id="chk"></div>
@@ -50,55 +50,109 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-const H0 = 8, H1 = 20, base = new Date(); base.setHours(0, 0, 0, 0);
-const at = h => base.getTime() + h * 36e5;
-let OPS = UI.load('hosp.or.' + AB.todayKey(), () => [
+const H0 = 8, H1 = 20, ROOMS = ['OR-1', 'OR-2', 'OR-3', 'OR-4'];
+const dayStart = off => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + off); return x.getTime(); };
+const dayKey = off => AB.todayKey(dayStart(off) + 12 * 36e5);
+const live = () => AB.read().seeded === 'live';
+const dayName = off => off === 0 ? 'اليوم' : off === 1 ? 'بكرة' : new Date(dayStart(off)).toLocaleDateString('ar-LY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'numeric' });
+const fm = h => Math.floor(h) + ':' + (h % 1 ? '30' : '00');
+const me = () => (window.ME && ME.name) || 'قسم العمليات';
+const demo = () => [
   ['OR-1', 8, 9.5, 'استئصال مرارة بالمنظار', 'صالح مسعود', 'D11', 'A-114'], ['OR-1', 10, 11.5, 'إصلاح فتق إربي', 'وليد منصور', 'D11', 'A-118'], ['OR-1', 13, 15, 'استئصال زائدة', 'أسامة عمران', 'D11', 'A-121'],
   ['OR-2', 8.5, 10.5, 'تبديل مفصل ركبة', 'عادل بشير', 'D06', 'B-207'], ['OR-2', 12, 13, 'تثبيت كسر الكاحل', 'جمال فرحات', 'D06', 'B-209'], ['OR-2', 15, 17.5, 'منظار ركبة', 'حسن جمعة', 'D06', 'B-212'],
   ['OR-3', 9, 10, 'ولادة قيصرية', 'مروة طه', 'D05', 'C-301'], ['OR-3', 11, 12, 'ولادة قيصرية', 'نجلاء عادل', 'D05', 'C-305'], ['OR-3', 14, 15, 'منظار رحم', 'هناء مصطفى', 'D05', 'C-308'],
   ['OR-4', 10, 12.5, 'قسطرة قلبية + دعامة', 'محمود الطاهر', 'D03', 'D-402'], ['OR-4', 14, 15.5, 'قسطرة تشخيصية', 'عائشة رجب', 'D03', 'D-405'],
-].map(([room, s, e, name, pat, doc, code], i) => ({ id: 'OP' + i, room, s, e, name, pat, doc, code, chk: [] })));
+].map(([room, s, e, name, pat, doc, code], i) => ({ id: 'OP' + i, room, s, e, name, pat, doc, code, chk: [] }));
+// دايماً آخر نسخة من قاعدة البيانات (جهاز ثاني ممكن عدّل الجدول)
+const dayList = off => { const v = AB.read()['ls:hosp.or.' + dayKey(off)]; return v ? JSON.parse(JSON.stringify(v)) : (off || live() ? [] : demo()); };
+const saveDay = (off, L) => UI.save('hosp.or.' + dayKey(off), L);
+let viewOff = 0, selId = null, OPS = [], pending = null;
 const STAGES = ['التحضير', 'التخدير', 'العملية جارية', 'الإفاقة', 'رجع للقسم'];
-const stage = o => { const h = (Date.now() - base.getTime()) / 36e5; if (h < o.s - .5) return -1; if (h < o.s) return 0; if (h < o.s + .2) return 1; if (h < o.e) return 2; if (h < o.e + .75) return 3; return 4; };
+// في التشغيل الفعلي المرحلة تتسجل بالزر — مش من الساعة
+const stage = o => { if (o.st != null) return o.st; if (live() || viewOff) return -1; const h = (Date.now() - dayStart(0)) / 36e5; if (h < o.s - .5) return -1; if (h < o.s) return 0; if (h < o.s + .2) return 1; if (h < o.e) return 2; if (h < o.e + .75) return 3; return 4; };
 const COL = { D11: '#475569', D06: '#d97706', D05: '#7c3aed', D03: '#dc2626' };
 const CHK = ['تأكيد هوية المريض والعملية والجهة', 'موافقة المريض موقعة', 'تحديد مكان العملية بالعلامة', 'فحص جهاز التخدير والأدوية', 'الحساسية معروفة ومراجعة', 'خطر النزيف ومتوفر دم', 'عدّ الشاش والأدوات قبل وبعد', 'المضاد الحيوي قبل الشق بساعة'];
-let sel = OPS.find(o => stage(o) >= 0 && stage(o) < 3) || OPS[0];
+const esc = s => UI.esc(s == null ? '' : s);
+const docName = id => (HD.doc(id) || {}).name || '';
 // طلبات العمليات العاجلة (من الطوارئ) — تطلع فوق لين تتجدول
 function reqs() { const Q = (AB.read().surgreq || []).filter(q => q.status === 'new');
-  document.getElementById('sreq').innerHTML = Q.map(q => `<div class="card" style="border:2px solid var(--red);margin-bottom:12px;display:flex;gap:12px;align-items:center;padding:12px 16px"><i data-lucide="siren" style="color:var(--red)"></i><div style="flex:1"><b>طلب عاجل من ${UI.esc(q.from)}: ${UI.esc(q.name)}</b><small style="display:block;color:var(--text3)">${UI.esc(q.note)} • ${AB.ago(q.at)}</small></div><button class="btn primary sm" data-sq="${q.id}"><i data-lucide="calendar-plus"></i>جدولها</button></div>`).join(''); }
+  $('sreq').innerHTML = Q.map(q => `<div class="card" style="border:2px solid var(--red);margin-bottom:12px;display:flex;gap:12px;align-items:center;padding:12px 16px"><i data-lucide="siren" style="color:var(--red)"></i><div style="flex:1"><b>طلب عاجل من ${esc(q.from)}: ${esc(q.name)}</b><small style="display:block;color:var(--text3)">${esc(q.note)} • ${AB.ago(q.at)}</small></div><button class="btn primary sm" data-sq="${q.id}"><i data-lucide="calendar-plus"></i>جدولها</button></div>`).join(''); }
 function render() { reqs();
-  const nowH = (Date.now() - base.getTime()) / 36e5, done = OPS.filter(o => stage(o) >= 3).length, live = OPS.filter(o => [1, 2].includes(stage(o)));
-  UI.kpis($('kpis'), [['scissors', 't-accent', 'عمليات اليوم', OPS.length, `${done} خلصت`], ['activity', 't-red', 'جارية توا', live.length, live.map(o => o.room).join('، ') || 'ما فيش'], ['gauge', 't-green', 'استغلال الغرف', (AB.read().seeded === 'live' ? Math.round(OPS.reduce((s, o) => s + (o.e - o.s), 0) / (4 * (H1 - H0)) * 100) + '%' : '78%'), 'الهدف 75%'], ['timer', 't-amber', 'متوسط وقت التجهيز', '22<small>دقيقة</small>', 'بين العمليتين']]);
+  const all = dayList(viewOff); OPS = all.filter(o => !o.off);
+  const offs = all.filter(o => o.off);
+  let sel = OPS.find(o => o.id === selId) || OPS.find(o => stage(o) >= 0 && stage(o) < 3) || OPS[0]; selId = sel ? sel.id : null;
+  const nowH = (Date.now() - dayStart(0)) / 36e5, done = OPS.filter(o => stage(o) >= 3).length, run = OPS.filter(o => [1, 2].includes(stage(o)));
+  UI.kpis($('kpis'), [['scissors', 't-accent', 'عمليات ' + dayName(viewOff), OPS.length, `${done} خلصت`], ['activity', 't-red', 'جارية توا', viewOff ? 0 : run.length, (!viewOff && run.map(o => o.room).join('، ')) || 'ما فيش'], ['gauge', 't-green', 'استغلال الغرف', Math.round(OPS.reduce((s, o) => s + (o.e - o.s), 0) / (ROOMS.length * (H1 - H0)) * 100) + '%', 'من 12 ساعة لكل غرفة'], ['calendar-x', 't-amber', 'ملغية أو مؤجلة', offs.length, offs.length ? 'تحت الجدول' : 'ما فيش']]);
   const pct = h => (h - H0) / (H1 - H0) * 100;
-  $('tl').innerHTML = `<div class="hrs"><span></span>${Array.from({ length: 12 }, (_, i) => `<span>${H0 + i}:00</span>`).join('')}</div>` + ['OR-1', 'OR-2', 'OR-3', 'OR-4'].map(r => `<div class="ln"><b>غرفة ${r.split('-')[1]}<small style="display:block;font-size:11.5px;color:var(--text3);font-weight:400">${{ 'OR-1': 'جراحة عامة', 'OR-2': 'عظام', 'OR-3': 'نساء وولادة', 'OR-4': 'قسطرة القلب' }[r]}</small></b><div class="tr">${OPS.filter(o => o.room === r).map(o => { const st = stage(o); return `<div class="op" data-op="${o.id}" style="right:${pct(o.s)}%;width:${pct(o.e) - pct(o.s)}%;background:${(COL[o.doc] || '#1d5fb4')};opacity:${st >= 3 ? .45 : 1};${sel.id === o.id ? 'box-shadow:0 0 0 3px #0f172a' : ''}"><b>${o.name}</b>${o.pat} • ${HD.doc(o.doc).name}</div>`; }).join('')}${nowH > H0 && nowH < H1 ? `<div class="now" style="right:${pct(nowH)}%"></div>` : ''}</div></div>`).join('');
-  $('fam').innerHTML = OPS.filter(o => stage(o) >= 0 && stage(o) < 4).concat(OPS.filter(o => stage(o) === -1).slice(0, 2)).slice(0, 6).map(o => { const st = stage(o); return `<div class="r"><span class="code">${o.code}</span><div><b style="font-size:14px">${st < 0 ? 'في الانتظار' : STAGES[st]}</b><div class="st" style="margin-top:6px">${STAGES.map((_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('')}</div></div><small style="opacity:.6">${st === 2 ? 'متوقع تخلص ' + String(Math.floor(o.e)).padStart(2, '0') + ':' + (o.e % 1 ? '30' : '00') : ''}</small></div>`; }).join('') || '<div style="opacity:.6">ما فيش عمليات توا</div>';
-  if (!sel) { $('chk').innerHTML = '<div class="card-b" style="text-align:center;color:var(--text3);padding:30px">ما فيش عمليات مجدولة اليوم — اضغط «جدولة عملية»</div>'; return UI.icons(); }
-  const n = sel.chk.length;
-  $('chk').innerHTML = `<div class="card-h"><h3><i data-lucide="clipboard-check"></i>قائمة السلامة الجراحية</h3><span class="meta">${sel.name} • ${sel.pat}</span></div><div class="card-b"><div class="bar" style="margin-bottom:8px"><i style="width:${n / CHK.length * 100}%;background:${n === CHK.length ? 'var(--green)' : 'var(--amber)'}"></i></div>${CHK.map((c, i) => `<div class="chk ${sel.chk.includes(i) ? 'on' : ''}" data-c="${i}"><i class="b">${sel.chk.includes(i) ? '<i data-lucide="check"></i>' : ''}</i>${c}</div>`).join('')}<div style="margin-top:12px;font-size:12.5px;color:${n === CHK.length ? 'var(--green)' : 'var(--amber-t)'};font-weight:600">${n === CHK.length ? '✓ القائمة كاملة — مسموح البدء' : `باقي ${CHK.length - n} بنود قبل ما تبدا العملية`}</div></div>`;
+  $('tltitle').textContent = 'جدول ' + dayName(viewOff);
+  $('tl').innerHTML = `<div class="hrs"><span></span>${Array.from({ length: 12 }, (_, i) => `<span>${H0 + i}:00</span>`).join('')}</div>` + ROOMS.map(r => `<div class="ln"><b>غرفة ${r.split('-')[1]}<small style="display:block;font-size:11.5px;color:var(--text3);font-weight:400">${{ 'OR-1': 'جراحة عامة', 'OR-2': 'عظام', 'OR-3': 'نساء وولادة', 'OR-4': 'قسطرة القلب' }[r]}</small></b><div class="tr">${OPS.filter(o => o.room === r).map(o => `<div class="op" data-op="${o.id}" style="right:${pct(o.s)}%;width:${pct(o.e) - pct(o.s)}%;background:${(COL[o.doc] || '#1d5fb4')};opacity:${stage(o) >= 3 ? .45 : 1};${selId === o.id ? 'box-shadow:0 0 0 3px #0f172a' : ''}"><b>${esc(o.name)}</b>${esc(o.pat)} • ${esc(docName(o.doc))}</div>`).join('')}${!viewOff && nowH > H0 && nowH < H1 ? `<div class="now" style="right:${pct(nowH)}%"></div>` : ''}</div></div>`).join('')
+    + offs.map(o => `<div style="font-size:12.5px;color:var(--text3);padding:6px 0 0"><s>${fm(o.s)} — ${esc(o.name)} • ${esc(o.pat)}</s> — ${esc(o.off.what)}: ${esc(o.off.why)} (${esc(o.off.by)})</div>`).join('');
+  const T = viewOff ? [] : OPS;
+  $('fam').innerHTML = T.filter(o => o.code && stage(o) >= 0 && stage(o) < 4).concat(T.filter(o => o.code && stage(o) === -1).slice(0, 2)).slice(0, 6).map(o => { const st = stage(o); return `<div class="r"><span class="code">${esc(o.code)}</span><div><b style="font-size:14px">${st < 0 ? 'في الانتظار' : STAGES[st]}</b><div class="st" style="margin-top:6px">${STAGES.map((_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('')}</div></div><small style="opacity:.6">${st === 2 ? 'متوقع تخلص ' + fm(o.e) : ''}</small></div>`; }).join('') || '<div style="opacity:.6">ما فيش عمليات توا</div>';
+  if (!sel) { $('chk').innerHTML = `<div class="card-b" style="text-align:center;color:var(--text3);padding:30px">ما فيش عمليات مجدولة ${dayName(viewOff)} — اضغط «جدولة عملية»</div>`; return UI.icons(); }
+  const chk = sel.chk || [], n = chk.length, st = stage(sel), full = n === CHK.length;
+  const times = STAGES.map((s, i) => sel.times && sel.times[i] ? `<small style="display:block;color:var(--text3)">${s}: ${UI.hm(sel.times[i].at)} — ${esc(sel.times[i].by)}</small>` : '').join('');
+  const acts = [
+    !viewOff && st < 4 ? `<button class="btn primary sm" data-next><i data-lucide="arrow-left"></i>سجّل: ${STAGES[st + 1]}</button>` : '',
+    st < 1 ? '<button class="btn sm" data-post><i data-lucide="calendar-clock"></i>أجّل</button><button class="btn sm" data-cancel><i data-lucide="x"></i>ألغِ</button>' : '',
+    sel.mrn && st >= 2 && !sel.billed ? '<button class="btn sm" data-bill><i data-lucide="receipt"></i>رسوم العملية للخزينة</button>' : '',
+  ].join('');
+  $('chk').innerHTML = `<div class="card-h"><h3><i data-lucide="clipboard-check"></i>قائمة السلامة الجراحية</h3><span class="meta">${esc(sel.name)} • ${esc(sel.pat)}</span></div><div class="card-b"><div style="font-size:12.5px;margin-bottom:8px">${fm(sel.s)}–${fm(sel.e)} • غرفة ${sel.room.split('-')[1]} • ${esc((HD.doc(sel.doc) || {}).full || '')}${sel.mrn ? ' • ملف ' + esc(sel.mrn) : ' • بدون ملف'}${sel.code ? ' • كود الأهل ' + esc(sel.code) : ''}${sel.billed ? ' • الرسوم ' + UI.money(sel.billed) + ' في الخزينة' : ''}${times}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${acts}</div><div class="bar" style="margin-bottom:8px"><i style="width:${n / CHK.length * 100}%;background:${full ? 'var(--green)' : 'var(--amber)'}"></i></div>${CHK.map((c, i) => { const w = sel.chkBy && sel.chkBy[i]; return `<div class="chk ${chk.includes(i) ? 'on' : ''}" data-c="${i}"><i class="b">${chk.includes(i) ? '<i data-lucide="check"></i>' : ''}</i><span>${c}${chk.includes(i) && w ? `<small style="display:block;color:var(--text3)">${esc(w.by)} • ${UI.hm(w.at)}</small>` : ''}</span></div>`; }).join('')}<div style="margin-top:12px;font-size:12.5px;color:${full ? 'var(--green)' : 'var(--amber-t)'};font-weight:600">${full ? '✓ القائمة كاملة — مسموح البدء' : `باقي ${CHK.length - n} بنود قبل ما تبدا العملية`}</div></div>`;
   UI.icons();
 }
+// تعديل عملية واحدة على آخر نسخة من الجدول
+function change(id, fn) { const off = viewOff, L = dayList(off), o = L.find(x => x.id === id); if (!o) return null; fn(o); saveDay(off, L); return o; }
+function addModal(pre) {
+  pre = pre || {}; const sg = HD.DOCTORS.filter(x => ['surg', 'orth', 'obg', 'card', 'ent', 'eye', 'neuro', 'dent'].includes(x.dept)), P = AB.allPatients();
+  UI.modal('calendar-plus', 't-accent', pre.from ? 'تأجيل العملية' : 'جدولة عملية', 'المنظومة تقترح أول وقت فاضي في الغرف', `<div class="grid2" style="gap:10px"><div class="field"><label>العملية</label><input class="input" id="on" data-must placeholder="مثلاً: استئصال الغدة الدرقية" value="${esc(pre.name || '')}"></div><div class="field"><label>المريض (من الملفات)</label><select class="input" id="op"><option value="">— بدون ملف (حالة طارئة) —</option>${P.map(p => `<option value="${esc(p.mrn)}" ${p.mrn === pre.mrn ? 'selected' : ''}>${esc(p.name)} — ${esc(p.mrn)}</option>`).join('')}</select><input class="input" id="opn" style="margin-top:6px" placeholder="اسم المريض لو ما عنده ملف" value="${esc(pre.mrn ? '' : pre.pat || '')}"></div><div class="field"><label>الجراح</label><select class="input" id="od">${(sg.length ? sg : HD.DOCTORS).map(x => `<option value="${x.id}" ${x.id === pre.doc ? 'selected' : ''}>${esc(x.full)}</option>`).join('')}</select></div><div class="field"><label>اليوم</label><select class="input" id="oday">${Array.from({ length: 14 }, (_, i) => `<option value="${i}" ${i === (pre.urgent ? 0 : 1) ? 'selected' : ''}>${dayName(i)}</option>`).join('')}</select></div><div class="field"><label>المدة</label><select class="input" id="odu">${[[1, 'ساعة'], [1.5, 'ساعة ونص'], [2, 'ساعتين'], [3, '3 ساعات'], [4, '4 ساعات']].map(([v, l]) => `<option value="${v}" ${v === (pre.du || 2) ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div class="field"><label>الوقت والغرفة</label><select class="input" id="oslot"></select></div></div>${pre.from ? '<div class="field"><label>سبب التأجيل</label><input class="input" id="owhy" data-must></div>' : ''}<div id="ohint" style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:13px;color:#102c5e"></div>`, '<button class="btn primary" data-opgo><i data-lucide="check"></i>احجز</button>');
+  const slots = () => { const off = +$('oday').value, du = +$('odu').value, L = dayList(off).filter(o => !o.off && o.id !== (pre.from || {}).id), out = [], nowH = (Date.now() - dayStart(0)) / 36e5;
+    for (let h = H0; h + du <= H1; h += .5) for (const r of ROOMS) { if (!off && h + .5 <= nowH) continue; if (!L.some(o => o.room === r && h < o.e + .5 && h + du + .5 > o.s)) out.push([r, h]); }
+    $('oslot').innerHTML = out.map(([r, h]) => `<option value="${r}|${h}">${fm(h)} — غرفة ${r.split('-')[1]}</option>`).join('') || '<option value="">ما فيش وقت فاضي — جرّب يوم ثاني</option>';
+    $('ohint').innerHTML = out.length ? `أول وقت فاضي: <b>${fm(out[0][1])} — غرفة ${out[0][0].split('-')[1]}</b> • بين كل عملية والثانية نص ساعة للتنظيف والتعقيم` : '⚠ الغرف كلها محجوزة في اليوم هذا'; };
+  $('oday').onchange = slots; $('odu').onchange = slots; slots();
+}
+function book() {
+  const v = $('oslot').value, name = $('on').value.trim(), mrn = $('op').value, pat = mrn ? AB.patName(AB.read(), mrn) : $('opn').value.trim(), why = $('owhy') ? $('owhy').value.trim() : '', pre = pending || {};
+  if (!name) return UI.toast('⚠ اكتب اسم العملية'); if (!pat) return UI.toast('⚠ اختار المريض أو اكتب اسمه'); if (!v) return UI.toast('⚠ ما فيش وقت فاضي'); if (pre.from && !why) return UI.toast('⚠ اكتب سبب التأجيل');
+  const [room, h] = v.split('|'), off = +$('oday').value, du = +$('odu').value, doc = $('od').value;
+  const L = dayList(off), used = new Set(L.map(o => o.code)); let code; do { code = 'A-' + (100 + Math.floor(Math.random() * 900)); } while (used.has(code));
+  const op = { id: 'OP' + Date.now().toString(36), room, s: +h, e: +h + du, name, pat, mrn: mrn || null, doc, code, chk: [], by: me(), at: Date.now() };
+  if (L.some(o => !o.off && o.id !== (pre.from || {}).id && o.room === room && op.s < o.e && op.e > o.s)) return UI.toast('⚠ الغرفة محجوزة في الوقت هذا');
+  if (pre.from) change(pre.from.id, o => { o.off = { what: 'تأجلت إلى ' + dayName(off) + ' ' + fm(op.s), why, by: me(), at: Date.now() }; });
+  const L2 = dayList(off); L2.push(op); saveDay(off, L2);
+  const when = `${dayName(off)} الساعة ${fm(op.s)}`, phone = mrn ? AB.person(AB.read(), mrn).phone : '';
+  AB.update(d => { AB.log(d, 'calendar-plus', `${pre.from ? 'تأجيل' : 'جدولة'} عملية: ${op.name} — ${op.pat} • ${when} غرفة ${room.split('-')[1]} • ${(HD.doc(doc) || {}).full || ''}`, 'or');
+    if (phone) AB.wa(d, { to: phone, name: pat, kind: 'surgery', text: `مستشفى بيروت: موعد العملية ${when}. كود متابعة الأهل في صالة الانتظار: ${code}` });
+    if (pre.sq) { const q = (d.surgreq || []).find(x => x.id === pre.sq); if (q) { q.status = 'scheduled'; q.op = op.id; } } });
+  pending = null; viewOff = off; $('vday').value = off; selId = op.id; UI.close(); render();
+  UI.toast('✓ العملية اتجدولت — كود الأهل ' + code + (phone ? '' : ' (ما فيش رقم هاتف، سلّمه للأهل)'));
+}
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-op],[data-c],[data-opgo],[data-sq],#add'); if (!t) return;
-  if (t.dataset.sq) { const q = AB.read().surgreq.find(x => x.id === t.dataset.sq); window._sq = q.id; document.getElementById('add').click(); const p = document.getElementById('op'), n = document.getElementById('on'); if (p) p.value = q.name; if (n && q.note) n.value = 'عاجل: ' + q.note; return; }
-  if (t.dataset.op) { sel = OPS.find(o => o.id === t.dataset.op); return render(); }
-  if (t.dataset.c) { const i = +t.dataset.c; sel.chk = sel.chk.includes(i) ? sel.chk.filter(x => x !== i) : sel.chk.concat(i); UI.save('hosp.or.' + AB.todayKey(), OPS); return render(); }
-  if (t.id === 'add') { const sg = HD.DOCTORS.filter(x => ['surg', 'orth', 'obg', 'card', 'ent', 'eye', 'neuro', 'dent'].includes(x.dept)); UI.modal('calendar-plus', 't-accent', 'جدولة عملية', 'المنظومة تقترح أول وقت فاضي في الغرف', `<div class="grid2" style="gap:10px"><div class="field"><label>العملية</label><input class="input" id="on" data-must placeholder="مثلاً: استئصال الغدة الدرقية"></div><div class="field"><label>المريض</label><input class="input" id="op" data-must placeholder="اسم المريض أو رقم الملف"></div><div class="field"><label>الجراح</label><select class="input" id="od">${(sg.length ? sg : HD.DOCTORS).map(x => `<option value="${x.id}">${x.full}</option>`).join('')}</select></div><div class="field"><label>اليوم</label><select class="input" id="oday"><option value="0">اليوم</option><option value="1" selected>بكرة</option><option value="2">بعد بكرة</option><option value="3">بعد 3 أيام</option></select></div><div class="field"><label>المدة</label><select class="input" id="odu"><option value="1">ساعة</option><option value="1.5">ساعة ونص</option><option value="2" selected>ساعتين</option><option value="3">3 ساعات</option><option value="4">4 ساعات</option></select></div><div class="field"><label>الوقت والغرفة</label><select class="input" id="oslot"></select></div></div><div id="ohint" style="background:var(--accent-bg);border-radius:12px;padding:10px 12px;font-size:13px;color:#102c5e"></div>`, '<button class="btn primary" data-opgo><i data-lucide="check"></i>احجز</button>');
-    const dayList = off => { const dt = new Date(base.getTime() + off * 864e5 + 12 * 36e5); return UI.load('hosp.or.' + AB.todayKey(dt.getTime()), () => off ? [] : OPS); };
-    const slots = () => { const off = +$('oday').value, du = +$('odu').value, L = dayList(off), out = [], nowH = (Date.now() - base.getTime()) / 36e5;
-      for (let h = H0; h + du <= H1; h += .5) for (const r of ['OR-1', 'OR-2', 'OR-3', 'OR-4']) { if (!off && h < nowH + 1) continue; if (!L.some(o => o.room === r && h < o.e + .5 && h + du + .5 > o.s)) out.push([r, h]); }
-      const fm = h => Math.floor(h) + ':' + (h % 1 ? '30' : '00');
-      $('oslot').innerHTML = out.map(([r, h]) => `<option value="${r}|${h}">${fm(h)} — غرفة ${r.split('-')[1]}</option>`).join('') || '<option value="">ما فيش وقت فاضي — جرّب يوم ثاني</option>';
-      $('ohint').innerHTML = out.length ? `أول وقت فاضي: <b>${fm(out[0][1])} — غرفة ${out[0][0].split('-')[1]}</b> • بين كل عملية والثانية نص ساعة للتنظيف والتعقيم` : '⚠ الغرف كلها محجوزة في اليوم هذا'; };
-    $('oday').onchange = slots; $('odu').onchange = slots; slots(); return; }
-  if ('opgo' in t.dataset) { const v = $('oslot').value; if (!v) return UI.toast('⚠ ما فيش وقت فاضي'); const [room, h] = v.split('|'), off = +$('oday').value, du = +$('odu').value, dt = new Date(base.getTime() + off * 864e5 + 12 * 36e5), key = 'hosp.or.' + AB.todayKey(dt.getTime());
-    const L = UI.load(key, () => off ? [] : OPS), op = { id: 'OP' + Date.now().toString(36), room, s: +h, e: +h + du, name: $('on').value.trim(), pat: $('op').value.trim(), doc: $('od').value, code: '', chk: [] };
-    if (L.some(o => o.room === room && op.s < o.e && op.e > o.s)) return UI.toast('⚠ الغرفة محجوزة في الوقت هذا');
-    L.push(op); UI.save(key, L); if (!off) { OPS = L; sel = op; }
-    AB.update(d => AB.log(d, 'calendar-plus', `جدولة عملية: ${op.name} — ${op.pat} • ${['اليوم', 'بكرة', 'بعد بكرة', 'بعد 3 أيام'][off]} ${Math.floor(op.s)}:${op.s % 1 ? '30' : '00'} غرفة ${room.split('-')[1]} • ${(HD.doc(op.doc) || {}).full || ''}`, 'or'));
-    if (window._sq) { const sq = window._sq; window._sq = null; AB.update(d => { const q = d.surgreq.find(x => x.id === sq); if (q) { q.status = 'scheduled'; q.op = op.id; } }); }
-    UI.close(); UI.toast('✓ العملية اتجدولت' + (off ? ' — تطلع في جدول يومها' : '')); return render(); }
+  const t = e.target.closest('[data-op],[data-c],[data-opgo],[data-sq],[data-next],[data-post],[data-cancel],[data-cancelgo],[data-bill],[data-billgo],#add'); if (!t) return;
+  const ds = t.dataset, sel = OPS.find(o => o.id === selId);
+  if (t.id === 'add') { pending = null; return addModal(); }
+  if (ds.sq) { const q = AB.read().surgreq.find(x => x.id === ds.sq); if (!q) return; pending = { sq: q.id }; addModal({ mrn: q.mrn, pat: q.name, urgent: true }); if (q.note) $('on').value = 'عاجل: ' + q.note; return; }
+  if (ds.op) { selId = ds.op; return render(); }
+  if ('opgo' in ds) return book();
+  if (!sel) return;
+  if (ds.c) { const i = +ds.c; change(sel.id, o => { o.chk = o.chk || []; o.chkBy = o.chkBy || {}; if (o.chk.includes(i)) { o.chk = o.chk.filter(x => x !== i); delete o.chkBy[i]; } else { o.chk.push(i); o.chkBy[i] = { by: me(), at: Date.now() }; } }); return render(); }
+  if ('next' in ds) { const to = stage(sel) + 1; if (to > 4) return;
+    if (to === 2 && (sel.chk || []).length < CHK.length && !confirm(`قائمة السلامة ناقصة ${CHK.length - (sel.chk || []).length} بنود. تبدا العملية على مسؤوليتك؟`)) return;
+    if (to !== 2 && !confirm(`تسجّل «${STAGES[to]}» للمريض ${sel.pat}؟`)) return;
+    const short = to === 2 ? CHK.length - (sel.chk || []).length : 0;
+    change(sel.id, o => { o.st = to; o.times = Object.assign({}, o.times, { [to]: { at: Date.now(), by: me() } }); });
+    AB.update(d => AB.log(d, 'activity', `العمليات: ${sel.name} — ${sel.pat}: ${STAGES[to]}${short ? ' (قائمة السلامة ناقصة ' + short + ')' : ''} — ${me()}`, 'or')); return render(); }
+  if ('post' in ds) { pending = { from: sel }; return addModal({ from: sel, name: sel.name, mrn: sel.mrn, pat: sel.pat, doc: sel.doc, du: sel.e - sel.s }); }
+  if ('cancel' in ds) return UI.modal('x', 't-red', 'إلغاء العملية', esc(sel.name + ' — ' + sel.pat), '<div class="field"><label>سبب الإلغاء</label><input class="input" id="cwhy"></div>', '<button class="btn primary" data-cancelgo><i data-lucide="check"></i>أكّد الإلغاء</button>');
+  if ('cancelgo' in ds) { const why = $('cwhy').value.trim(); if (!why) return UI.toast('⚠ اكتب السبب'); change(sel.id, o => { o.off = { what: 'ألغيت', why, by: me(), at: Date.now() }; });
+    AB.update(d => AB.log(d, 'x', `إلغاء عملية: ${sel.name} — ${sel.pat} • ${why} — ${me()}`, 'or')); selId = null; UI.close(); return render(); }
+  if ('bill' in ds) return UI.modal('receipt', 't-green', 'رسوم العملية', esc(sel.name + ' — ' + sel.pat), '<div class="field"><label>المبلغ (د.ل)</label><input class="input" id="bamt" type="number" min="1"></div>', '<button class="btn primary" data-billgo><i data-lucide="check"></i>ابعتها للخزينة</button>');
+  if ('billgo' in ds) { const amt = Math.round(+$('bamt').value); if (!(amt > 0)) return UI.toast('⚠ اكتب المبلغ'); const cur = dayList(viewOff).find(o => o.id === sel.id); if (!cur || cur.billed) return UI.close();
+    change(sel.id, o => { o.billed = amt; }); AB.update(d => { AB.charge(d, sel.mrn, 'عملية: ' + sel.name, amt, 'other'); }); UI.close(); render(); return UI.toast('✓ الرسوم في الخزينة'); }
 });
-setInterval(render, 30000); render();
+$('vday').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(i => `<option value="${i}">${dayName(i)}</option>`).join('');
+$('vday').onchange = () => { viewOff = +$('vday').value; selId = null; render(); };
+AB.on(render); setInterval(render, 30000); render();
 </script>
 </body>
 </html>

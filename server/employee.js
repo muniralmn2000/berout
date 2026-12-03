@@ -114,7 +114,7 @@ module.exports = function (ctx) {
       const days = {};
       for (const b of items('bookings')) if (b.doctor === doc && b.at >= start && b.at < until && !['cancelled', 'canceled', 'noshow'].includes(b.status)) { const k = dk(b.at); (days[k] = days[k] || []).push(b); }
       for (const L of Object.values(days)) { L.sort((a, b) => a.at - b.at); const left = L.filter(b => b.status !== 'done').length; out.push({ kind: 'clinic', at: L[0].at, title: `العيادة — ${L.length} ${L.length === 1 ? 'مريض' : 'مرضى'}`, sub: left < L.length ? `خلص ${L.length - left} • باقي ${left}` : 'أول موعد ' + new Date(L[0].at).toTimeString().slice(0, 5) }); }
-      for (let i = 0; i < 14; i++) { const t = start + i * 864e5; for (const o of getKv('ls:hosp.or.' + dk(t + 12 * 36e5)) || []) if (o.doc === doc) out.push({ kind: 'or', at: t + o.s * 36e5, title: 'عملية: ' + (o.name || ''), sub: `غرفة ${String(o.room || '').split('-')[1] || o.room} • ${o.pat || ''}` }); }
+      for (let i = 0; i < 14; i++) { const t = start + i * 864e5; for (const o of getKv('ls:hosp.or.' + dk(t + 12 * 36e5)) || []) if (o.doc === doc && !o.off) out.push({ kind: 'or', at: t + o.s * 36e5, title: 'عملية: ' + (o.name || ''), sub: `غرفة ${String(o.room || '').split('-')[1] || o.room} • ${o.pat || ''}` }); }
     }
     return out.sort((a, b) => a.at - b.at).slice(0, 40);
   }
