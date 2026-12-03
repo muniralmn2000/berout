@@ -104,6 +104,14 @@ function userOf(req) {
   u.pagesArr = JSON.parse(u.pages || '[]'); u.token = t;
   // تطبيق الطبيب على الموبايل: كل طبيب عنده doc.html وحدها (حساب طبيب، موظف طبيب، أو قسم العيادات)
   if (!u.pagesArr.includes('*') && !u.pagesArr.includes('doc.html') && (u.doctor_id || u.unit === 'opd' || (u.staff_id && ((HDATA.STAFF || []).find(s => s.id === u.staff_id) || {}).role === 'doctor'))) { u.pagesArr.push('doc.html'); u.pages = JSON.stringify(u.pagesArr); }
+  // موظف طبيب: مربوط بطبيبه في قائمة الأطباء (العيادة والطلبات باسمه هو بس) ويفتح العيادة • موظفة تمريض: تمريض العيادات (القياسات قبل الكشف)
+  if (u.staff_id && !u.pagesArr.includes('*')) {
+    const S = (HDATA.STAFF || []).find(s => s.id === u.staff_id) || {}, add = p => { if (!u.pagesArr.includes(p)) u.pagesArr.push(p); };
+    if (S.role === 'doctor') { if (!u.doctor_id && S.doc && (HDATA.DOCTORS || []).some(D => D.id === S.doc)) u.doctor_id = S.doc; add('clinic.html'); }
+    if (S.role === 'nurse') add('triage.html');
+    u.pages = JSON.stringify(u.pagesArr);
+  }
+  if (!u.pagesArr.includes('*') && u.unit === 'opd') { if (!u.pagesArr.includes('triage.html')) u.pagesArr.push('triage.html'); u.pages = JSON.stringify(u.pagesArr); } // قسم العيادات يشوف تمريض العيادات
   if (s.as_by) { u.as_by = s.as_by; u.must_change = 0; } // دخول تجريبي من لوحة التجارب (مدير المنظومة)
   return u;
 }

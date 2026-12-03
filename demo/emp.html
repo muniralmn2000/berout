@@ -214,12 +214,23 @@ async function punch() {
   } catch (e) { res.className = 'res bad'; res.textContent = '❌ ' + e.message; ['loc', 'selfie'].forEach(k => { const el = document.querySelector(`.ck[data-k="${k}"]`); if (el && el.classList.contains('wait')) setCk(k, 'bad'); }); }
   busy = false; btn.disabled = false; const o = D.presence.next === 'out'; $('punchT').textContent = o ? 'بصمة انصراف' : 'بصمة حضور';
 }
+// شاشة الشغل: الطبيب ← تطبيق الطبيب والعيادة • التمريض ← تمريض العيادات (حسب صلاحيات الحساب)
+let MEP = [];
+fetch('/api/me').then(r => r.json()).then(j => { MEP = j.pages || []; if (MEP.some(p => ['doc.html', 'triage.html'].includes(p)) && typeof render === 'function' && D) render(); }).catch(() => {});
+function workCard() {
+  const L = [];
+  if (MEP.includes('doc.html')) L.push(['doc.html', 'stethoscope', 'تطبيق الطبيب', 'مرضى اليوم، النتائج، ومواعيدك']);
+  if (MEP.includes('clinic.html')) L.push(['clinic.html', 'clipboard-pen', 'العيادة', 'استقبل المريض بالـ QR، الكشف والوصفة']);
+  if (MEP.includes('triage.html')) L.push(['triage.html', 'heart-pulse', 'تمريض العيادات', 'سجّل قياسات المرضى قبل الكشف']);
+  if (!L.length) return '';
+  return `<div style="display:grid;grid-template-columns:repeat(${Math.min(L.length, 2)},1fr);gap:10px;margin-bottom:12px">${L.map(([h, ic, t, s]) => `<a href="${h}" style="display:flex;gap:10px;align-items:center;background:linear-gradient(135deg,#0a1f44,#1d5fb4);color:#fff;border-radius:18px;padding:14px;text-decoration:none"><i data-lucide="${ic}"></i><span><b style="display:block;font-size:14.5px">${t}</b><small style="opacity:.85;font-size:11.5px">${s}</small></span></a>`).join('')}</div>`;
+}
 function render() {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
   const P = D.payslip, M = D.presence.month, R = D.requests;
   if (V === 'home') {
     const punches = (M.days || []).reduce((n, x) => n + (x.in ? 1 : 0) + (x.out ? 1 : 0), 0);
-    $('view').innerHTML = pushCard() + alertsCard() + salaryCard() + statusCard() + noticesCard() + `<div class="tiles">
+    $('view').innerHTML = workCard() + pushCard() + alertsCard() + salaryCard() + statusCard() + noticesCard() + `<div class="tiles">
       <button class="tile" data-go="att"><i class="t-b"><i data-lucide="fingerprint"></i></i><b>${punches}</b><small>بصمة هذا الشهر (حضور وانصراف)</small></button>
       <button class="tile" data-go="pay"><i class="t-r"><i data-lucide="trending-down"></i></i><b>${P ? money(P.dsum) : '—'}</b><small>خصومات الشهر</small></button>
       <button class="tile" data-go="pay"><i class="t-g"><i data-lucide="wallet"></i></i><b>${P ? money(P.net) : '—'}</b><small>صافي راتب ${P ? esc(P.month) : ''}</small></button>
