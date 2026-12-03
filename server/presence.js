@@ -23,7 +23,8 @@ module.exports = function (ctx) {
     shifts: [{ id: 'm', name: 'صباحي', start: '08:00', end: '15:00' }, { id: 'e', name: 'مسائي', start: '15:00', end: '22:00' }, { id: 'n', name: 'ليلي', start: '22:00', end: '08:00' }],
     defShift: 'm', defDays: [0, 1, 2, 3, 4, 6], grace: 10, otMin: 30, earlyGrace: 5,
   };
-  const cfg = () => { const c = Object.assign({}, DEF, getS('presence', {})); return c; };
+  // السحابة خلف Caddy: عنوان الموظف الحقيقي من X-Forwarded-For (باش شرط «شبكة المستشفى» يخدم على IP المستشفى العام)
+  const cfg = () => { const c = Object.assign({}, DEF, getS('presence', {})); if (process.env.TRUST_PROXY === '1') c.trustProxy = true; return c; };
   if (!getS('presence')) setS('presence', DEF);
 
   const staff = id => (HD.STAFF || []).find(s => s.id === id);

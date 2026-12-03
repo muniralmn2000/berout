@@ -322,6 +322,8 @@ function notifyEmp(to, from, text, kind) {
     PUSH.toUsers(ids, data);
   } catch (e) { console.error('notifyEmp', e.message); }
 }
+/* السحابة: الرابط العام من البيئة (PUBLIC_URL=https://app.example.com) — يستعمل في الـ QR والروابط والتطبيق */
+if (process.env.PUBLIC_URL && /^https:\/\//.test(process.env.PUBLIC_URL) && meta('public_url') !== process.env.PUBLIC_URL.replace(/\/+$/, '')) meta('public_url', process.env.PUBLIC_URL.replace(/\/+$/, ''));
 /* المراسلات الداخلية بين الأقسام */
 const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
 const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
@@ -446,7 +448,7 @@ const handler = async (req, res) => {
       db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip) VALUES(?,?,?,?,?)').run(token, user.id, Date.now(), Date.now() + SESSION_H * 36e5, ip);
       db.prepare('UPDATE users SET last_login=? WHERE id=?').run(Date.now(), user.id);
       audit(user, 'login', '', '', req);
-      return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}` });
+      return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${SESSION_H * 3600}` });
     }
     /* رابط فتح المنظومة من الموبايل (الرابط الآمن على شبكة المستشفى أو الرابط العام) — لصفحة تنزيل التطبيق */
     if (p === '/api/pub/app') return send(res, 200, { base: appBase(), http: DOCS.base(), secure: !!req.socket.encrypted, cert: fs.existsSync(path.join(DATA, 'certs', 'ca.crt')) && !meta('public_url') });
@@ -460,7 +462,7 @@ const handler = async (req, res) => {
       const token = crypto.randomBytes(32).toString('hex'), days = 30;
       db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip) VALUES(?,?,?,?,?)').run(token, r.user.id, Date.now(), Date.now() + days * 864e5, ip);
       db.prepare('UPDATE users SET last_login=? WHERE id=?').run(Date.now(), r.user.id); audit(r.user, 'patient-login', 'patients', r.user.patient_mrn, req);
-      return send(res, 200, { ok: true, home: 'patient.html' }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${days * 86400}` });
+      return send(res, 200, { ok: true, home: 'patient.html' }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${days * 86400}` });
     }
     const me = userOf(req);
     if (p === '/api/logout') { if (me) { db.prepare('DELETE FROM sessions WHERE token=?').run(me.token); audit(me, 'logout', '', '', req); } return send(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' }); }
@@ -497,7 +499,7 @@ const handler = async (req, res) => {
       const ok = s && s.expires > Date.now() && db.prepare('SELECT admin FROM users WHERE id=?').get(s.user_id);
       if (me.as_by) db.prepare('DELETE FROM sessions WHERE token=?').run(me.token);
       if (!ok || !ok.admin) return send(res, 200, { go: testingOn() ? '/testing.html' : '/login.html' }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
-      return send(res, 200, { go: '/testing.html' }, { 'Set-Cookie': [`sid=${back}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}`, 'sid_back=; Path=/; Max-Age=0'] });
+      return send(res, 200, { go: '/testing.html' }, { 'Set-Cookie': [`sid=${back}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${SESSION_H * 3600}`, 'sid_back=; Path=/; Max-Age=0'] });
     }
     if (p === '/api/test/list') {
       if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'لوحة التجارب للحساب الأعلى بس' });
@@ -513,7 +515,7 @@ const handler = async (req, res) => {
       db.prepare('INSERT INTO sessions(token,user_id,created,expires,ip,as_by) VALUES(?,?,?,?,?,?)').run(token, t.id, Date.now(), Date.now() + 4 * 36e5, ipOf(req), me.username);
       audit(me, 'impersonate', 'users', 'دخول تجريبي كـ ' + t.username, req);
       const page = String(b.page || '').replace(/[^\w.?=&-]/g, '') || t.home;
-      return send(res, 200, { go: '/' + page }, { 'Set-Cookie': [`sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${4 * 3600}`, `sid_back=${me.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_H * 3600}`] });
+      return send(res, 200, { go: '/' + page }, { 'Set-Cookie': [`sid=${token}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${4 * 3600}`, `sid_back=${me.token}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${SESSION_H * 3600}`] });
     }
     if (p === '/api/admin/testing' && req.method === 'POST') {
       if (!me.admin || me.as_by || me.must_change) return send(res, 403, { error: 'للحساب الأعلى بس' });
@@ -946,7 +948,7 @@ if (fs.existsSync(path.join(CERT, 'server.key')) && fs.existsSync(path.join(CERT
   try { require('https').createServer({ key: fs.readFileSync(path.join(CERT, 'server.key')), cert: fs.readFileSync(path.join(CERT, 'server.crt')) }, handler).on('error', e => console.error('https', e.message)).listen(HTTPS_PORT, '0.0.0.0', () => console.log('  الرابط الآمن (للموبايل): https://<IP>:' + HTTPS_PORT)); } catch (e) { console.error('https', e.message); }
 }
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('المنظومة شغالة من قبل — افتح http://localhost:' + PORT); process.exit(0); } throw e; });
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, process.env.HOST || '0.0.0.0', () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
   console.log('\n  منظومة مستشفى بيروت شغالة ✓');
   console.log('  على هذا الجهاز:      http://localhost:' + PORT);
