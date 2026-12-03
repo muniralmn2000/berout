@@ -27,7 +27,38 @@ module.exports = function (ctx) {
   if (!getS('presence')) setS('presence', DEF);
 
   const staff = id => (HD.STAFF || []).find(s => s.id === id);
-  const sched = id => { const c = cfg(), r = db.prepare('SELECT v FROM presence_sched WHERE staff_id=?').get(id), v = r ? JSON.parse(r.v) : {}; const sh = c.shifts.find(s => s.id === (v.shift || c.defShift)) || c.shifts[0]; return { shift: sh.id, name: sh.name, start: v.start || sh.start, end: v.end || sh.end, days: v.days || c.defDays, grace: v.grace != null ? v.grace : c.grace }; };
+  db.exec('CREATE TABLE IF NOT EXISTS roster(staff_id TEXT, day TEXT, shift TEXT, by TEXT, at INTEGER, PRIMARY KEY(staff_id, day))');
+  const rosterOn = (id, k) => (db.prepare('SELECT shift FROM roster WHERE staff_id=? AND day=?').get(id, k) || {}).shift || null;
+  /* الجدول ليوم معيّن: الأسبوعي الثابت، ولو فيه مناوبة مكتوبة لليوم هذا في جدول المناوبات تغلبه (وردية ثانية أو راحة) */
+  const sched = (id, t = Date.now()) => { const c = cfg(), r = db.prepare('SELECT v FROM presence_sched WHERE staff_id=?').get(id), v = r ? JSON.parse(r.v) : {}; let sh = c.shifts.find(s => s.id === (v.shift || c.defShift)) || c.shifts[0];
+    const o = { shift: sh.id, name: sh.name, start: v.start || sh.start, end: v.end || sh.end, days: (v.days || c.defDays).slice(), grace: v.grace != null ? v.grace : c.grace };
+    const R = rosterOn(id, ymd(t)), wd = new Date(t).getDay();
+    if (R === 'off') { o.days = o.days.filter(x => x !== wd); o.roster = 'off'; }
+    else if (R) { const x = c.shifts.find(s => s.id === R); if (x) { Object.assign(o, { shift: x.id, name: x.name, start: x.start, end: x.end }); if (!o.days.includes(wd)) o.days.push(wd); o.roster = x.id; } }
+    return o; };
+  /* جدول المناوبات لشهر: الأيام، والموظفين، والخانات المكتوبة */
+  function roster(month) {
+    const [y, m] = String(month || '').split('-').map(Number), Y = y || new Date().getFullYear(), M = m || new Date().getMonth() + 1, n = new Date(Y, M, 0).getDate();
+    const days = Array.from({ length: n }, (_, i) => Y + '-' + String(M).padStart(2, '0') + '-' + String(i + 1).padStart(2, '0'));
+    const cells = {}; for (const r of db.prepare('SELECT staff_id, day, shift FROM roster WHERE day BETWEEN ? AND ?').all(days[0], days[n - 1])) (cells[r.staff_id] = cells[r.staff_id] || {})[r.day] = r.shift;
+    return { month: Y + '-' + String(M).padStart(2, '0'), days, shifts: cfg().shifts, cells, staff: (HD.STAFF || []).map(S => { const b = sched(S.id, 0); return { id: S.id, name: S.name, dept: S.dept || '', base: { shift: b.shift, days: b.days } }; }) };
+  }
+  function saveRoster(b, by) {
+    const ok = new Set(cfg().shifts.map(x => x.id).concat('off')), changed = new Set(), up = db.prepare('INSERT INTO roster(staff_id,day,shift,by,at) VALUES(?,?,?,?,?) ON CONFLICT(staff_id,day) DO UPDATE SET shift=excluded.shift, by=excluded.by, at=excluded.at'), del = db.prepare('DELETE FROM roster WHERE staff_id=? AND day=?');
+    for (const [id, D] of Object.entries(b.cells || {})) { if (!staff(id)) continue; for (const [day, v] of Object.entries(D || {})) { if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue; if (!v) del.run(id, day); else if (ok.has(v)) up.run(id, day, v, by.username, Date.now()); else continue; changed.add(id); } }
+    if (changed.size) { refresh([...changed]); audit(by, 'roster', 'presence', changed.size + ' موظف'); }
+    return { ok: true, changed: [...changed] };
+  }
+  /* تبديل مناوبة بين موظفين في يوم (بعد موافقة شؤون العاملين) */
+  function swap(a, b, day, by) {
+    const t = new Date(day + 'T12:00:00').getTime(); if (!staff(a) || !staff(b) || !(t > 0)) return { error: 'بيانات التبديل ناقصة' };
+    const eff = id => { const x = sched(id, t); return x.days.includes(new Date(t).getDay()) ? x.shift : 'off'; }, sa = eff(a), sb = eff(b);
+    const up = db.prepare('INSERT INTO roster(staff_id,day,shift,by,at) VALUES(?,?,?,?,?) ON CONFLICT(staff_id,day) DO UPDATE SET shift=excluded.shift, by=excluded.by, at=excluded.at');
+    up.run(a, day, sb, by.username || '', Date.now()); up.run(b, day, sa, by.username || '', Date.now()); refresh([a, b]); audit(by, 'roster-swap', 'presence', a + '↔' + b + ' ' + day);
+    return { ok: true, a: sb, b: sa };
+  }
+  /* الأسبوع الجاي لموظف (تطبيق الموظف) */
+  const week = id => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); const t = d.getTime() + i * 864e5, x = sched(id, t), on = x.days.includes(new Date(t).getDay()); return { t, on, name: x.name, start: x.start, end: x.end, roster: x.roster || null }; });
   const hm = s => { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
   const dayStart = t => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
   const dayKey = t => { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
@@ -61,7 +92,7 @@ module.exports = function (ctx) {
      o.fp = موظف بالبصمة بس (ما عندهش حساب حضور بالموقع): اليوم اللي ما بصمش فيه يطلع 'nodata' مش غياب
      o.leaves = إجازاته المعتمدة (لو ما تبعتتش تنقرا من قاعدة البيانات) */
   function dayReport(id, d0, now = Date.now(), o = {}) {
-    const sc = sched(id), w = shiftWin(sc, d0), wd = new Date(d0).getDay(), scheduled = sc.days.includes(wd);
+    const sc = sched(id, d0), w = shiftWin(sc, d0), wd = new Date(d0).getDay(), scheduled = sc.days.includes(wd);
     const fp = o.fp != null ? o.fp : !isEnrolled(id);
     const ev = db.prepare('SELECT kind, at FROM presence_events WHERE staff_id=? AND ok=1 AND at BETWEEN ? AND ? ORDER BY at').all(id, w.from, w.to);
     const raw = rawPunches(id, w.from, w.to);
@@ -120,7 +151,7 @@ module.exports = function (ctx) {
   function syncLeaveAtt(leaves, now = Date.now()) {
     const att = getKv('att') || {}, k = dayKey(now), d0 = dayStart(now); let ch = false;
     for (const S of HD.STAFF || []) {
-      const a = att[S.id], lv0 = leaveOn(leaves[S.id], d0), lv = lv0 && sched(S.id).days.includes(new Date(d0).getDay()) ? lv0 : null;
+      const a = att[S.id], lv0 = leaveOn(leaves[S.id], d0), lv = lv0 && sched(S.id, d0).days.includes(new Date(d0).getDay()) ? lv0 : null;
       if (lv && (!a || a.day !== k)) { att[S.id] = { day: k, status: 'leave', why: lv.why, auto: 1 }; ch = true; }
       else if (lv && a.auto && a.status === 'leave' && a.why !== lv.why) { a.why = lv.why; ch = true; }
       else if (!lv && a && a.auto && a.status === 'leave') { delete att[S.id]; ch = true; }
@@ -281,7 +312,7 @@ module.exports = function (ctx) {
     const [y, m, dd] = String(d).split('-').map(Number), d0 = new Date(y, m - 1, dd).getTime(), now = Date.now();
     return enrolled().map(id => { const S = staff(id) || {}, sc = sched(id); return Object.assign({ id, name: S.name || id, dept: S.dept || '', shiftName: sc.name }, dayReport(id, d0, now)); });
   }
-  const api = { publishDuty, dayAll, cfg, saveCfg, punch, me, board, events, selfiePath, devices, decide, setSched, sched, makeAccounts, resetEmp, accounts, monthOf, clientIp, refresh, leavesOf };
+  const api = { roster, saveRoster, swap, week, publishDuty, dayAll, cfg, saveCfg, punch, me, board, events, selfiePath, devices, decide, setSched, sched, makeAccounts, resetEmp, accounts, monthOf, clientIp, refresh, leavesOf };
   // employee.js و integrations.js يوصلوا للنسخة الشغالة من هنا (require('./presence.js').current) باش يحدّثوا سجل الحضور
   module.exports.current = api;
   return api;

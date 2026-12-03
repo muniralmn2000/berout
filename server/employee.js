@@ -8,8 +8,9 @@ module.exports = function (ctx) {
   db.exec(`CREATE TABLE IF NOT EXISTS emp_requests(id INTEGER PRIMARY KEY, staff_id TEXT, user_id INTEGER, type TEXT, subject TEXT, text TEXT, d_from TEXT, d_to TEXT, amount REAL, status TEXT DEFAULT 'new', reply TEXT, replied_by TEXT, replied_at INTEGER, at INTEGER);
   CREATE INDEX IF NOT EXISTS er_staff ON emp_requests(staff_id, at);`);
   try { db.exec('ALTER TABLE emp_requests ADD COLUMN ltype TEXT'); } catch (e) {}
+  try { db.exec('ALTER TABLE emp_requests ADD COLUMN with_id TEXT'); } catch (e) {} // تبديل مناوبة: الزميل
   const LTYPES = { annual: 'إجازة سنوية', sick: 'إجازة مرضية', unpaid: 'إجازة بدون راتب', maternity: 'إجازة أمومة', emergency: 'إجازة طارئة' };
-  const TYPES = { complaint: 'شكوى', leave: 'طلب إجازة', advance: 'طلب سلفة', salary: 'استفسار عن الراتب', certificate: 'طلب شهادة عمل', other: 'طلب آخر' };
+  const TYPES = { complaint: 'شكوى', leave: 'طلب إجازة', advance: 'طلب سلفة', swap: 'تبديل مناوبة', salary: 'استفسار عن الراتب', certificate: 'طلب شهادة عمل', other: 'طلب آخر' };
   const STATUS = { new: 'جديد', review: 'قيد المراجعة', approved: 'مقبول', rejected: 'مرفوض', done: 'تم' };
 
   /* محرك الرواتب نفسه (js/hr.js) يشتغل هنا في بيئة معزولة */
@@ -39,13 +40,16 @@ module.exports = function (ctx) {
   const clean = (s, n) => String(s || '').trim().slice(0, n);
   function create(u, b) {
     const type = TYPES[b.type] ? b.type : 'other', ltype = type === 'leave' ? (LTYPES[b.ltype] ? b.ltype : 'annual') : null, subject = clean(b.subject, 120) || (ltype ? LTYPES[ltype] : TYPES[type]), text = clean(b.text, 2000);
-    if (!text && type !== 'certificate' && type !== 'leave') return { error: 'اكتب التفاصيل' };
+    if (!text && type !== 'certificate' && type !== 'leave' && type !== 'swap') return { error: 'اكتب التفاصيل' };
     const okDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null;
     const from = type === 'leave' ? okDate(b.from) : null, to = type === 'leave' ? okDate(b.to) : null;
     if (type === 'leave' && (!from || !to || to < from)) return { error: 'حدد تاريخ بداية ونهاية الإجازة' };
     const amount = type === 'advance' ? Math.max(0, Math.min(100000, +b.amount || 0)) : null;
+    let withId = null, swapDay = null;
+    if (type === 'swap') { withId = staff(String(b.with || '')) ? String(b.with) : null; swapDay = okDate(b.day); if (!withId || withId === u.staff_id) return { error: 'اختار الزميل اللي تبدّل معاه' }; if (!swapDay) return { error: 'اختار يوم المناوبة' }; }
     if (type === 'advance' && !amount) return { error: 'حدد مبلغ السلفة' };
-    const r = db.prepare('INSERT INTO emp_requests(staff_id,user_id,type,subject,text,d_from,d_to,amount,status,at,ltype) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(u.staff_id, u.id, type, subject, text, from, to, amount, 'new', Date.now(), ltype);
+    const subj = type === 'swap' ? 'تبديل مناوبة ' + swapDay + ' مع ' + ((staff(withId) || {}).name || withId) : subject;
+    const r = db.prepare('INSERT INTO emp_requests(staff_id,user_id,type,subject,text,d_from,d_to,amount,status,at,ltype,with_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(u.staff_id, u.id, type, subj, text, type === 'swap' ? swapDay : from, type === 'swap' ? swapDay : to, amount, 'new', Date.now(), ltype, withId);
     const S = staff(u.staff_id) || {};
     log(type === 'complaint' ? 'message-square-warning' : 'inbox', `${TYPES[type]} جديد من ${S.name || u.name}: ${subject}`, 'hr');
     return { ok: true, id: r.lastInsertRowid };
@@ -66,6 +70,11 @@ module.exports = function (ctx) {
         list.push({ id, amount: +r.amount, months: n, start: nx.getFullYear() + '-' + (nx.getMonth() + 1), note: r.subject || 'سلفة', by: by.name || by.username, at: Date.now() }); }
       L[r.staff_id] = list; ctx.ops([{ c: 'loans', op: 'set', v: L }]);
       log('hand-coins', OK.includes(st) ? `سلفة ${r.amount} د.ل لـ ${(staff(r.staff_id) || {}).name || r.staff_id} — تنخصم على ${Math.max(1, Math.min(24, +b.months || 3))} أشهر` : `إلغاء سلفة ${(staff(r.staff_id) || {}).name || r.staff_id}`, 'hr');
+    }
+    // تبديل مناوبة اتقبل: المناوبتين يتبدلوا في جدول المناوبات، والاثنين يوصلهم إشعار
+    if (r.type === 'swap' && OK.includes(st) && !OK.includes(r.status) && r.with_id && ctx.PRES && ctx.PRES.swap) {
+      const x = ctx.PRES.swap(r.staff_id, r.with_id, r.d_from, by);
+      if (!x.error) { const A = (staff(r.staff_id) || {}).name || r.staff_id, Bn = (staff(r.with_id) || {}).name || r.with_id; msgSend('hr', by.name || 'شؤون العاملين', r.with_id, `مناوبتك يوم ${r.d_from} اتبدلت مع ${A} 🔄`, true, 'notice'); log('repeat', `تبديل مناوبة ${r.d_from}: ${A} ↔ ${Bn}`, 'hr'); }
     }
     if (r.type === 'leave' && OK.includes(st) !== OK.includes(r.status)) {
       const S = staff(r.staff_id) || {};

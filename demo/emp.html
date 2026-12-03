@@ -137,6 +137,7 @@ function statusCard() {
     ${D.presence.device === 'pending' ? '<div class="warn">الموبايل هذا جديد — بانتظار موافقة شؤون العاملين.</div>' : ''}</div>`;
 }
 function weekCard() {
+  if (D.week) return `<div class="card"><h3><i data-lucide="calendar-clock"></i>جدول دوامي — الأسبوع الجاي</h3><div class="week">${D.week.map((w, i) => { const x = new Date(w.t); return `<div class="${w.on ? 'on' : 'off'} ${i === 0 ? 'td' : ''}" ${w.roster && w.roster !== 'off' && w.on ? 'style="background:#efeafd"' : ''}>${DAYS[x.getDay()].replace('ال', '')}<b>${x.getDate()}/${x.getMonth() + 1}</b>${w.on ? esc(w.name) + '<br>' + w.start + '–' + w.end : 'راحة'}</div>`; }).join('')}</div><button class="btn sec" data-new="swap" style="margin-top:10px"><i data-lucide="repeat"></i>طلب تبديل مناوبة مع زميل</button></div>`;
   const sc = D.presence.sched, today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() + i * 864e5));
   return `<div class="card"><h3><i data-lucide="calendar-clock"></i>جدول دوامي — الأسبوع الجاي</h3><div class="week">${days.map((x, i) => { const on = sc.days.includes(x.getDay()); return `<div class="${on ? 'on' : 'off'} ${i === 0 ? 'td' : ''}">${DAYS[x.getDay()].replace('ال', '')}<b>${x.getDate()}/${x.getMonth() + 1}</b>${on ? sc.start + '<br>' + sc.end : 'راحة'}</div>`; }).join('')}</div>
@@ -297,6 +298,7 @@ function newReq(type) {
   $('sheetIn').innerHTML = `<h3>طلب أو شكوى جديدة</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-t="${k}" class="${k === RT ? 'on' : ''}">${v}</button>`).join('')}</div>
     <label>العنوان</label><input class="inp" id="rs" placeholder="${RT === 'complaint' ? 'مثلاً: مشكلة في جدول المناوبات' : T[RT]}">
     ${RT === 'leave' ? '<label>نوع الإجازة</label><select class="inp" id="rlt">' + Object.entries(D.ltypes || { annual: 'إجازة سنوية' }).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('') + '</select><p class="muted" style="font-size:12px;margin-top:4px">السنوية والطارئة من رصيدك • المرضية: سلّم الشهادة الطبية لشؤون العاملين • بدون راتب: تنخصم أيامها</p><label>من تاريخ</label><input class="inp" type="date" id="rf"><label>لين تاريخ</label><input class="inp" type="date" id="rt">' : ''}
+    ${RT === 'swap' ? '<label>يوم المناوبة</label><input class="inp" type="date" id="rd"><label>الزميل اللي تبدّل معاه</label><select class="inp" id="rw"><option value="">— اختار —</option>' + (D.colleagues || []).map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + (c.dept ? ' — ' + esc(c.dept) : '') + '</option>').join('') + '</select><p class="muted" style="font-size:12px;margin-top:4px">اتفق مع زميلك الأول — لما شؤون العاملين يوافقوا، المناوبتين يتبدلوا في الجدول وانتوا الاثنين يوصلكم إشعار</p>' : ''}
     ${RT === 'advance' ? '<label>المبلغ (د.ل)</label><input class="inp" type="number" id="ra" min="1" inputmode="numeric">' : ''}
     <label>التفاصيل</label><textarea class="inp" id="rx" placeholder="${RT === 'complaint' ? 'اكتب الشكوى بالتفصيل — تروح لشؤون العاملين مباشرة' : 'اكتب التفاصيل'}"></textarea>
     <p class="err" id="re"></p><button class="btn" id="rsend" style="margin-top:12px"><i data-lucide="send"></i>إرسال</button><button class="btn sec" id="rcancel" style="margin-top:8px">إلغاء</button>`;
@@ -312,7 +314,7 @@ document.addEventListener('click', async e => {
   if (b.id === 'rcancel') return $('sheet').classList.remove('open');
   if (b.id === 'rsend') {
     b.disabled = true;
-    const r = await fetch('/api/emp/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: RT, ltype: ($('rlt') || {}).value, subject: $('rs').value, text: $('rx').value, from: ($('rf') || {}).value, to: ($('rt') || {}).value, amount: ($('ra') || {}).value }) });
+    const r = await fetch('/api/emp/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: RT, day: ($('rd') || {}).value, with: ($('rw') || {}).value, ltype: ($('rlt') || {}).value, subject: $('rs').value, text: $('rx').value, from: ($('rf') || {}).value, to: ($('rt') || {}).value, amount: ($('ra') || {}).value }) });
     const j = await r.json(); b.disabled = false;
     if (j.error) { $('re').textContent = j.error; return; }
     $('sheet').classList.remove('open'); toast('✓ انبعت لشؤون العاملين'); V = 'req'; return load();

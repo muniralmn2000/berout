@@ -35,7 +35,7 @@
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>الحضور والانصراف بالموقع</h1><p>الموظف يسجّل من موبايله: الموقع داخل المستشفى + شبكة المستشفى + جهازه المعتمد + سيلفي. والتأخير والغياب والإضافي ينزلوا في الرواتب وحدهم.</p></div>
       <div class="end"><div class="seg" id="tab">
-        <button data-v="now" class="on">الآن</button><button data-v="log">سجل موظف</button><button data-v="att">المحاولات والسيلفي</button><button data-v="dev">الأجهزة <em id="pd"></em></button><button data-v="sch">الدوام</button><button data-v="req">طلبات الموظفين <em id="rqc"></em></button><button data-v="msg">رسائل الموظفين <em id="mgc"></em></button><button data-v="acc">حسابات الموظفين</button><button data-v="set">الإعدادات</button>
+        <button data-v="now" class="on">الآن</button><button data-v="log">سجل موظف</button><button data-v="att">المحاولات والسيلفي</button><button data-v="dev">الأجهزة <em id="pd"></em></button><button data-v="sch">الدوام</button><button data-v="rost">المناوبات</button><button data-v="req">طلبات الموظفين <em id="rqc"></em></button><button data-v="msg">رسائل الموظفين <em id="mgc"></em></button><button data-v="acc">حسابات الموظفين</button><button data-v="set">الإعدادات</button>
       </div></div></header>
     <section class="kpis" id="kpis"></section>
     <div id="view"></div>
@@ -97,6 +97,24 @@ async function render() {
       <div style="overflow:auto;max-height:70vh"><table class="tb"><tr><th><input type="checkbox" id="all"></th><th>الموظف</th><th>القسم</th><th>الوردية</th><th>أيام الدوام</th><th></th></tr>${B.staff.map(s => `<tr><td><input type="checkbox" class="pick" value="${s.id}"></td><td><b>${esc(s.name)}</b>${s.enrolled ? '' : ' <small style="color:#8a9bb5">(ما عندهش حساب)</small>'}</td><td>${esc(s.dept)}</td>
         <td><select class="input" data-sh="${s.id}" style="height:36px">${C.shifts.map(x => `<option value="${x.id}" ${x.id === s.sched.shift ? 'selected' : ''}>${esc(x.name)} ${x.start}–${x.end}</option>`).join('')}</select></td>
         <td><div class="days">${[6, 0, 1, 2, 3, 4, 5].map(d => `<label><input type="checkbox" data-day="${s.id}" value="${d}" ${s.sched.days.includes(d) ? 'checked' : ''}>${DAYS[d].replace('ال', '')}</label>`).join('')}</div></td><td><button class="btn sm ok" data-save="${s.id}">حفظ</button></td></tr>`).join('')}</table></div></div>`;
+  } else if (V === 'rost') {
+    const RM = window.__RM = window.__RM || (() => { const x = new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); })();
+    if (!window.__RS || window.__RS.month !== RM) { window.__RS = await api('roster?month=' + RM); window.__RC = JSON.parse(JSON.stringify(window.__RS.cells)); }
+    const RS = window.__RS, RC = window.__RC, SH = Object.fromEntries(RS.shifts.map(x => [x.id, x])), DF = window.__RD || '', ST = RS.staff.filter(s => !DF || s.dept === DF);
+    const LET = { m: 'ص', e: 'م', n: 'ل', off: '✕' }, COL = { m: '#e6f4ea', e: '#fff4e0', n: '#e8e6fb', off: '#f1f3f6' };
+    const eff = (s, day) => { const v = (RC[s.id] || {})[day]; if (v) return { v, set: true }; const wd = new Date(day + 'T12:00:00').getDay(); return { v: s.base.days.includes(wd) ? s.base.shift : 'off', set: false }; };
+    const mo = k => { const [y, m] = k.split('-').map(Number), d = new Date(y, m - 1 + 0, 1); return d.toLocaleDateString('ar-LY', { month: 'long', year: 'numeric' }); };
+    const nx = d => { const [y, m] = RM.split('-').map(Number), x = new Date(y, m - 1 + d, 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
+    const depts = [...new Set(RS.staff.map(s => s.dept).filter(Boolean))], dirty = JSON.stringify(RC) !== JSON.stringify(RS.cells);
+    $('view').innerHTML = `<div class="card"><div class="card-h"><h3><i data-lucide="calendar-range"></i>جدول المناوبات — ${mo(RM)}</h3><div class="tools end" style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn sm" data-rs="prev">‹ الشهر اللي فات</button><button class="btn sm" data-rs="next">الشهر الجاي ›</button>
+      <select class="input" id="rDept" style="height:36px"><option value="">كل الأقسام</option>${depts.map(d => `<option ${d === DF ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+      <button class="btn sm" data-rs="auto" title="كل موظف: يومين صباحي، يومين مسائي، يومين ليلي، يومين راحة — بالدور">🔁 تناوب تلقائي</button><button class="btn sm" data-rs="clear">تفريغ</button>
+      <label style="display:flex;gap:4px;align-items:center;font-size:12.5px"><input type="checkbox" id="rNot" checked> بلّغ الموظفين</label><button class="btn ok sm" data-rs="save" ${dirty ? '' : 'disabled'}>💾 حفظ${dirty ? ' *' : ''}</button></div></div>
+      <p style="font-size:12.5px;color:#6b7d99;margin:0 0 8px">اضغط على أي خانة باش تبدّلها: ${RS.shifts.map(x => `<b style="background:${COL[x.id] || '#eee'};padding:1px 6px;border-radius:6px">${LET[x.id] || x.name[0]}</b> ${esc(x.name)} ${x.start}–${x.end}`).join(' • ')} • <b style="background:#f1f3f6;padding:1px 6px;border-radius:6px">✕</b> راحة • الخانة الباهتة = الجدول الأسبوعي الثابت</p>
+      <div style="overflow:auto;max-height:64vh"><table class="tb" style="font-size:12px;border-collapse:separate;border-spacing:2px"><tr><th style="position:sticky;right:0;background:#fff;z-index:1;min-width:150px">الموظف</th>${RS.days.map(d => { const x = new Date(d + 'T12:00:00'); return `<th style="padding:2px;min-width:26px;text-align:center;${x.getDay() === 5 ? 'color:#e5484d' : ''}">${x.getDate()}<br><span style="font-weight:400;color:#8a9bb5">${'حنثرخجس'[x.getDay()]}</span></th>`; }).join('')}</tr>
+        ${ST.map(s => `<tr><td style="position:sticky;right:0;background:#fff;z-index:1"><b>${esc(s.name)}</b><br><small style="color:#8a9bb5">${esc(s.dept)}</small></td>${RS.days.map(d => { const e = eff(s, d); return `<td data-rc="${s.id}|${d}" style="cursor:pointer;text-align:center;padding:5px 0;border-radius:6px;background:${COL[e.v] || '#eee'};${e.set ? 'font-weight:700;box-shadow:inset 0 0 0 1.5px #1d5fb4' : 'opacity:.55'}">${LET[e.v] || (SH[e.v] || {}).name || e.v}</td>`; }).join('')}</tr>`).join('') || '<tr><td>ما فيش موظفين</td></tr>'}
+        <tr><td style="position:sticky;right:0;background:#fff"><small>عدد الليلي</small></td>${RS.days.map(d => `<td style="text-align:center;color:#5b21b6;font-weight:700">${ST.filter(s => eff(s, d).v === 'n').length || ''}</td>`).join('')}</tr></table></div></div>`;
   } else if (V === 'msg') {
     const MG = await api('msgs'); window.__MG = MG; const T = MG.threads, cur = T.find(t => t.with === window.__MW) || null;
     const nm = t => esc(t.name) + (t.broadcast ? '' : (MG.contacts.find(c => c.id === t.with) || {}).dept ? '<br><small style="color:#8a9bb5">' + esc((MG.contacts.find(c => c.id === t.with) || {}).dept) + '</small>' : '');
@@ -188,6 +206,20 @@ document.addEventListener('click', async e => {
   if (b.dataset.mx === 'reply') { const tx = $('mrp').value.trim(); if (!tx) return; b.disabled = true; try { await api('msgs', { to: window.__MW, text: tx }); UI.toast('✓ انبعتت'); } catch (er) { UI.toast('⚠ ' + er.message); } b.disabled = false; return render(); }
   if (b.dataset.mx === 'new') return UI.modal('pen-square', 't-accent', 'رسالة أو تعميم', 'توصل في تطبيق الموظف', `<div class="field"><label>لمين؟</label><select class="input" id="mto"><option value="all">📢 تعميم لكل الموظفين</option><optgroup label="تعميم لقسم">${MG.depts.map(x => `<option value="dept:${esc(x)}">📢 ${esc(x)}</option>`).join('')}</optgroup><optgroup label="موظف">${MG.contacts.map(c => `<option value="${esc(c.id)}">${esc(c.name)} — ${esc(c.dept)}</option>`).join('')}</optgroup></select></div><div class="field"><label>الرسالة</label><textarea class="input" id="mtx" rows="5" data-must></textarea></div>`, '<button class="btn primary" data-mx="go"><i data-lucide="send"></i>إرسال</button>');
   if (b.dataset.mx === 'go') { const to = $('mto').value, tx = $('mtx').value.trim(); if (!tx) return UI.toast('⚠ اكتب الرسالة'); try { await api('msgs', { to, text: tx }); } catch (er) { return UI.toast('⚠ ' + er.message); } UI.close(); window.__MW = to; UI.toast('✓ انبعتت — تطلع في تطبيق الموظف'); V = 'msg'; return render(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'rDept') { window.__RD = e.target.value; render(); } });
+document.addEventListener('click', async e => {
+  const c = e.target.closest('[data-rc],[data-rs]'); if (!c) return; const RS = window.__RS, RC = window.__RC; if (!RS) return;
+  const ORDER = RS.shifts.map(x => x.id).concat('off', '');
+  if (c.dataset.rc) { const [id, day] = c.dataset.rc.split('|'), cur = (RC[id] || {})[day] || '', nv = ORDER[(ORDER.indexOf(cur) + 1) % ORDER.length]; RC[id] = RC[id] || {}; if (nv) RC[id][day] = nv; else delete RC[id][day]; return render(); }
+  const a = c.dataset.rs, DF = window.__RD || '', ST = RS.staff.filter(s => !DF || s.dept === DF);
+  if (a === 'prev' || a === 'next') { if (JSON.stringify(RC) !== JSON.stringify(RS.cells) && !confirm('فيه تعديلات ما انحفظتش — نخلّوها؟')) return; const [y, m] = window.__RM.split('-').map(Number), x = new Date(y, m - 1 + (a === 'next' ? 1 : -1), 1); window.__RM = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); window.__RS = null; return render(); }
+  if (a === 'auto') { if (!ST.length || !confirm('نوزّعوا مناوبات بالدور على ' + ST.length + ' موظف' + (DF ? ' في ' + DF : '') + ' للشهر كامل؟ (يومين صباحي، يومين مسائي، يومين ليلي، يومين راحة)')) return; const P = ['m', 'm', 'e', 'e', 'n', 'n', 'off', 'off'].filter(x => x === 'off' || RS.shifts.some(s => s.id === x));
+    ST.forEach((s, i) => { RC[s.id] = RC[s.id] || {}; RS.days.forEach((d, j) => { RC[s.id][d] = P[(j + i * 2) % P.length]; }); }); return render(); }
+  if (a === 'clear') { if (!confirm('نفضّوا مناوبات الشهر هذا' + (DF ? ' لقسم ' + DF : '') + '؟ (يرجعوا للجدول الأسبوعي الثابت)')) return; ST.forEach(s => RS.days.forEach(d => { if (RC[s.id]) RC[s.id][d] = ''; })); return render(); }
+  if (a === 'save') { const cells = {}; RS.staff.forEach(s => RS.days.forEach(d => { const o = (RS.cells[s.id] || {})[d] || '', n = (RC[s.id] || {})[d] || ''; if (o !== n) (cells[s.id] = cells[s.id] || {})[d] = n; }));
+    c.disabled = true; try { const r = await api('roster', { month: RS.month, cells, notify: document.getElementById('rNot').checked }); UI.toast('✓ جدول المناوبات انحفظ' + (r.changed.length ? ' — ' + r.changed.length + ' موظف' + (document.getElementById('rNot').checked ? ' وصلهم إشعار' : '') : '')); } catch (er) { UI.toast('⚠ ' + er.message); }
+    window.__RS = null; return render(); }
 });
 </script>
 </body>
