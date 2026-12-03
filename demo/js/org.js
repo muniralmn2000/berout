@@ -7,13 +7,13 @@
   const ORG = [
     { id: 'gm', name: 'الإدارة العامة', ic: 'crown', c: '#0a1f44', units: [
       ['director', 'مكتب المدير العام', 'crown', 'director.html', 'الاعتمادات والقرارات ولوحة مؤشرات المستشفى كاملة', 'admin', d => `${d.approvals.filter(a => a.status === 'new').length} اعتمادات تنتظر`],
-      ['secretary', 'مكتب السكرتارية', 'mail', 'director.html?t=sec', 'الصادر والوارد بالرقم الإشاري، المواعيد، والاجتماعات', 'admin', d => `${d.corr.filter(c => today(c.at)).length + 6} معاملة اليوم`],
+      ['secretary', 'مكتب السكرتارية', 'mail', 'director.html?t=sec', 'الصادر والوارد بالرقم الإشاري، المواعيد، والاجتماعات', 'admin', d => `${d.corr.filter(c => today(c.at)).length + AB.pad(6)} معاملة اليوم`],
       ['media', 'قسم الإعلام', 'megaphone', 'director.html?t=media', 'الإعلانات، صفحات التواصل، حملات التوعية، ورضا المرضى', 'admin', d => `${d.posts.filter(p => p.status === 'sched').length} منشورات مجدولة`],
     ] },
     { id: 'adm', name: 'إدارة شؤون الموظفين (الشؤون الإدارية)', ic: 'users', c: '#173d7d', units: [
       ['staff', 'شؤون العاملين', 'users', 'hr.html', 'ملفات الموظفين، الحضور بالبصمة، الإجازات، والرخص', 'admin', d => `${HD.STAFF.filter(S => d.att[S.id] && ['in', 'late', 'out'].includes(d.att[S.id].status)).length}/${HD.STAFF.length} حاضرين`],
       ['reception', 'قسم الاستقبال وموظفو الاستقبال', 'concierge-bell', 'reception.html', 'التسجيل، الحجوزات، تسجيل الوصول، والكشك', 'recep', d => `${d.bookings.filter(b => today(b.at)).length} حجز اليوم`],
-      ['security', 'موظفو الأمن', 'shield', 'security.html', 'البوابات، الكاميرات، الحوادث الأمنية، وأكواد الطوارئ', 'support', d => `${d.gate.filter(g => today(g.at)).length + 140} حركة على البوابات`],
+      ['security', 'موظفو الأمن', 'shield', 'security.html', 'البوابات، الكاميرات، الحوادث الأمنية، وأكواد الطوارئ', 'support', d => `${d.gate.filter(g => today(g.at)).length + AB.pad(140)} حركة على البوابات`],
       ['visitors', 'موظفو مكتب الزوار', 'id-card', 'security.html?t=vis', 'تصاريح الزوار والمرافقين بالـ QR وأوقات الزيارة', 'recep', d => `${d.visitors.filter(v => !v.out).length} زائر داخل المستشفى`],
       ['it', 'تقنية المعلومات', 'monitor-cog', 'support.html', 'الدعم الفني، الأجهزة، الشبكة، والنسخ الاحتياطي', 'support', d => `${d.tix.filter(t => t.dept === 'it' && t.status !== 'done').length} بلاغات مفتوحة`],
       ['maint', 'قسم الصيانة (مرافق وتجهيزات)', 'wrench', 'support.html?t=maint', 'صيانة المرافق والتكييف والكهرباء والتجهيزات', 'support', d => `${d.tix.filter(t => t.dept === 'maint' && t.status !== 'done').length} أوامر عمل`],

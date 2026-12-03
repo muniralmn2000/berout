@@ -100,11 +100,11 @@ function render() {
   if (cur === 'dept') $('s-dept').innerHTML = `<div class="back">الأقسام توا</div><div class="m-card">${HD.WARDS.map(w => { const ids = all.filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length; return `<div class="row" style="display:grid;grid-template-columns:1fr 90px 44px;gap:8px;align-items:center;font-size:13px;border-bottom:1px solid var(--line)"><span><b style="font-weight:600">${w.name}</b><small style="display:block;color:var(--text3)">${w.floor}</small></span><div class="bar" style="height:8px"><i style="width:${o / ids.length * 100}%;background:${w.c}"></i></div><b>${o}/${ids.length}</b></div>`; }).join('')}</div>
     <div class="m-sec">أكثر الأطباء زيارات اليوم</div><div class="m-card">${HD.DOCTORS.filter(D => today.some(b => b.doctor === D.id)).map(D => [D, today.filter(b => b.doctor === D.id).length]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([D, n]) => `<div class="row" style="display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)">${UI.av(D.name)}<div><b style="font-size:13.5px">${D.full}</b><small style="display:block;color:var(--text3)">${HD.dept(D.dept).name}</small></div><b style="margin-inline-start:auto">${n}</b></div>`).join('')}</div>`;
   if (cur === 'wa') { const fu = W.map(w => w[4]).filter(Boolean);
-    $('s-wa').innerHTML = `<div class="back">الملخص اليومي على الواتساب</div><small class="muted">يوصلك كل يوم الساعة 10 الليل</small>
+    $('s-wa').innerHTML = `<div class="back">الملخص اليومي على الواتساب</div><small class="muted">ينبعت لما تضغط الزر — ويتسجل لين يتم ربط الواتساب</small>
     <div class="wa" data-noicon>📊 ملخص ${HOSP.name} — ${new Date().toLocaleDateString('ar-LY', { weekday: 'long', day: 'numeric', month: 'long' })}
 💰 الدخل: ${UI.money(rev)}${lastWk ? ' (' + pctTxt(rev, lastWk, '').trim() + ')' : ''}
 🏥 العيادات: ${today.length} زيارة
-🚑 الطوارئ: ${d.er.length + AB.pad(23)} حالة • الإسعاف ${sos.length + AB.pad(11)} مهمة
+🚑 الطوارئ: ${d.er.filter(e => AB.todayKey(e.at) === AB.todayKey()).length + AB.pad(23)} حالة • الإسعاف ${sos.length + AB.pad(11)} مهمة
 🛏 الإشغال: ${Math.round(occ / all.length * 100)}% • العناية ${icuOcc}/${icu.length}
 ${AB.pad(11) ? '🔪 العمليات: 11 (كلها ناجحة)\n' : ''}${stars ? '⭐ رضا المرضى: ' + stars + '\n' : ''}${fu.length ? '⚠️ يحتاج متابعة:\n' + fu.map(x => '• ' + x).join('\n') + '\n' : ''}تصبح على خير 🤍</div><button class="btn primary" onclick="const B=HD.who('boss');if(!B.phone)return UI.toast('⚠ رقم المدير العام مش مسجل في قائمة الموظفين');AB.update(d=>AB.wa(d,{to:B.phone,name:B.name,kind:'info',text:document.querySelector('#s-wa .wa').innerText}));UI.waToast('الملخص انبعت لـ '+B.name)"><i data-lucide="send"></i>ابعته توا</button>`; }
   UI.icons();
