@@ -38,7 +38,7 @@
     <section class="kpis" id="kpis"></section>
     <section class="card" id="dutyCard" style="margin-bottom:16px"></section>
     <section class="g-21">
-      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-days"></i>مواعيد اليوم</h3><div class="end"><select class="select sm" id="fd"><option value="">كل العيادات</option></select><div class="seg" id="flt"><button class="on" data-f="all">الكل</button><button data-f="booked">لسه ما وصلوش</button><button data-f="waiting">ينتظروا</button><button data-f="done">خلصوا</button></div></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="calendar-days"></i><span id="dayT">مواعيد اليوم</span></h3><div class="end"><input type="date" class="select sm" id="day" title="مواعيد يوم ثاني"><select class="select sm" id="fd"><option value="">كل العيادات</option></select><div class="seg" id="flt"><button class="on" data-f="all">الكل</button><button data-f="booked">لسه ما وصلوش</button><button data-f="waiting">ينتظروا</button><button data-f="done">خلصوا</button></div></div></div>
         <div style="overflow:auto"><table class="table"><thead><tr><th>الوقت</th><th>المريض</th><th>الطبيب</th><th>المصدر</th><th>الحالة</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
       <div class="stack">
         <div class="card"><div class="card-h"><h3><i data-lucide="list-ordered"></i>الطوابير توا</h3><a class="meta" href="queue.html" target="_blank" style="color:var(--accent);font-weight:600">شاشة الانتظار ↗</a></div><div id="queues"></div></div>
@@ -51,19 +51,26 @@
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 let flt = 'all', fd = '';
+// اليوم المعروض في الجدول (افتراضي: اليوم) — المواعيد الجاية تتشاف وتتلغى من هنا
+const ymd = t => { const x = new Date(t); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+let day = ymd(Date.now());
+const dayTs = () => new Date(day + 'T12:00:00').getTime(), isToday = () => day === ymd(Date.now());
 const SRC = { app: ['smartphone', 't-accent', 'التطبيق'], whatsapp: ['message-circle', 't-green', 'واتساب'], reception: ['concierge-bell', 't-gray', 'الاستقبال'], kiosk: ['monitor', 't-blue', 'الكشك'] };
-const STS = { booked: ['ما وصلش', ''], waiting: ['ينتظر', 'amber'], in: ['عند الطبيب', 'blue'], done: ['خلص', 'green'], cancelled: ['ملغي', 'red'] };
+const STS = { booked: ['ما وصلش', ''], waiting: ['ينتظر', 'amber'], in: ['عند الطبيب', 'blue'], done: ['خلص', 'green'], cancelled: ['ملغي', 'red'], noshow: ['ما جاش', 'red'] };
 $('fd').innerHTML = '<option value="">كل العيادات</option>' + HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.name} — ${HD.dept(x.dept).name}</option>`).join('');
-$('eP').innerHTML = AB.allPatients().map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('');
+$('day').value = day;
+// قائمة التحقق من التأمين تتحدث مع كل تغيير (المريض الجديد يطلع على طول) — والاختيار ما يضيعش
+function fillEP() { const cur = $('eP').value, L = AB.allPatients(); $('eP').innerHTML = L.map(p => `<option value="${UI.esc(p.mrn)}">${UI.esc(p.name)} — ${UI.esc(p.mrn)}</option>`).join(''); if (cur && L.some(p => p.mrn === cur)) $('eP').value = cur; }
 function render() {
-  const d = AB.read(), today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey());
+  const d = AB.read(), today = d.bookings.filter(b => AB.todayKey(b.at) === AB.todayKey(dayTs()));
+  fillEP(); $('dayT').textContent = isToday() ? 'مواعيد اليوم' : 'مواعيد ' + AB.dayName(dayTs()) + ' ' + new Date(dayTs()).toLocaleDateString('en-GB');
   const n = s => today.filter(b => b.status === s).length;
   UI.dutyPanel($('dutyCard'), d.onDuty, { roles: ['doctor', 'nurse'], title: 'الأطباء والممرضين — مين موجود الآن (من البصمة)', height: 250 });
   UI.kpis($('kpis'), [['calendar-days', 't-accent', 'مواعيد اليوم', today.length, `${today.filter(b => b.source === 'app' || b.source === 'whatsapp').length} من التطبيق والواتساب`], ['user-check', 't-green', 'وصلوا', today.length - n('booked'), `${n('booked')} لسه`], ['hourglass', 't-amber', 'ينتظروا توا', n('waiting'), 'في كل العيادات'], ['stethoscope', 't-blue', 'خلصوا الكشف', n('done'), `${n('in')} عند الطبيب توا`]]);
   const L = today.filter(b => (flt === 'all' || b.status === flt || (flt === 'waiting' && b.status === 'in')) && (!fd || b.doctor === fd)).sort((a, b) => a.slot.localeCompare(b.slot));
   $('rows').innerHTML = L.map(b => { const D = HD.doc(b.doctor), p = AB.person(d, b.mrn), s = SRC[b.source] || SRC.reception;
     return `<tr><td><b style="font-weight:600">${b.slot}</b></td><td><a data-file="${b.mrn}" style="cursor:pointer"><b style="font-weight:600">${p.name}</b><small style="display:block;color:var(--text3);font-size:12px">${b.mrn} • ${HD.ins(p.insurer).name}</small></a></td><td>${D.name} ${UI.dutyChip(d.onDuty, D.id, true)}<small style="display:block;color:var(--text3);font-size:12px">${HD.dept(D.dept).name} • غرفة ${D.room}</small></td><td><span class="src ${s[1]}" title="${s[2]}"><i data-lucide="${s[0]}"></i></span>${b.ticket ? (AB.visitPaid(d, b) ? ' <span class="chip green" style="height:20px">مدفوع</span>' : ' <span class="chip amber" style="height:20px">ما دفعش</span>') : b.paid ? ' <span class="chip green" style="height:20px">مدفوع</span>' : ''}</td><td>${b.ticket ? `<b style="color:var(--accent)">${b.ticket}</b> ` : ''}<span class="chip ${STS[b.status][1]}">${STS[b.status][0]}</span></td>
-      <td style="white-space:nowrap">${b.status === 'booked' ? `<button class="btn sm primary" data-in="${b.id}"><i data-lucide="log-in"></i>وصل</button>` : b.ticket ? `<button class="btn sm" data-vc="${b.id}"><i data-lucide="qr-code"></i>QR</button> <button class="btn sm icon" data-tk="${b.id}" title="اطبع الإيصال"><i data-lucide="printer"></i></button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">ما فيش</div></td></tr>';
+      <td style="white-space:nowrap">${b.status === 'booked' ? `${isToday() ? `<button class="btn sm primary" data-in="${b.id}"><i data-lucide="log-in"></i>وصل</button> ` : `<span class="chip">كود ${UI.esc(b.code || '')}</span> `}<button class="btn sm icon" data-cancel="${b.id}" title="إلغاء الموعد"><i data-lucide="x"></i></button>` : b.ticket ? `<button class="btn sm" data-vc="${b.id}"><i data-lucide="qr-code"></i>QR</button> <button class="btn sm icon" data-tk="${b.id}" title="اطبع الإيصال"><i data-lucide="printer"></i></button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6"><div class="empty">ما فيش</div></td></tr>';
   const docs = HD.DOCTORS.filter(D => today.some(b => b.doctor === D.id));
   $('queues').innerHTML = docs.map(D => { const w = today.filter(b => b.doctor === D.id && b.status === 'waiting').length, c = today.find(b => b.doctor === D.id && b.status === 'in');
     return `<div class="q"><span class="no">${c ? c.ticket : '—'}</span><div><b>${D.name} • غرفة ${D.room}</b><small>${HD.dept(D.dept).name}</small></div><span class="chip ${w > 3 ? 'amber' : ''}" style="margin-inline-start:auto">${w} ينتظروا</span></div>`; }).join('');
@@ -100,13 +107,25 @@ function search(v) {
   $('sres').classList.add('on'); UI.icons();
 }
 function walkModal(mrn) {
-  UI.modal('calendar-plus', 't-accent', 'حجز مباشر', 'المريض يدخل الطابور على طول', `<div class="field"><label>المريض</label><select class="input" id="wP">${AB.allPatients().map(p => `<option value="${p.mrn}" ${p.mrn === mrn ? 'selected' : ''}>${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="field"><label>الطبيب</label><select class="input" id="wD">${HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.name} — ${HD.dept(x.dept).name} (${x.fee} د.ل)</option>`).join('')}</select></div><div style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text2);background:var(--soft,#f5f8fc);border-radius:12px;padding:10px 12px"><i data-lucide="qr-code"></i>المريض ياخذ إيصال فيه QR — يدفع بيه في الخزينة، والطبيب يمسحه لما يدخل</div>`, '<button class="btn primary" data-walk><i data-lucide="check"></i>احجز وطلّع الرقم</button>');
+  UI.modal('calendar-plus', 't-accent', 'حجز مباشر', 'المريض يدخل الطابور على طول', `<div class="field"><label>المريض</label><select class="input" id="wP">${AB.allPatients().map(p => `<option value="${p.mrn}" ${p.mrn === mrn ? 'selected' : ''}>${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="field"><label>الطبيب</label><select class="input" id="wD">${HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.name} — ${HD.dept(x.dept).name} (${x.fee} د.ل)</option>`).join('')}</select></div>
+    <div class="field"><label>متى؟</label><div class="seg" id="wWhen"><button class="on" data-when="now" type="button">توّا — يدخل الطابور</button><button data-when="later" type="button">موعد في وقت لاحق</button></div></div>
+    <div class="grid2" id="wLater" style="gap:10px;display:none"><div class="field"><label>اليوم</label><input class="input" type="date" id="wDay" min="${ymd(Date.now())}" value="${ymd(Date.now() + 864e5)}"></div><div class="field"><label>الساعة</label><input class="input" type="time" id="wTime" value="10:00" step="900"></div><div id="wHint" class="muted" style="grid-column:1/-1;font-size:12.5px"></div></div>
+    <div style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text2);background:var(--soft,#f5f8fc);border-radius:12px;padding:10px 12px"><i data-lucide="qr-code"></i>المريض ياخذ إيصال فيه QR — يدفع بيه في الخزينة، والطبيب يمسحه لما يدخل</div>`, '<button class="btn primary" data-walk><i data-lucide="check"></i>احجز</button>');
+  docHint();
 }
+// أيام وساعات الطبيب (من سجل الموظفين) — تنبيه لو الموعد برا دوامه
+function docHint() { const D = HD.doc(($('wD') || {}).value), el = $('wHint'); if (!el || !D) return; const DN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']; el.textContent = D.days && D.hours ? `دوام ${D.name}: ${D.days.length === 7 ? 'كل يوم' : D.days.map(i => DN[i]).join('، ')} • من ${D.hours[0]}:00 لين ${D.hours[1]}:00` : ''; }
+function laterOk(D, at) { const x = new Date(at), h = x.getHours() + x.getMinutes() / 60; if (at < Date.now() - 6e4) return 'الوقت هذا فات'; if (D.days && !D.days.includes(x.getDay())) return D.name + ' ما يداومش في اليوم هذا'; if (D.hours && (h < D.hours[0] || h >= D.hours[1])) return 'الساعة برا دوام ' + D.name; return ''; }
 document.addEventListener('input', e => { if (e.target.id === 'q') search(e.target.value); });
 document.addEventListener('click', e => {
   if (!e.target.closest('.search')) $('sres').classList.remove('on');
-  const t = e.target.closest('#rscan,[data-qrnew],[data-vc],[data-in],[data-tk],[data-file],[data-f],[data-bookfor],[data-walk],[data-np],[data-npgo],#walk,#newP,#newP2,#eBtn'); if (!t) return;
+  const t = e.target.closest('#rscan,[data-qrnew],[data-vc],[data-in],[data-tk],[data-file],[data-f],[data-bookfor],[data-walk],[data-np],[data-npgo],[data-when],[data-cancel],#walk,#newP,#newP2,#eBtn'); if (!t) return;
   const ds = t.dataset;
+  if (ds.when) { document.querySelectorAll('#wWhen button').forEach(x => x.classList.toggle('on', x === t)); $('wLater').style.display = ds.when === 'later' ? '' : 'none'; return docHint(); }
+  if (ds.cancel) { const d0 = AB.read(), b = d0.bookings.find(x => x.id === ds.cancel); if (!b || b.status !== 'booked') return;
+    const why = prompt(`إلغاء موعد ${AB.patName(d0, b.mrn)} عند ${HD.doc(b.doctor).name} (${AB.dateLabel(b.at)} ${b.slot})\nسبب الإلغاء:`, 'طلب المريض'); if (why === null) return;
+    AB.update(d => { const x = d.bookings.find(y => y.id === b.id); if (!x || x.status !== 'booked') return; x.status = 'cancelled'; x.cancelled = Date.now(); x.cancelWhy = String(why).slice(0, 120); x.cancelBy = (window.ME && ME.name) || 'الاستقبال'; AB.log(d, 'calendar-x', `إلغاء موعد ${AB.patName(d, x.mrn)} عند ${HD.doc(x.doctor).name} — ${x.cancelWhy}`, 'booking'); });
+    render(); return UI.toast('✓ الموعد اتلغى'); }
   if (ds.bookfor) { e.stopPropagation(); return walkModal(ds.bookfor); }
   if (ds.vc) { $('sres').classList.remove('on'); return visitCard(ds.vc); }
   if (t.id === 'rscan') return UI.scan('امسح QR الإيصال', code => { const b = AB.findVisit(AB.read(), code); if (!b) return UI.toast('⚠ الـ QR مش معروف'); if (b.status === 'booked') { AB.update(x => AB.checkin(x, b.id, 'الاستقبال')); render(); } visitCard(b.id); }, 'امسح إيصال المريض — أو اكتب رقم الدور');
@@ -117,7 +136,17 @@ document.addEventListener('click', e => {
   if (ds.f) { flt = ds.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
   if (t.id === 'walk') return walkModal();
   // الحجز المباشر: رقم دور + فاتورة الكشف + إيصال بالـ QR (الدفع في الخزينة بس — الاستقبال ما يستلمش فلوس)
-  if ('walk' in ds) { const b = AB.update(d => { const x = AB.book(d, { mrn: $('wP').value, doctor: $('wD').value, source: 'reception' }); AB.checkin(d, x.id, 'الاستقبال'); return x; }); UI.close(); render(); return visitCard(b.id); }
+  if ('walk' in ds) {
+    const mrn = $('wP').value, doc = $('wD').value, D = HD.doc(doc), later = ($('wLater') || {}).style && $('wLater').style.display !== 'none';
+    if (!mrn) return UI.toast('⚠ اختار المريض');
+    if (later) { // موعد لاحق: يتسجّل «محجوز» بس — الوصول والفاتورة لما يجي
+      const dv = $('wDay').value, tv = $('wTime').value; if (!dv || !tv) return UI.toast('⚠ اختار اليوم والساعة');
+      const at = new Date(dv + 'T' + tv + ':00').getTime(), bad = laterOk(D, at); if (bad && !confirm('⚠ ' + bad + '\nتحجز على كل حال؟')) return;
+      const d0 = AB.read(), dup = d0.bookings.find(x => x.mrn === mrn && x.doctor === doc && AB.todayKey(x.at) === AB.todayKey(at) && !['cancelled', 'noshow', 'done'].includes(x.status)); if (dup && !confirm('المريض عنده موعد عند نفس الطبيب في نفس اليوم (' + dup.slot + '). تحجز مرة ثانية؟')) return;
+      const b = AB.update(d => { const x = AB.book(d, { mrn, doctor: doc, source: 'reception', at, slot: tv }); const p = AB.person(d, mrn); if (p.phone && AB.wa) AB.wa(d, { to: p.phone, name: p.name, kind: 'booking', text: `موعدك في ${HOSP.name} عند ${D.full} يوم ${AB.dayName(at)} ${new Date(at).toLocaleDateString('en-GB')} الساعة ${tv} — كود الحجز ${x.code}. لما توصل ورّي الكود في الاستقبال.` }); return x; });
+      UI.close(); day = dv; $('day').value = day; render(); return UI.toast(`✓ الموعد اتحجز — ${AB.dayName(at)} ${tv} • كود ${b.code}`);
+    }
+    const b = AB.update(d => { const x = AB.book(d, { mrn, doctor: doc, source: 'reception' }); AB.checkin(d, x.id, 'الاستقبال'); return x; }); UI.close(); day = ymd(Date.now()); $('day').value = day; render(); return visitCard(b.id); }
   if (t.id === 'newP' || t.id === 'newP2') return UI.modal('user-plus', 't-green', 'ملف مريض جديد', 'رقم الملف يطلع وحده', `<div class="grid2" style="gap:10px"><div class="field"><label>الاسم الثلاثي</label><input class="input" id="nn" data-must placeholder="مثلاً: مصطفى علي حسن"></div><div class="field"><label>رقم الهاتف (واتساب)</label><input class="input" id="nph" inputmode="tel" placeholder="09xxxxxxxx"></div><div class="field"><label>تاريخ الميلاد</label><input class="input" id="nb" type="date"></div><div class="field"><label>الجنس</label><select class="input" id="nsx"><option>ذكر</option><option>أنثى</option></select></div><div class="field"><label>التأمين</label><select class="input" id="nins">${HD.INSURERS.map(i => `<option value="${i.id}">${i.name}</option>`).join('')}</select></div><div class="field"><label>الحساسية</label><input class="input" id="nal" placeholder="مثلاً: بنسلين (اتركها فاضية لو ما فيش)"></div><div class="field"><label>رسوم فتح الملف (د.ل)</label><input class="input" id="nfee" inputmode="decimal" value="${UI.load('hosp.fee.file', 0)}" placeholder="0 = بدون رسوم"></div><div class="field" style="grid-column:1/-1"><label>الحجز عند (يطلع إيصال الـ QR على طول)</label><select class="input" id="ndoc">${HD.DOCTORS.filter(x => x.dept !== 'er').map((x, i) => `<option value="${x.id}" ${i ? '' : 'selected'}>${UI.esc(x.name)} — ${UI.esc(HD.dept(x.dept).name)} (${x.fee} د.ل)</option>`).join('')}<option value="">بدون حجز — فتح ملف بس</option></select></div></div>`, '<button class="btn primary" data-npgo><i data-lucide="check"></i>افتح الملف واحجز</button>');
   if ('npgo' in ds) {
     const g = id => (document.getElementById(id) || {}).value || '', b = g('nb'), nm = g('nn').trim(), ph = g('nph').trim();
@@ -131,9 +160,13 @@ document.addEventListener('click', e => {
     if (doc) { const bk = AB.update(x => { const k = AB.book(x, { mrn: m, doctor: doc, source: 'reception' }); AB.checkin(x, k.id, 'الاستقبال'); return k; }); render(); UI.toast('✓ انفتح الملف ' + m + ' وتحجز — الإيصال جاهز'); return visitCard(bk.id); }
     UI.toast('✓ انفتح الملف رقم ' + m + (ph ? ' — البطاقة انبعتت على الواتساب' : '')); render(); return walkModal(m);
   }
-  if (t.id === 'eBtn') { const p = HD.pat($('eP').value), I = HD.ins(p.insurer); $('eRes').innerHTML = '<div class="empty" style="padding:10px"><i data-lucide="loader"></i>نتصلوا بشركة التأمين…</div>'; UI.icons(); setTimeout(() => { $('eRes').innerHTML = I.cover ? `<div style="background:var(--green-bg);border-radius:12px;padding:12px;font-size:13px;line-height:1.9;color:#065f46"><b style="display:flex;gap:6px;align-items:center"><i data-lucide="circle-check" class="sm"></i>التغطية سارية — ${I.name}</b>نسبة التغطية ${I.cover}% • الحد السنوي ${UI.money(I.limit)}<br>المستخدم ${UI.money(Math.round(I.limit * .18))} • الباقي ${UI.money(Math.round(I.limit * .82))}<br>الأشعة المقطعية والرنين تحتاج موافقة مسبقة</div>` : `<div style="background:var(--amber-bg);border-radius:12px;padding:12px;font-size:13px;color:#9a3412">المريض نقدي — ما عندهش تأمين مسجل</div>`; UI.icons(); }, 900); }
+  // التحقق من التأمين: من ملف المريض وفواتيره في المنظومة (ما فيش ربط مباشر مع شركات التأمين — المستخدم محسوب من فواتيرنا بس)
+  if (t.id === 'eBtn') { const d = AB.read(), mrn = $('eP').value; if (!mrn) return; const p = AB.person(d, mrn), I = HD.ins(p.insurer || 'cash') || {};
+    if (!I.cover) { $('eRes').innerHTML = `<div style="background:var(--amber-bg);border-radius:12px;padding:12px;font-size:13px;color:#9a3412">${UI.esc(p.name)} نقدي — ما عندهش تأمين مسجل في ملفه. لو عنده تأمين عدّله من «الملف الكامل».</div>`; return UI.icons(); }
+    const y0 = new Date(new Date().getFullYear(), 0, 1).getTime(), mine = d.invoices.filter(i => i.mrn === mrn && (i.at || i.created || 0) >= y0 && (i.insurer || p.insurer) === p.insurer), used = mine.reduce((s, i) => s + ((AB.invSplit(i) || {}).insurer || 0), 0), left = I.limit ? Math.max(0, I.limit - used) : null;
+    $('eRes').innerHTML = `<div style="background:${left === 0 ? 'var(--amber-bg)' : 'var(--green-bg)'};border-radius:12px;padding:12px;font-size:13px;line-height:1.9;color:${left === 0 ? '#9a3412' : '#065f46'}"><b style="display:flex;gap:6px;align-items:center"><i data-lucide="${left === 0 ? 'circle-alert' : 'circle-check'}" class="sm"></i>${UI.esc(I.name)} — يغطي ${I.cover}%</b>${I.limit ? `الحد السنوي ${UI.money(I.limit)}<br>المستخدم عندنا السنة هذي ${UI.money(Math.round(used))} (${mine.length} فاتورة) • الباقي ${UI.money(Math.round(left))}` : `المستخدم عندنا السنة هذي ${UI.money(Math.round(used))} (${mine.length} فاتورة)`}<br><small style="opacity:.8">المحسوب من فواتير المستشفى بس — تأكد من صلاحية البطاقة مع الشركة</small></div>`; UI.icons(); }
 });
-document.addEventListener('change', e => { if (e.target.id === 'fd') { fd = e.target.value; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'fd') { fd = e.target.value; render(); } if (e.target.id === 'day') { day = e.target.value || ymd(Date.now()); render(); } if (e.target.id === 'wD') docHint(); });
 AB.on(render);
 render();
 </script>
