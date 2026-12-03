@@ -124,7 +124,12 @@ function canPage(u, file, t) {
 const loop = req => /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress || '');
 // جاي من الرابط العام: cloudflared على نفس الجهاز يحط CF-Connecting-IP
 const viaTunnel = req => loop(req) && !!req.headers['cf-connecting-ip'];
-const ipOf = req => viaTunnel(req) ? String(req.headers['cf-connecting-ip']).trim() : (req.socket.remoteAddress || '').replace('::ffff:', '');
+// العنوان الثابت (Worker على workers.dev): يبعت IP الزائر والعنوان الثابت مع مفتاح سري من فولدر البيانات (edge.key)
+let EDGE = { k: null, at: 0 };
+const edgeKey = () => { if (Date.now() - EDGE.at > 60000) { try { EDGE = { k: fs.readFileSync(path.join(DATA, 'edge.key'), 'utf8').trim(), at: Date.now() }; } catch (e) { EDGE = { k: '', at: Date.now() }; } } return EDGE.k; };
+const viaEdge = req => viaTunnel(req) && !!edgeKey() && String(req.headers['x-bh-key'] || '') === edgeKey();
+const ipOf = req => viaEdge(req) && req.headers['x-bh-ip'] ? String(req.headers['x-bh-ip']).trim() : viaTunnel(req) ? String(req.headers['cf-connecting-ip']).trim() : (req.socket.remoteAddress || '').replace('::ffff:', '');
+const publicHost = req => viaEdge(req) && /^[a-z0-9.-]+$/i.test(req.headers['x-bh-host'] || '') ? req.headers['x-bh-host'] : req.headers.host;
 const audit = (u, action, coll, ref, req) => db.prepare('INSERT INTO audit(at,user,unit,action,coll,ref,ip) VALUES(?,?,?,?,?,?,?)').run(Date.now(), u ? u.username : '-', u ? u.unit : '-', action, coll || '', String(ref || '').slice(0, 200), req ? ipOf(req) : '');
 
 /* ===== حالة المنظومة (نفس شكل المخزن في الواجهة) ===== */
@@ -459,7 +464,7 @@ const handler = async (req, res) => {
       return send(res, 200, { ok: true, home: user.home, must_change: !!user.must_change }, { 'Set-Cookie': `sid=${token}; HttpOnly; SameSite=Lax; Path=/;${process.env.PUBLIC_URL ? ' Secure;' : ''} Max-Age=${SESSION_H * 3600}` });
     }
     /* رابط فتح المنظومة من الموبايل (الرابط الآمن على شبكة المستشفى أو الرابط العام) — لصفحة تنزيل التطبيق */
-    if (p === '/api/pub/app' && viaTunnel(req) && /^[a-z0-9.-]+$/i.test(req.headers.host || '')) return send(res, 200, { base: 'https://' + req.headers.host, http: 'https://' + req.headers.host, secure: true, cert: false, tunnel: true });
+    if (p === '/api/pub/app' && viaTunnel(req) && /^[a-z0-9.-]+$/i.test(publicHost(req) || '')) return send(res, 200, { base: 'https://' + publicHost(req), http: 'https://' + publicHost(req), secure: true, cert: false, tunnel: true });
     if (p === '/api/pub/app') return send(res, 200, { base: appBase(), http: DOCS.base(), secure: !!req.socket.encrypted, cert: fs.existsSync(path.join(DATA, 'certs', 'ca.crt')) && !meta('public_url') });
     if (p === '/api/plogin' && req.method === 'POST') {
       const ip = ipOf(req), f = fails.get('p:' + ip) || { n: 0, until: 0 };

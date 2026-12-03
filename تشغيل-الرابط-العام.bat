@@ -15,8 +15,8 @@ if errorlevel 1 (
   timeout /t 8 >nul
 )
 echo.
-echo نشغلوا الرابط العام... الرابط يطلع تحت في مربع وفيه trycloudflare.com
+echo نشغلوا الرابط العام... العنوان الثابت يطلع تحت بعد شوية
 echo خلي النافذة هذي مفتوحة - لو تسكرت الرابط يوقف
 echo.
-cloudflared.exe tunnel --no-autoupdate --url http://localhost:8797 --logfile "%~dp0data\trial\tunnel.log"
+node tools\public-link.js 8797 data/trial
 pause
