@@ -196,7 +196,7 @@
   /* ===== الدفع: مكان واحد لكل الشاشات — الخزينة بس تأكد الدفع (السيرفر يرفض غيرها)، والقيود المحاسبية تتسجل وحدها =====
      حصة المريض ← الخزينة أو المصرف • حصة التأمين ← ذمم شركات التأمين (فلوس للمستشفى عند الشركة) • المقابل ← إيرادات الخدمات الطبية */
   function pay(d, id, via, by) {
-    const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid') return i;
+    const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid' || i.status === 'void') return i;
     const s = invSplit(i), cash = /كاش|نقد/.test(via || 'كاش'), no = invNo(i);
     i.status = 'paid'; i.paidVia = via || 'كاش'; i.paidAt = Date.now(); i.paidBy = by || (window.ME && ME.name) || ''; delete i.payReq;
     d.bookings.forEach(b => { if (b.inv === i.id && !b.paid) { b.paid = true; b.paidAt = i.paidAt; } }); // الزيارة اندفعت ← الطبيب يقدر يدخل المريض
@@ -207,7 +207,7 @@
   }
   // الكشك وتطبيق المريض: ما يأكدوش دفع (ما فيش جهاز دفع مربوط) — يبعتوا طلب، والخزينة تأكده
   function payRequest(d, id, via, src) {
-    const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid') return i;
+    const i = d.invoices.find(x => x.id === id); if (!i || i.status === 'paid' || i.status === 'void') return i;
     i.payReq = { via: via || 'بطاقة مصرفية', src: src || '', at: Date.now() };
     log(d, 'credit-card', `طلب دفع ${invNo(i)} (${i.payReq.via}) من ${i.payReq.src} — ${patName(d, i.mrn)} — بانتظار تأكيد الخزينة`, 'billing');
     return i;
