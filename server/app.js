@@ -107,7 +107,7 @@ function userOf(req) {
   // موظف طبيب: مربوط بطبيبه في قائمة الأطباء (العيادة والطلبات باسمه هو بس) ويفتح العيادة • موظفة تمريض: تمريض العيادات (القياسات قبل الكشف)
   if (u.staff_id && !u.pagesArr.includes('*')) {
     const S = (HDATA.STAFF || []).find(s => s.id === u.staff_id) || {}, add = p => { if (!u.pagesArr.includes(p)) u.pagesArr.push(p); };
-    if (S.role === 'doctor') { if (!u.doctor_id && S.doc && (HDATA.DOCTORS || []).some(D => D.id === S.doc)) u.doctor_id = S.doc; add('clinic.html'); }
+    if (S.role === 'doctor') { if (!u.doctor_id && S.doc && (HDATA.DOCTORS || []).some(D => D.id === S.doc)) u.doctor_id = S.doc; add('clinic.html'); add('certs.html'); }
     if (S.role === 'nurse') add('triage.html');
     u.pages = JSON.stringify(u.pagesArr);
   }
