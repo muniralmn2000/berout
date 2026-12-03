@@ -102,7 +102,9 @@
     const earn = [['الراتب الأساسي', S.base, ''], ['بدل سكن', Math.round(S.base * R.housing), '10% من الأساسي'], ['بدل مواصلات', R.transport, '']];
     if (S.risk) earn.push(['بدل خطر وعدوى', S.risk, S.role === 'doctor' ? 'طبيب' : S.dept]);
     if (M.nights) earn.push(['ورديات ليلية', M.nights * R.night, `${M.nights} ليالي × ${R.night}`]);
-    if (M.ot) earn.push(['ساعات إضافية', Math.round(M.ot * hourRate * R.otRate), `${M.ot} ساعة × ${hourRate.toFixed(1)} × 1.5`]);
+    // الساعات الإضافية: في التشغيل الفعلي ما تتدفعش لين المسؤول يعتمدها (payroll.otOk) — وممكن يعتمد أقل من المحسوب
+    const otA = (P.otOk || {})[S.id], otH = d.seeded === 'live' ? (otA == null ? 0 : +otA) : (otA == null ? M.ot : +otA); M.otPending = d.seeded === 'live' && otA == null ? M.ot : 0; M.otApproved = otH;
+    if (otH) earn.push(['ساعات إضافية', Math.round(otH * hourRate * R.otRate), `${otH} ساعة × ${hourRate.toFixed(1)} × 1.5${otA != null && +otA !== M.ot ? ' (معتمد من ' + M.ot + ')' : ''}`]);
     if (P.bonus && P.bonus[S.id]) earn.push(['مكافأة', P.bonus[S.id], 'تقدير الأداء']);
     // البنود الإضافية: للشهر هذا (payx['2026-12']) أو كل شهر (payx.rec)
     const K = mkey(), X = d.payx || {}, items = [].concat(((X[K] || {})[S.id]) || [], ((X.rec || {})[S.id]) || []);

@@ -47,9 +47,13 @@ document.addEventListener('click', e => {
   if (t.id === 'xl') return PDF.xlsx('الموظفين.xlsx', [{ name: 'الموظفين', rows: [['الرقم', 'الاسم', 'القسم', 'المسمى', 'الوردية', 'الأساسي', 'المصرف', 'الحساب', 'الهاتف']].concat(HD.STAFF.map(s => [s.id, s.name, s.dept, s.title, s.shift, s.base, s.bank, s.iban, s.phone])) }]);
 });
 AB.on(render); render();
+fetch('/api/staffdocs/list?days=60').then(r => r.ok ? r.json() : null).then(j => { if (!j || !j.expiring || !j.expiring.length) return; const today = new Date().toISOString().slice(0, 10), el = document.createElement('div'); el.className = 'card'; el.style.cssText = 'border:2px solid var(--amber,#f59e0b);margin-bottom:14px;padding:12px 16px';
+  el.innerHTML = '<b>⚠ مستندات منتهية أو قرب تنتهي (خلال 60 يوم)</b>' + j.expiring.map(x => '<div style="display:flex;gap:8px;padding:5px 0;font-size:13.5px;cursor:pointer" data-emp="' + x.staff + '"><span style="flex:1">' + UI.esc(x.name) + ' — ' + UI.esc(x.title) + '</span><b style="color:' + (x.exp < today ? 'var(--red)' : 'var(--amber-t,#b45309)') + '">' + (x.exp < today ? 'انتهى ' : 'ينتهي ') + x.exp + '</b></div>').join('');
+  const k = document.getElementById('kpis'); if (k) k.after(el); });
 
 /* ===== لوحة الموظف: كل شي على موظف واحد في مكان واحد ===== */
-const EP = { id: null, tab: 'data', st: null, info: null, sc: null, shifts: [], acc: null, msgs: [], slip: null };
+const EP = { id: null, tab: 'data', st: null, info: null, sc: null, shifts: [], acc: null, msgs: [], slip: null, docs: [] };
+const DOCK = [['contract', 'عقد عمل'], ['id', 'هوية / جواز سفر'], ['cert', 'شهادة علمية'], ['license', 'رخصة مزاولة المهنة'], ['health', 'شهادة صحية'], ['cv', 'السيرة الذاتية'], ['other', 'أخرى']];
 const DN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const jget = async u => { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
 const jpost = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'خطأ'); return j; };
@@ -62,12 +66,13 @@ async function empOpen(id, tab) {
     EP.info = L; EP.st = (L.list || []).find(x => x.id === id) || Object.assign({}, HD.staff(id)); const b = (B.staff || []).find(x => x.id === id) || {};
     EP.sc = b.sched || null; EP.shifts = C.shifts || []; EP.acc = (A || []).find(x => x.staff_id === id) || null; EP.msgs = M.msgs || [];
     EP.slip = await jget('/api/presence/hr/payslip?staff=' + encodeURIComponent(id)).catch(() => null);
+    EP.docs = ((await jget('/api/staffdocs/list?staff=' + encodeURIComponent(id)).catch(() => ({}))).list) || [];
   } catch (e) { document.getElementById('epB').innerHTML = '<p class="muted">⚠ ' + UI.esc(e.message) + '</p>'; return; }
   empDraw();
 }
 function empDraw() {
   const s = EP.st || {}, el = document.getElementById('epB'); if (!el) return;
-  const T = [['data', 'id-card', 'البيانات'], ['sched', 'calendar-clock', 'الدوام'], ['msg', 'message-circle', 'رسالة / إشعار'], ['pay', 'wallet', 'الحضور والراتب'], ['acc', 'key-round', 'الحساب']];
+  const T = [['data', 'id-card', 'البيانات'], ['sched', 'calendar-clock', 'الدوام'], ['msg', 'message-circle', 'رسالة / إشعار'], ['pay', 'wallet', 'الحضور والراتب'], ['docs', 'folder-open', 'المستندات' + (EP.docs.length ? ' (' + EP.docs.length + ')' : '')], ['acc', 'key-round', 'الحساب']];
   const inp = (k, l, v, t) => `<div class="field"><label>${l}</label><input class="input" id="ep_${k}" ${t === 'num' ? 'inputmode="decimal"' : t === 'date' ? 'type="date"' : ''} value="${UI.esc(v == null ? '' : v)}"></div>`;
   const sel = (k, l, v, opts) => `<div class="field"><label>${l}</label><select class="input" id="ep_${k}">${opts.map(([a, b]) => `<option value="${UI.esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${UI.esc(b)}</option>`).join('')}</select></div>`;
   let body = '';
@@ -97,6 +102,10 @@ function empDraw() {
       <div class="card" style="padding:12px;margin:0 0 10px;background:var(--green-bg)"><small class="muted">صافي راتب ${UI.esc(P.month)}</small><b style="display:block;font-size:22px">${UI.money(P.net)}</b></div>
       ${P.ded.length ? '<b>الخصومات:</b>' + P.ded.map(([n, v, w]) => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:6px 0;font-size:13.5px"><span>${UI.esc(n)}${w ? ' <small class="muted">' + UI.esc(w) + '</small>' : ''}</span><b style="color:var(--red)">− ${UI.money(v)}</b></div>`).join('') : ''}
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><a class="btn" href="presence.html"><i data-lucide="fingerprint"></i>سجل البصمات والسيلفي</a><a class="btn" href="payroll.html"><i data-lucide="wallet"></i>شاشة الرواتب</a></div>`;
+  } else if (EP.tab === 'docs') {
+    const today = new Date().toISOString().slice(0, 10), soon = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+    body = (EP.docs.map(x => { const ex = x.exp ? (x.exp < today ? '<span class="chip red" style="height:22px">منتهي ' + x.exp + '</span>' : x.exp <= soon ? '<span class="chip amber" style="height:22px">ينتهي ' + x.exp + '</span>' : '<span class="chip green" style="height:22px">ساري لين ' + x.exp + '</span>') : ''; return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)"><i data-lucide="${x.ext === 'pdf' ? 'file-text' : 'image'}" class="sm"></i><div style="flex:1;min-width:0"><b style="font-weight:600">${UI.esc(x.title)}</b><small style="display:block;color:var(--text3)">${UI.esc((DOCK.find(k => k[0] === x.kind) || [, 'أخرى'])[1])} • ${new Date(x.at).toLocaleDateString('en-GB')} • ${UI.esc(x.uname || '')}</small></div>${ex}<a class="btn sm icon" href="/api/staffdocs/file?id=${x.id}" target="_blank" title="فتح"><i data-lucide="eye"></i></a><button class="btn sm icon" data-epdocdel="${x.id}" title="حذف"><i data-lucide="trash-2"></i></button></div>`; }).join('') || '<p class="muted">ما فيش مستندات للموظف هذا</p>') +
+      '<div class="mini-t" style="margin:14px 0 6px">إضافة مستند</div><div class="grid2" style="gap:10px">' + sel('dk', 'النوع', 'contract', DOCK) + inp('dt', 'العنوان', '') + inp('dx', 'تاريخ الانتهاء (للعقد والرخصة والهوية)', '', 'date') + '<div class="field"><label>الملف (PDF أو صورة — من الموبايل تقدر تصوّره)</label><input class="input" type="file" id="ep_df" accept="application/pdf,image/*" capture="environment"></div></div><button class="btn primary" data-epdocup><i data-lucide="upload"></i>ارفع المستند</button>';
   } else {
     const a = EP.acc;
     body = a ? `<div class="grid2" style="gap:10px">${[['اسم المستخدم', a.username], ['الحالة', a.active ? 'مفعّل' : 'موقوف'], ['آخر دخول', a.last_login ? new Date(a.last_login).toLocaleString('en-GB') : 'ما دخلش لسه'], ['كلمة المرور', a.must_change ? 'مؤقتة — يغيّرها أول دخول' : 'غيّرها الموظف']].map(([x, y]) => `<div class="card" style="padding:10px 12px;margin:0"><small class="muted">${x}</small><b style="display:block">${UI.esc(y)}</b></div>`).join('')}</div>
@@ -108,7 +117,11 @@ function empDraw() {
 }
 const showPw = (title, u, pw) => UI.modal('key-round', 't-green', title, 'سلّمها للموظف باليد — ما تطلعش مرة ثانية', `<div style="text-align:center;font-size:15px;line-height:2.2">اسم المستخدم: <b style="direction:ltr;display:inline-block">${UI.esc(u)}</b><br>كلمة المرور المؤقتة: <b style="direction:ltr;display:inline-block;font-family:monospace;font-size:18px">${UI.esc(pw)}</b><br><small class="muted">يغيّرها أول ما يدخل</small></div>`, '<button class="btn" data-x>تمام</button>');
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-emp],[data-eptab],[data-epsave],[data-epact],[data-epsched],[data-epsend],[data-epreset],[data-epmk]'); if (!t) return;
+  const t = e.target.closest('[data-emp],[data-eptab],[data-epsave],[data-epact],[data-epsched],[data-epsend],[data-epreset],[data-epmk],[data-epdocup],[data-epdocdel]'); if (!t) return;
+  if ('epdocup' in t.dataset) { const fl = (document.getElementById('ep_df') || {}).files; if (!fl || !fl[0]) return UI.toast('⚠ اختار الملف'); const kind = document.getElementById('ep_dk').value, title = (document.getElementById('ep_dt').value || '').trim() || (DOCK.find(k => k[0] === kind) || [, 'مستند'])[1];
+    t.disabled = true; const r = await fetch('/api/staffdocs/upload?staff=' + encodeURIComponent(EP.id) + '&kind=' + encodeURIComponent(kind) + '&title=' + encodeURIComponent(title) + '&exp=' + encodeURIComponent(document.getElementById('ep_dx').value || ''), { method: 'POST', headers: { 'Content-Type': fl[0].type || 'application/octet-stream' }, body: fl[0] }), j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) { t.disabled = false; return UI.toast('⚠ ' + (j.error || 'ما انرفعش')); } UI.toast('✓ المستند انحفظ في ملف الموظف'); return empOpen(EP.id, 'docs'); }
+  if (t.dataset.epdocdel) { if (!confirm('نحذفوا المستند هذا نهائياً؟')) return; await jpost('/api/staffdocs/del', { id: +t.dataset.epdocdel }).catch(er => UI.toast('⚠ ' + er.message)); return empOpen(EP.id, 'docs'); }
   if (t.dataset.emp) { if (e.target.closest('button,a,[data-card],[data-pcard]')) return; return empOpen(t.dataset.emp, 'data'); }
   const ds = t.dataset, g = k => (document.getElementById('ep_' + k) || {}).value;
   if (ds.eptab) { EP.tab = ds.eptab; return empDraw(); }

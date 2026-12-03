@@ -599,12 +599,22 @@ const handler = async (req, res) => {
     }
     if (p === '/api/docs/list') return send(res, 200, { base: DOCS.base(), list: DOCS.list(me, String(url.searchParams.get('q') || '').trim()) });
     /* ===== الأرشفة الرقمية (الأرشيف والملف الطبي) ===== */
+    /* ===== مستندات الموظفين (عقد، هوية، شهادات) — لشؤون العاملين بس ===== */
+    if (p.startsWith('/api/staffdocs/')) {
+      if (!isHR(me)) return send(res, 403, { error: 'لشؤون العاملين بس' });
+      const sub = p.slice(15), q = url.searchParams, sid = String(q.get('staff') || '');
+      if (sub === 'upload' && req.method === 'POST') { if (!/^E\d{3,5}$/.test(sid)) return send(res, 400, { error: 'الموظف مش محدد' }); const qq = new URLSearchParams(q); qq.set('mrn', 'HR-' + sid); const r = await SCN.upload(req, me, qq); if (r.ok || r.id) { const nid = r.id || (r.scan && r.scan.id); if (nid) SCN.setExp(nid, q.get('exp')); } return send(res, r.error ? 400 : 200, r); }
+      if (sub === 'list') return send(res, 200, { list: sid ? SCN.list('HR-' + sid) : [], expiring: SCN.expiring(+q.get('days') || 60).map(s => Object.assign(s, { staff: s.mrn.slice(3), name: ((HDATA.STAFF || []).find(x => x.id === s.mrn.slice(3)) || {}).name || s.mrn.slice(3) })) });
+      if (sub === 'file') { const x = SCN.file(q.get('id')); if (!x || !String(x.s.mrn).startsWith('HR-')) return send(res, 404, { error: 'مش موجود' }); res.writeHead(200, { 'Content-Type': x.s.mime, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(x.s.title + '.' + x.s.ext) }); return fs.createReadStream(x.f).pipe(res); }
+      if (sub === 'del' && req.method === 'POST') { const b = await body(req), x = SCN.file(b.id); if (!x || !String(x.s.mrn).startsWith('HR-')) return send(res, 404, {}); SCN.del(b.id); audit(me, 'staffdoc-del', 'hr', x.s.mrn + ' ' + x.s.title); return send(res, 200, { ok: true }); }
+      return send(res, 404, {});
+    }
     if (p.startsWith('/api/scans/')) {
       if (!(isMgr(me) || canPage(me, 'archive.html') || canPage(me, 'records.html'))) return send(res, 403, { error: 'للأرشيف والملف الطبي بس' });
       const sub = p.slice(11);
       if (sub === 'upload' && req.method === 'POST') { const r = await SCN.upload(req, me, url.searchParams); return send(res, r.error ? 400 : 200, r); }
       if (sub === 'list') return send(res, 200, { list: SCN.list(url.searchParams.get('mrn')), stats: SCN.stats() });
-      if (sub === 'file') { const x = SCN.file(url.searchParams.get('id')); if (!x) return send(res, 404, { error: 'مش موجود' }); audit(me, 'scan-view', 'scans', x.s.mrn + ' ' + x.s.title, req); res.writeHead(200, { 'Content-Type': x.s.mime, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(x.s.title + '.' + x.s.ext), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return fs.createReadStream(x.f).pipe(res); }
+      if (sub === 'file') { const x = SCN.file(url.searchParams.get('id')); if (!x) return send(res, 404, { error: 'مش موجود' }); if (String(x.s.mrn).startsWith('HR-') && !isHR(me)) return send(res, 403, { error: 'مستند موظف — لشؤون العاملين بس' }); audit(me, 'scan-view', 'scans', x.s.mrn + ' ' + x.s.title, req); res.writeHead(200, { 'Content-Type': x.s.mime, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(x.s.title + '.' + x.s.ext), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return fs.createReadStream(x.f).pipe(res); }
       return send(res, 404, { error: 'مش موجود' });
     }
     /* ===== القوائم الأساسية: الأسعار والتأمين والأجهزة والشركاء والباقات (المدير والإدارة) ===== */
