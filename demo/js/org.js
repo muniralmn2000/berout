@@ -20,7 +20,7 @@
     ] },
     { id: 'fin', name: 'الإدارة المالية', ic: 'landmark', c: '#1d5fb4', units: [
       ['treasury', 'الخزينة الرئيسية — المقبوضات والمدفوعات', 'vault', 'finance.html', 'خزينة المقبوضات وخزينة المدفوعات وإقفال اليوم', 'cash', d => `رصيد ${Math.round(cashBal(d)).toLocaleString('en-US')} د.ل`],
-      ['accounts', 'قسم الحسابات (الرئيس والموظفين)', 'calculator', 'finance.html?t=acc', 'دليل الحسابات، ميزان المراجعة، وقائمة الدخل', 'cash', d => `${d.je.length + 214} قيد هذا الشهر`],
+      ['accounts', 'قسم الحسابات (الرئيس والموظفين)', 'calculator', 'finance.html?t=acc', 'دليل الحسابات، ميزان المراجعة، وقائمة الدخل', 'cash', d => `${d.je.filter(j => new Date(j.at).getMonth() === new Date().getMonth()).length} قيد هذا الشهر`],
       ['journal', 'تدوين القيود اليومية', 'book-open', 'finance.html?t=je', 'كل عملية تولّد قيدها وحدها (مدين ودائن)', 'cash', d => `${d.je.filter(j => today(j.at)).length} قيد اليوم`],
       ['corp', 'تسجيل ومتابعة فواتير الشركات', 'building-2', 'insurance.html', 'فواتير شركات التأمين والجهات المتعاقدة والمطالبات', 'cash', d => `${d.invoices.filter(i => i.insurer !== 'cash').length} فاتورة شركات`],
       ['bank', 'العمليات المصرفية ومراجعة المصارف', 'landmark', 'finance.html?t=bank', 'مطابقة كشف المصرف مع الإيرادات والمصروفات', 'cash', d => `${d.bank.filter(b => !b.match).length} حركة غير مطابقة`],
@@ -43,7 +43,8 @@
       ['amb', 'قسم النقل والإسعاف', 'ambulance', 'dispatch.html', 'البلاغات وزر SOS والسيارات على الخريطة', 'er', d => `${d.sos.filter(s => !['arrived', 'cancel'].includes(s.status)).length} مهام شغالة`],
     ] },
   ];
-  function cashBal(d) { const inn = d.invoices.filter(i => i.status === 'paid' && today(i.paidAt || i.at)).reduce((s, i) => s + AB.invTotal(i), 0), out = d.payv.filter(p => p.status === 'paid' && today(p.at)).reduce((s, p) => s + p.amt, 0); return 25000 + inn - out; }
+  function ledger(d, acc, k) { const o = (d['ls:hosp.fin.open'] || {})[k] || 0; return d.je.reduce((s, j) => s + (j.dr === acc ? j.amt : 0) - (j.cr === acc ? j.amt : 0), o); }
+  function cashBal(d) { if (d.seeded === 'live') return ledger(d, 'الخزينة الرئيسية', 'cash'); const inn = d.invoices.filter(i => i.status === 'paid' && today(i.paidAt || i.at)).reduce((s, i) => s + AB.invTotal(i), 0), out = d.payv.filter(p => p.status === 'paid' && today(p.at)).reduce((s, p) => s + p.amt, 0); return 25000 + inn - out; }
   const units = () => ORG.flatMap(g => g.units.map(u => ({ g, id: u[0], name: u[1], ic: u[2], href: u[3], desc: u[4], role: u[5], kpi: u[6] })));
 
   /* التقسيم المفصّل بالحرف كيف في الخطاب: كل قسم وبنوده المطلوبة، وكل بند بشاشته، ومع مين القسم مربوط */
@@ -93,5 +94,5 @@
       { k: 'amb', n: 'قسم النقل والإسعاف', ic: 'ambulance', href: 'dispatch.html', items: [['مركز الإسعاف والخريطة', 'dispatch.html'], ['تابلت الإسعاف والطوارئ', 'er.html']], links: ['icu', 'opd'] },
     ] },
   ];
-  window.ORG = { ORG, units, cashBal, TREE };
+  window.ORG = { ORG, units, cashBal, ledger, TREE };
 })();

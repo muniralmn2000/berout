@@ -9,7 +9,7 @@ const UNIVERSAL = ['alert', 'seeded'];
 // تبويبات حساسة داخل نفس الصفحة: كل تبويب ياخذ بياناته بس (الباقي من الصفحة ما ينبعتش)
 const TAB_KEYS = {
   'director.html': { sec: ['corr', 'events'], media: ['posts', 'feedback', 'events'] },
-  'finance.html': { tr: ['payv', 'invoices', 'je', 'events', 'payroll', 'att'], acc: ['je', 'invoices', 'payv', 'events'], je: ['je', 'events'], bank: ['bank', 'je', 'diffs', 'events'], diff: ['diffs', 'je', 'bank', 'events'] },
+  'finance.html': { tr: ['payv', 'invoices', 'je', 'diffs', 'events', 'payroll', 'att', 'guests', 'pedit', 'ls:hosp.fin.open'], acc: ['je', 'invoices', 'payv', 'diffs', 'bank', 'events', 'ls:hosp.fin.open'], je: ['je', 'events'], bank: ['bank', 'je', 'diffs', 'events', 'ls:hosp.fin.open'], diff: ['diffs', 'je', 'bank', 'events'] },
   'security.html': { sec: ['gate', 'incidents', 'events'], vis: ['visitors', 'gate', 'events'] },
   'support.html': { it: ['tix', 'events'], maint: ['tix', 'faults', 'events'] },
   'lab.html': { rad: ['orders', 'bookings', 'guests', 'pedit', 'events'] },
