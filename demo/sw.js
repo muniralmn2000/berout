@@ -2,7 +2,7 @@
    - الصفحات: من السيرفر ديما (البيانات حية) — ولو الشبكة طايحة تطلع صفحة «ما فيش اتصال»
    - الملفات الثابتة (التصميم، الأيقونات، الخطوط): تتحفظ على الجهاز وتتحدث في الخلفية
    - البيانات (/api) وملف data.js (فيه بيانات حسب الحساب): ما تتحفظش أبداً */
-const V = 'bh-v2', CORE = ['/offline.html', '/img/icon-192.png', '/img/logo-full.jpg', '/css/hosp.css'];
+const V = 'bh-v3', CORE = ['/offline.html', '/img/icon-192.png', '/img/logo-full.jpg', '/css/hosp.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 /* الإشعار وصل (حتى والتطبيق مسكّر) */
@@ -19,7 +19,9 @@ self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url), same = u.origin === self.location.origin;
   if (same && (/^\/(api|v|iclock)\//.test(u.pathname) || /\.crt$/.test(u.pathname) || u.pathname === '/js/data.js' || u.pathname === '/sw.js')) return;
-  if (r.mode === 'navigate') { e.respondWith(fetch(r).catch(() => caches.match('/offline.html'))); return; }
+  // فتح الصفحات: نخلّوه للمتصفح مباشرة — الآيفون يرفض أي تحويل (redirect) يجي من العامل ويطلّع صفحة بيضة
+  // (مثلاً emp.html ← صفحة الدخول لما التطبيق المنزّل يفتح أول مرة)
+  if (r.mode === 'navigate') return;
   const isStatic = same ? /\.(css|js|png|jpg|jpeg|svg|ico|woff2?|webmanifest|mp3)$/.test(u.pathname) : /(unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|cdnjs\.cloudflare\.com)$/.test(u.hostname);
   if (!isStatic) return;
   // ملفات المنظومة نفسها: من السيرفر الأول (باش أي تحديث يوصل على طول) والنسخة المحفوظة لو ما فيش شبكة
