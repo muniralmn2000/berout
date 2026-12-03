@@ -12,9 +12,9 @@
   const add = (tag, attrs) => { const el = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); head.appendChild(el); return el; };
   if (!document.querySelector('link[rel=manifest]')) add('link', { rel: 'manifest', href: '/' + kind + '.webmanifest' });
   if (!document.querySelector('meta[name=theme-color]')) add('meta', { name: 'theme-color', content: '#0a1f44' });
-  add('link', { rel: 'apple-touch-icon', href: '/img/apple-touch-icon.png' });
+  if (!document.querySelector('link[rel=apple-touch-icon]')) { add('link', { rel: 'apple-touch-icon', href: '/img/apple-touch-icon.png' });
   add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }); add('meta', { name: 'mobile-web-app-capable', content: 'yes' });
-  add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' }); add('meta', { name: 'apple-mobile-web-app-title', content: NAME });
+  add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' }); add('meta', { name: 'apple-mobile-web-app-title', content: NAME }); }
   if ('serviceWorker' in navigator && window.isSecureContext) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
