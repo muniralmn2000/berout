@@ -32,7 +32,7 @@
   <aside class="side" id="side"></aside>
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>الربط والتكاملات</h1><p>ربط المنظومة بالواتساب الرسمي (ميتا) وأجهزة البصمة — كل رسالة وكل بصمة توصل للشاشات لحظياً.</p></div>
-      <div class="end"><div class="seg" id="tab"><button data-v="wa" class="on">واتساب</button><button data-v="att">أجهزة البصمة</button></div></div></header>
+      <div class="end"><div class="seg" id="tab"><button data-v="wa" class="on">واتساب</button><button data-v="att">أجهزة البصمة</button><button data-v="video">مكالمات الفيديو</button></div></div></header>
     <div id="view"></div>
   </main>
 </div>
@@ -41,6 +41,7 @@ const $ = id => document.getElementById(id), esc = UI.esc;
 UI.sidebar($('side'));
 if (!window.ME || !ME.admin) location.replace('denied.html');
 let V = 'wa', I = null;
+fetch('/api/video').then(r => r.json()).then(j => { window.__VD = j; if (V === 'video') render(); }).catch(() => {});
 const api = async (u, b) => { const r = await fetch(u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ'); return j; };
 async function load() { I = await api('/api/admin/integrations'); render(); }
 const host = () => (I.ips[0] || location.hostname) + ':' + I.port;
@@ -79,6 +80,14 @@ function render() {
       <div class="card" style="margin-top:16px"><div class="card-h"><h3><i data-lucide="scroll-text"></i>سجل الإرسال</h3><span class="end" style="font-size:13px">آخر 24 ساعة: <span class="ok-t">${st.ok || 0} نجحت</span> • <span class="bad-t">${st.bad || 0} فشلت</span></span></div>
         <div style="overflow:auto"><table class="tb"><tr><th>الوقت</th><th>الرقم</th><th>النتيجة</th><th>التفاصيل</th></tr>${w.log.map(l => `<tr><td style="white-space:nowrap">${new Date(l.at).toLocaleString('en-GB')}</td><td class="ltr">${esc(l.phone)}</td><td>${l.ok ? '<span class="ok-t">✓</span>' : '<span class="bad-t">✗</span>'}</td><td>${esc(l.info)}</td></tr>`).join('') || '<tr><td colspan="4" style="color:#8a9bb5">ما فيش رسائل لسه</td></tr>'}</table></div></div>`;
     $('hookUrl').textContent = (location.protocol === 'https:' ? location.origin : 'https://<رابط-السيرفر>') + '/api/wa/webhook';
+  } else if (V === 'video') {
+    const VD = window.__VD || { on: false, server: 'https://meet.jit.si' };
+    $('view').innerHTML = `<section class="grid2"><div class="card"><div class="card-h"><h3><i data-lucide="video"></i>مكالمات الفيديو في الاستشارة عن بعد</h3><span class="chip ${VD.on ? 'green' : ''} end">${VD.on ? 'مفعّلة' : 'مقفولة'}</span></div><div class="card-b">
+      <p style="font-size:13.5px;line-height:1.9;color:var(--text2)">لما تتفعّل: الطبيب يضغط «ابدأ المكالمة» وتفتح مكالمة فيديو حقيقية في شاشته، والمريض يدخلها من تطبيقه بضغطة. كل مكالمة بغرفة عشوائية جديدة ما تتخمّنش.</p>
+      <div class="field"><label>سيرفر الفيديو</label><input class="input ltr" id="vSrv" value="${esc(VD.server)}"><small class="muted">الافتراضي Jitsi العام المجاني (meet.jit.si). للخصوصية الكاملة: سيرفر Jitsi خاص بالمستشفى.</small></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="vOn" ${VD.on ? 'checked' : ''}> فعّل مكالمات الفيديو</label>
+      <button class="btn primary" id="vSave"><i data-lucide="save"></i>حفظ</button></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="shield-alert"></i>قبل التفعيل</h3></div><div class="card-b" style="font-size:13.5px;line-height:2">• الصوت والصورة يعدّوا عن طريق سيرفر الفيديو (مشفّرة أثناء النقل)، وما يتسجلوش.<br>• لازم موافقة إدارة المستشفى على استعمال سيرفر خارجي، أو تركيب سيرفر Jitsi خاص.<br>• المريض يحتاج إنترنت كويس (فيديو).<br>• على الآيفون المكالمة تفتح في Safari.</div></div></section>`;
   } else {
     const a = I.att, devs = Object.entries(a.devices);
     const mapTxt = Object.entries(a.cfg.map).map(([k, v]) => k + ' = ' + v).join('\n');
@@ -124,6 +133,7 @@ function parseCSV(txt) {
   return rows.map(r => [r[pi], norm(di >= 0 ? r[di] : (r[dateOnly] || '') + ' ' + (r[timeOnly] || ''))]).filter(r => r[0] && r[1]);
 }
 document.addEventListener('click', async e => {
+  if (e.target.closest('#vSave')) { try { await api('/api/admin/video', { on: $('vOn').checked, server: $('vSrv').value }); window.__VD = await api('/api/video'); UI.toast('✓ انحفظ — مكالمات الفيديو ' + (window.__VD.on ? 'مفعّلة' : 'مقفولة')); render(); } catch (er) { UI.toast('⚠ ' + er.message); } return; }
   const b = e.target.closest('button'); if (!b) return;
   try {
     if (b.dataset.v) { V = b.dataset.v; return render(); }

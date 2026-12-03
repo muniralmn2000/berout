@@ -13,7 +13,7 @@ fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
 
 /* ===== قاعدة البيانات ===== */
 const db = new DatabaseSync(path.join(DATA, 'hospital.db'));
-db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, name TEXT, unit TEXT, grp TEXT, pages TEXT, home TEXT, admin INTEGER DEFAULT 0, salt TEXT, pass TEXT, must_change INTEGER DEFAULT 1, active INTEGER DEFAULT 1, last_login INTEGER, created INTEGER);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER, created INTEGER, expires INTEGER, ip TEXT);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
@@ -102,6 +102,8 @@ function userOf(req) {
   const s = db.prepare('SELECT * FROM sessions WHERE token=?').get(t); if (!s || s.expires < Date.now()) return null;
   const u = db.prepare('SELECT * FROM users WHERE id=? AND active=1').get(s.user_id); if (!u) return null;
   u.pagesArr = JSON.parse(u.pages || '[]'); u.token = t;
+  // تطبيق الطبيب على الموبايل: كل طبيب عنده doc.html وحدها (حساب طبيب، موظف طبيب، أو قسم العيادات)
+  if (!u.pagesArr.includes('*') && !u.pagesArr.includes('doc.html') && (u.doctor_id || u.unit === 'opd' || (u.staff_id && ((HDATA.STAFF || []).find(s => s.id === u.staff_id) || {}).role === 'doctor'))) { u.pagesArr.push('doc.html'); u.pages = JSON.stringify(u.pagesArr); }
   if (s.as_by) { u.as_by = s.as_by; u.must_change = 0; } // دخول تجريبي من لوحة التجارب (مدير المنظومة)
   return u;
 }
@@ -269,7 +271,7 @@ function guard(me, ops) {
         if (taken.length) bad = 'فيه فواتير انطالبت من قبل في ' + taken.map(c => c.no).join('، ') + ' — حدّث الشاشة';
       } else if (ex.status === 'settled' && JSON.stringify(ex) !== JSON.stringify(o.v) && !me.admin) bad = 'المطالبة ' + (ex.no || '') + ' مسددة من قبل';
     } else if (o.c === 'guests' && (o.op === 'merge' || o.op === 'set')) { // رقم ملف مستخدم لمريض ثاني ← يترفض (ما يمسحش ملف المريض الأول)
-      const cur = kvOf('guests') || {}, news = o.op === 'set' ? Object.entries(isObj(o.v) ? o.v : {}) : (o.v || []).filter(ch => ch && Array.isArray(ch.p) && ch.p.length === 1 && isObj(ch.v)).map(ch => [String(ch.p[0]), ch.v]);
+      const cur = kvOf('guests') || {}, news = o.op === 'set' ? Object.entries(isObj(o.v) ? o.v : {}) : (Array.isArray(o.v) ? o.v : []).filter(ch => ch && Array.isArray(ch.p) && ch.p.length === 1 && isObj(ch.v)).map(ch => [String(ch.p[0]), ch.v]);
       const clash = news.find(([m, g]) => isObj(cur[m]) && cur[m].name && g.name && cur[m].name !== g.name);
       if (clash) bad = 'رقم الملف ' + clash[0] + ' مستخدم لمريض ثاني (' + cur[clash[0]].name + ') — سجّل من جديد ياخذ رقم جديد';
     } else if (o.c === 'preauth' && o.op === 'put' && isObj(o.v)) {
@@ -324,6 +326,8 @@ function notifyEmp(to, from, text, kind) {
 }
 /* السحابة: الرابط العام من البيئة (PUBLIC_URL=https://app.example.com) — يستعمل في الـ QR والروابط والتطبيق */
 if (process.env.PUBLIC_URL && /^https:\/\//.test(process.env.PUBLIC_URL) && meta('public_url') !== process.env.PUBLIC_URL.replace(/\/+$/, '')) meta('public_url', process.env.PUBLIC_URL.replace(/\/+$/, ''));
+/* إشعارات الأحداث (نتيجة جاهزة، وصفة جديدة، حالة طارئة، تذكير الموعد) */
+const NTF = require('./notify.js')({ db, PUSH, HD: HDATA, itemOf: (c, id) => itemOf(c, id), kv: k => kvOf(k) });
 /* المراسلات الداخلية بين الأقسام */
 const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
 const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
@@ -654,11 +658,10 @@ const handler = async (req, res) => {
     if (p === '/api/payslip/send' && req.method === 'POST') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, { error: 'لشؤون العاملين والرواتب بس' }); const b = await body(req); return send(res, 200, EMP.sendSlips(b.all ? null : (Array.isArray(b.ids) ? b.ids : [b.id]).filter(Boolean), me)); }
     /* ===== إشعارات الموبايل: الاشتراك من التطبيق ===== */
     if (p.startsWith('/api/push/')) {
-      if (me.patient_mrn) return send(res, 403, {});
       if (p === '/api/push/key') return send(res, 200, { key: PUSH.publicKey(), n: PUSH.mine(me) });
       if (p === '/api/push/sub' && req.method === 'POST') { const r = PUSH.subscribe(me, await body(req), req.headers['user-agent']); return send(res, r.error ? 400 : 200, r); }
       if (p === '/api/push/unsub' && req.method === 'POST') { const b = await body(req); return send(res, 200, PUSH.unsubscribe(me, b.endpoint)); }
-      if (p === '/api/push/test' && req.method === 'POST') return send(res, 200, { sent: PUSH.toUsers([me.id], { title: '✅ الإشعارات شغالة', body: 'من هنا توصلك رسائل ' + (me.staff_id ? 'شؤون العاملين والراتب والجدول' : 'الأقسام') + ' حتى والتطبيق مسكّر', url: me.staff_id ? '/emp.html' : '/', tag: 'test' }) });
+      if (p === '/api/push/test' && req.method === 'POST') return send(res, 200, { sent: PUSH.toUsers([me.id], { title: '✅ الإشعارات شغالة', body: 'من هنا توصلك رسائل ' + (me.staff_id ? 'شؤون العاملين والراتب والجدول' : 'الأقسام') + ' حتى والتطبيق مسكّر', url: me.patient_mrn ? '/patient.html' : me.staff_id ? '/emp.html' : '/', tag: 'test' }) });
       return send(res, 404, {});
     }
     /* ===== المراسلات الداخلية بين الأقسام ===== */
@@ -672,6 +675,8 @@ const handler = async (req, res) => {
       return send(res, 200, DM.list(me));
     }
     if (p === '/api/payroll/docshare') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); return send(res, 200, EMP.docShares()); }
+    /* ===== مكالمات الفيديو (Jitsi) — الإعداد للمدير، والقراءة للأطباء والأقسام ===== */
+    if (p === '/api/video') { let v = {}; try { v = JSON.parse(meta('video') || '{}'); } catch (e) {} return send(res, 200, { on: !!v.on, server: v.server || 'https://meet.jit.si' }); }
     if (p === '/api/payroll/archive') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); if (req.method === 'POST') return send(res, 200, EMP.closeMonth(me)); const k = url.searchParams.get('month'); return send(res, 200, k ? (EMP.archived(k) || { error: 'الشهر مش في الأرشيف' }) : EMP.archive()); }
     if (p === '/api/payslip/sent') { if (!(isHR(me) || canPage(me, 'payroll.html'))) return send(res, 403, {}); return send(res, 200, EMP.slipsSent(String(url.searchParams.get('month') || ''))); }
     /* ---------- الحضور بالموقع: شؤون العاملين والمدير ---------- */
@@ -711,7 +716,9 @@ const handler = async (req, res) => {
       if (!okOps.length) return send(res, 200, { ver: VER, dropped, why });
       const waIds = okOps.filter(o => o.c === 'wa' && o.op === 'put').map(o => String(o.id));
       const before = new Set(waIds.filter(id => db.prepare("SELECT 1 FROM items WHERE coll='wa' AND id=?").get(id)));
+      const prevN = new Map(); for (const o of okOps) if (o.op === 'put' && NTF.watch.has(o.c)) prevN.set(o.c + '|' + o.id, itemOf(o.c, o.id));
       const fixed = applyOps(okOps);
+      if (prevN.size) setImmediate(() => NTF.onChange(okOps.filter(o => NTF.watch.has(o.c)), prevN));
       if (waIds.length) INT.onOps(okOps, before); // رسائل واتساب جديدة ← تنبعت فعلياً
       const colls = [...new Set(okOps.map(o => o.c))].filter(c => c !== 'events').slice(0, 6).join(',');
       if (colls) audit(me, 'write', colls, ops.length + ' تغيير', req);
@@ -774,6 +781,7 @@ const handler = async (req, res) => {
         db.prepare('INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created,pages_locked,doctor_id) VALUES(?,?,?,?,?,?,?,?,?,1,1,?,1,?)').run(un, v.name || un, v.unit !== undefined ? v.unit : base.unit, v.grp !== undefined ? v.grp : base.grp, JSON.stringify(superU ? ['*'] : pages), v.home || (superU ? 'accounts.html' : base.home), superU ? 1 : 0, salt, hashPw(pw, salt), Date.now(), v.doctor_id || null);
         audit(me, 'user-new', 'users', un + (superU ? ' (حساب أعلى)' : ''), req); return send(res, 200, { ok: true, pw });
       }
+      if (p === '/api/admin/video' && req.method === 'POST') { const b = await body(req), srv = String(b.server || 'https://meet.jit.si').trim().replace(/\/+$/, ''); if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(srv)) return send(res, 400, { error: 'رابط سيرفر الفيديو لازم يكون https' }); meta('video', JSON.stringify({ on: !!b.on, server: srv })); audit(me, 'video-' + (b.on ? 'on' : 'off'), 'integrations', srv, req); return send(res, 200, { ok: true }); }
       if (p === '/api/admin/integrations') { if (req.method === 'POST') INT.save(await body(req), me); return send(res, 200, INT.info()); }
       if (p === '/api/admin/wa-test' && req.method === 'POST') { const b = await body(req); return send(res, 200, await INT.testSend(String(b.phone || ''), String(b.text || ''), me)); }
       if (p === '/api/admin/att-import' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'الملف فاضي' }); return send(res, 200, INT.importRows(b.rows.slice(0, 50000), me)); }

@@ -66,10 +66,12 @@ function render() {
   const t = d.tele.find(x => x.id === sel);
   if (!t) { $('call').innerHTML = '<div class="card"><div class="empty" style="padding:80px 20px"><i data-lucide="video"></i>ما فيش استشارات — المرضى يحجزوا من التطبيق</div></div>'; $('side2').innerHTML = ''; return UI.icons(); }
   const p = AB.person(d, t.mrn), D = HD.doc(t.doctor);
-  $('call').innerHTML = `<div class="vid"><div class="tag"><i data-lucide="lock" class="sm"></i>مكالمة مشفّرة • ${t.no}</div>${t.status === 'live' ? `<div class="rec">● ${dur(t.live)}</div>` : ''}
+  const VR = t.status === 'live' && t.video ? t.video.room : '';
+  if (!(VR && $('call').dataset.room === VR)) $('call').innerHTML = `<div class="vid"><div class="tag"><i data-lucide="lock" class="sm"></i>مكالمة مشفّرة • ${t.no}</div>${t.status === 'live' ? `<div class="rec">● ${dur(t.live)}</div>` : ''}
       <div class="who"><div class="big ${t.status === 'live' && mic ? 'talk' : ''}">${UI.esc(p.name.split(' ').map(x => x[0]).slice(0, 2).join(' '))}</div><b style="font-size:18px">${UI.esc(p.name)}</b><small style="opacity:.7">${t.status === 'waiting' ? 'في غرفة الانتظار — جاهز' : t.status === 'live' ? 'متصل • جودة الاتصال ممتازة' : 'الاستشارة انتهت'}</small></div>
       <div class="self">${cam ? `<div style="text-align:center"><div class="av t-accent" style="width:46px;height:46px;margin:0 auto">${UI.esc(D.name.replace('د. ', '')[0])}</div><small style="font-size:11px;opacity:.8">${D.name}</small></div>` : '<i data-lucide="video-off"></i>'}</div></div>
     <div class="ctl">${t.status === 'waiting' ? `<button class="end" style="background:var(--green)" data-start><i data-lucide="phone"></i>ابدأ المكالمة</button>` : t.status === 'live' ? `<button class="${mic ? '' : 'off'}" data-mic><i data-lucide="${mic ? 'mic' : 'mic-off'}"></i></button><button class="${cam ? '' : 'off'}" data-cam><i data-lucide="${cam ? 'video' : 'video-off'}"></i></button><button data-sres title="أرسل آخر نتائج المريض على الواتساب"><i data-lucide="file-text"></i></button><button data-wachat title="افتح محادثة واتساب مع المريض"${p.phone ? '' : ' disabled'}><i data-lucide="message-circle"></i></button><button class="end" data-end><i data-lucide="phone-off"></i>إنهاء وإرسال الوصفة</button>` : `<span class="chip green" style="height:36px;padding:0 16px">الوصفة وصلت الصيدلية — ${UI.esc(t.dx || '')}</span>`}</div>`;
+  if (VR && $('call').dataset.room !== VR) { const v = $('call').querySelector('.vid'); if (v) { v.innerHTML = `<iframe src="${t.video.server}/${VR}#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&userInfo.displayName=${encodeURIComponent('"' + (HD.doc(t.doctor).full || 'الطبيب') + '"')}" allow="camera; microphone; fullscreen; display-capture; autoplay" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`; v.style.position = 'relative'; } $('call').dataset.room = VR; } else if (!VR) delete $('call').dataset.room;
   const last = d.orders.filter(o => o.mrn === t.mrn && o.result).slice(-3);
   $('side2').innerHTML = `<div class="card"><div class="card-h">${UI.av(p.name)}<div><b>${UI.esc(p.name)}</b><small class="muted" style="display:block;font-size:12px">${p.age} سنة • ${HD.ins(p.insurer).name}</small></div><a class="chip accent end" href="records.html?mrn=${p.mrn}">الملف</a></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px;font-size:13px">
       ${(p.allergies || []).length ? `<div class="chip red" style="height:auto;padding:6px 10px"><i data-lucide="triangle-alert" class="sm"></i>حساسية: ${p.allergies.join('، ')}</div>` : ''}${(p.chronic || []).length ? `<div>${p.chronic.map(c => `<span class="chip amber">${c}</span>`).join(' ')}</div>` : ''}
@@ -83,7 +85,7 @@ function render() {
   UI.icons();
 }
 document.addEventListener('change', e => { if (e.target.id === 'dsel') { if (MYDOC) return; doctor = e.target.value; UI.save('hosp.tele.doc', doctor); sel = null; render(); } });
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target.closest('[data-t],[data-start],[data-end],[data-mic],[data-cam],[data-sres],[data-wachat],[data-dx],[data-rx],[data-lab]'); if (!t) return; const ds = t.dataset;
   // بدل «مشاركة الشاشة» الوهمية: النتائج تنبعت فعلياً للمريض، ومحادثة واتساب حقيقية معاه
   if ('sres' in ds || 'wachat' in ds) { const d = AB.read(), x = d.tele.find(y => y.id === sel), p = x && AB.person(d, x.mrn); if (!p || !p.phone) return UI.toast('⚠ ما فيش رقم هاتف للمريض');
@@ -93,7 +95,7 @@ document.addEventListener('click', e => {
     AB.update(dd => { AB.wa(dd, { to: p.phone, name: p.name, kind: 'results', text: `نتائجك اللي يراجعها معاك ${HD.doc(x.doctor).name} 🩺\n` + R.map(o => `• ${HD.test(o.test).name}: ${o.result.text || '—'}${FL[o.result.flag] ? ' (' + FL[o.result.flag] + ')' : ''}`).join('\n') + `\n\n${HOSP.name}` }); AB.log(dd, 'file-text', `نتائج ${p.name} انبعتت على الواتساب أثناء الاستشارة`, 'tele'); });
     return UI.waToast(R.length + ' نتائج انبعتت للمريض على الواتساب'); }
   if (ds.t) { sel = ds.t; V = { dx: '', rx: [], labs: [] }; return render(); }
-  if ('start' in ds) { AB.update(d => { const x = d.tele.find(y => y.id === sel); x.status = 'live'; x.live = Date.now(); AB.log(d, 'phone', `مكالمة فيديو بدت: ${HD.doc(x.doctor).name} مع ${AB.patName(d, x.mrn)}`, 'tele'); }); UI.beep(660); return; }
+  if ('start' in ds) { const VC = await fetch('/api/video').then(r => r.json()).catch(() => ({})); AB.update(d => { const x = d.tele.find(y => y.id === sel); x.status = 'live'; x.live = Date.now(); if (VC.on) x.video = { server: VC.server, room: 'BeirutHospital-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('') }; AB.log(d, 'phone', `مكالمة فيديو بدت: ${HD.doc(x.doctor).name} مع ${AB.patName(d, x.mrn)}`, 'tele'); }); UI.beep(660); return; }
   if ('mic' in ds) { mic = !mic; return render(); } if ('cam' in ds) { cam = !cam; return render(); }
   if (ds.dx) { V.dx = ds.dx; return render(); }
   if (ds.rx) { V.rx = V.rx.includes(ds.rx) ? V.rx.filter(x => x !== ds.rx) : V.rx.concat(ds.rx); return render(); }

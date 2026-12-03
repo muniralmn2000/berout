@@ -32,6 +32,7 @@ body{margin:0;min-height:100vh;background:linear-gradient(160deg,#0a1f44 0%,#123
   <div class="grid">
     <div class="card"><img class="ic" src="img/icon-emp-192.png" alt=""><h2>تطبيق الموظف</h2><div class="who">للموظفين والأطباء: البصمة بالموقع، الحضور، الراتب والقسائم، المواعيد، والرسائل</div><div class="qr" id="qEmp"></div><div class="link" id="lEmp"></div></div>
     <div class="card"><img class="ic" src="img/icon-192.png" alt=""><h2>تطبيق المريض</h2><div class="who">للمرضى: المواعيد، النتائج، الفواتير، وزر الإسعاف — الدخول برقم الهاتف ورمز الإيصال</div><div class="qr" id="qPat"></div><div class="link" id="lPat"></div></div>
+    <div class="card"><img class="ic" src="img/icon-192.png" alt=""><h2>تطبيق الطبيب</h2><div class="who">للأطباء: مرضى اليوم والطابور، النتائج (وتنبيه لو غير طبيعية)، والمواعيد الجاية</div><div class="qr" id="qDoc"></div><div class="link" id="lDoc"></div></div>
     <div class="card"><img class="ic" src="img/icon-192.png" alt=""><h2>المنظومة للأقسام</h2><div class="who">لحسابات الأقسام (الاستقبال، المختبر، الصيدلية، شؤون الموظفين…) من الموبايل أو التابلت</div><div class="qr" id="qSys"></div><div class="link" id="lSys"></div></div>
   </div>
   <div style="text-align:center"><button class="btn" id="here" style="background:#22c55e;margin-top:18px;height:52px;font-size:16px">📲 نزّل التطبيق على الجهاز هذا</button></div>
@@ -46,7 +47,7 @@ const qr = (id, text) => { const el = $(id); if (!el || !window.qrcode) return; 
 (async () => {
   let base = location.origin, cert = false, http = location.origin;
   try { const j = await (await fetch('/api/pub/app')).json(); if (j.base) base = j.base; if (j.http) http = j.http; cert = !!j.cert; } catch (e) {}
-  const L = { Emp: base + '/emp.html', Pat: base + '/login.html?p=1', Sys: base + '/login.html' };
+  const L = { Emp: base + '/emp.html', Pat: base + '/login.html?p=1', Doc: base + '/doc.html', Sys: base + '/login.html' };
   Object.entries(L).forEach(([k, u]) => { qr('q' + k, u); $('l' + k).textContent = u; });
   if (cert && /^https:/.test(base)) { $('cert').style.display = ''; qr('qCert', http.replace(/\/+$/, '') + '/cert.html'); }
   $('here').onclick = () => window.PWA ? PWA.install() : alert('افتح الصفحة من الموبايل');

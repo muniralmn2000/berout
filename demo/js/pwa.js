@@ -6,8 +6,8 @@
   'use strict';
   if (window.PWA) return;
   const page = location.pathname.split('/').pop() || 'index.html';
-  const kind = /^(emp|checkin)\.html$/.test(page) ? 'emp' : (/^patient\.html$/.test(page) || /[?&]p=1/.test(location.search)) ? 'patient' : 'app';
-  const NAME = { emp: 'تطبيق الموظف', patient: 'مستشفى بيروت', app: 'مستشفى بيروت' }[kind];
+  const kind = /^doc\.html$/.test(page) ? 'doc' : /^(emp|checkin)\.html$/.test(page) ? 'emp' : (/^patient\.html$/.test(page) || /[?&]p=1/.test(location.search)) ? 'patient' : 'app';
+  const NAME = { emp: 'تطبيق الموظف', doc: 'تطبيق الطبيب', patient: 'مستشفى بيروت', app: 'مستشفى بيروت' }[kind];
   const head = document.head || document.documentElement;
   const add = (tag, attrs) => { const el = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); head.appendChild(el); return el; };
   if (!document.querySelector('link[rel=manifest]')) add('link', { rel: 'manifest', href: '/' + kind + '.webmanifest' });

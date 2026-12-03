@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1f44">
+<title>تطبيق الطبيب — مستشفى بيروت</title>
+<link rel="manifest" href="/doc.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+body{background:#eef3f9;margin:0}
+.app{max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:90px}
+.top{background:linear-gradient(135deg,#0a1f44,#1d5fb4);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 54px;border-radius:0 0 28px 28px}
+.top .hd{display:flex;align-items:center;gap:12px}.top .av{width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-weight:700;font-size:19px}
+.top b{font-size:17px;display:block}.top small{opacity:.85;font-size:12.5px}.top select{margin-inline-start:auto;max-width:150px;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:6px 8px;font:600 12.5px inherit;font-family:inherit}
+.top select option{color:#0a1f44}
+.wrap{padding:0 14px;margin-top:-38px}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.kp div{background:#fff;border-radius:16px;padding:10px 4px;text-align:center;box-shadow:0 8px 22px rgba(10,31,68,.07)}.kp b{display:block;font-size:20px;color:#0a1f44}.kp small{font-size:11px;color:#6b7d99}
+.cd{background:#fff;border-radius:20px;padding:14px;box-shadow:0 8px 24px rgba(10,31,68,.06);margin-bottom:12px}.cd h3{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center;color:#0a1f44}.cd h3 svg{width:18px;height:18px;color:#1d5fb4}
+.pt{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eef2f7;cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;font-family:inherit;text-align:right}.pt:last-child{border-bottom:0}
+.pt .tk{min-width:48px;height:40px;border-radius:12px;background:#f3f8ff;color:#1d5fb4;display:grid;place-items:center;font-weight:700;font-size:13px}.pt .tk.in{background:#1d5fb4;color:#fff}.pt .tk.done{background:#e7f7ee;color:#0e5c38}
+.pt .tx{flex:1;min-width:0}.pt .tx b{display:block;font-size:14px;color:#0a1f44}.pt .tx small{display:block;color:#6b7d99;font-size:12px}
+.chip2{border-radius:99px;padding:2px 8px;font-size:11px;font-weight:700;white-space:nowrap}.c-ok{background:#e7f7ee;color:#0e5c38}.c-no{background:#fff4e5;color:#b45309}.c-bad{background:#fdecec;color:#b42318}.c-in{background:#eaf2fc;color:#1d5fb4}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#fff;display:flex;box-shadow:0 -6px 20px rgba(10,31,68,.08);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:10}
+.nav button{flex:1;border:0;background:none;font:600 11.5px 'IBM Plex Sans Arabic';color:#8a9bb5;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:12px;cursor:pointer;position:relative}.nav button svg{width:22px;height:22px}.nav button.on{color:#1d5fb4;background:#eef5fd}.nav em{position:absolute;top:2px;left:50%;margin-left:6px;background:#e5484d;color:#fff;font-style:normal;font-size:10px;border-radius:99px;padding:0 5px}
+.empty2{text-align:center;color:#8a9bb5;font-size:13.5px;padding:18px 0}
+.sh{position:fixed;inset:0;background:rgba(5,15,36,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}.sh.open{display:flex}
+.sh .in{background:#fff;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.ln{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed #e6edf5;font-size:13.5px}.ln:last-child{border-bottom:0}
+.bt{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:14px;border:0;background:#0a1f44;color:#fff;font:700 14.5px inherit;font-family:inherit;text-decoration:none;cursor:pointer;flex:1}.bt.sec{background:#eaf2fc;color:#1d5fb4}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><div class="hd"><span class="av" id="av">د</span><div><b id="dn">…</b><small id="dd"></small></div><select id="dsel" style="display:none"></select></div></div>
+  <div class="wrap" id="view"></div>
+</div>
+<nav class="nav" id="nav">
+  <button data-v="today" class="on"><i data-lucide="users"></i>مرضى اليوم</button>
+  <button data-v="res"><i data-lucide="flask-conical"></i>النتائج<em id="rn" style="display:none"></em></button>
+  <button data-v="next"><i data-lucide="calendar-days"></i>مواعيدي</button>
+  <button data-v="more"><i data-lucide="menu"></i>المزيد</button>
+</nav>
+<div class="sh" id="sh"><div class="in" id="shIn"></div></div>
+<script>
+const $ = id => document.getElementById(id), esc = UI.esc;
+// الطبيب: حسابه هو، أو الطبيب المربوط بالموظف، وإلا يختار (حساب العيادات)
+const fromStaff = () => { const s = window.ME && ME.staff_id && HD.STAFF.find(x => x.id === ME.staff_id); return s ? (s.doc || (HD.DOCTORS.find(D => D.staff === s.id) || {}).id) : null; };
+const MYDOC = (window.ME && ME.doctor_id) || fromStaff();
+let doctor = MYDOC || (() => { try { return localStorage.getItem('hosp.docapp') || ''; } catch (e) { return ''; } })() || (HD.DOCTORS[0] || {}).id, V = 'today';
+const SEEN = () => { try { return JSON.parse(localStorage.getItem('hosp.docapp.seen') || '[]'); } catch (e) { return []; } };
+const hm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
+const paid = (d, b) => AB.visitPaid ? AB.visitPaid(d, b) : !!b.paid;
+const ST = { booked: ['محجوز', 'c-in'], waiting: ['ينتظر', 'c-no'], in: ['عندك توّا', 'c-in'], done: ['خلص', 'c-ok'], cancelled: ['ملغي', 'c-bad'], noshow: ['ما جاش', 'c-bad'] };
+function head() {
+  const D = HD.doc(doctor); $('dn').textContent = D.full || D.name || 'الطبيب'; $('dd').textContent = (HD.dept(D.dept) || {}).name || ''; $('av').textContent = (String(D.name || 'د').replace('د. ', '')[0]) || 'د';
+  if (!MYDOC) { $('dsel').style.display = ''; $('dsel').innerHTML = HD.DOCTORS.map(x => `<option value="${x.id}" ${x.id === doctor ? 'selected' : ''}>${esc(x.full || x.name)}</option>`).join(''); }
+}
+function myResults(d) { const since = Date.now() - 3 * 864e5; return d.orders.filter(o => o.doctor === doctor && o.status === 'ready' && o.result && (o.ready || o.at) > since).sort((a, b) => ((b.result.flag === 'high' || b.result.flag === 'low') - (a.result.flag === 'high' || a.result.flag === 'low')) || (b.ready || 0) - (a.ready || 0)); }
+function render() {
+  const d = AB.read(); head();
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
+  const today = d.bookings.filter(b => b.doctor === doctor && AB.todayKey(b.at) === AB.todayKey()).sort((a, b) => ({ in: 0, waiting: 1, booked: 2, done: 3 }[a.status] ?? 4) - ({ in: 0, waiting: 1, booked: 2, done: 3 }[b.status] ?? 4) || (a.arrived || a.at) - (b.arrived || b.at));
+  const R = myResults(d), seen = SEEN(), newR = R.filter(o => !seen.includes(o.id)).length;
+  $('rn').style.display = newR ? '' : 'none'; $('rn').textContent = newR;
+  const kp = `<div class="kp"><div><b>${today.length}</b><small>مرضى اليوم</small></div><div><b>${today.filter(b => b.status === 'waiting').length}</b><small>ينتظروا</small></div><div><b>${today.filter(b => b.status === 'done').length}</b><small>خلصوا</small></div><div><b>${R.filter(o => o.result.flag === 'high' || o.result.flag === 'low').length}</b><small>نتائج غير طبيعية</small></div></div>`;
+  const row = b => { const st = ST[b.status] || ['', '']; return `<button class="pt" data-p="${esc(b.mrn)}"><span class="tk ${b.status === 'in' ? 'in' : b.status === 'done' ? 'done' : ''}">${esc(b.ticket || hm(b.at))}</span><span class="tx"><b>${esc(AB.patName(d, b.mrn))}</b><small>${hm(b.at)} • ${esc(b.mrn)}${b.dx ? ' • ' + esc(b.dx) : ''}</small></span><span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="chip2 ${st[1]}">${st[0]}</span>${b.status !== 'booked' && b.status !== 'done' ? `<span class="chip2 ${paid(d, b) ? 'c-ok' : 'c-no'}">${paid(d, b) ? 'دافع' : 'ما دفعش'}</span>` : ''}</span></button>`; };
+  if (V === 'today') $('view').innerHTML = kp + `<div class="cd"><h3><i data-lucide="users"></i>طابور اليوم</h3>${today.map(row).join('') || '<div class="empty2">ما عندكش مرضى اليوم</div>'}</div>` + (R.length ? `<div class="cd"><h3><i data-lucide="flask-conical"></i>آخر النتائج</h3>${R.slice(0, 3).map(resRow(d)).join('')}</div>` : '') + `<a class="bt" href="clinic.html" style="margin-bottom:12px"><i data-lucide="stethoscope"></i>افتح العيادة (الكشف والوصفة)</a>`;
+  else if (V === 'res') { $('view').innerHTML = kp + `<div class="cd"><h3><i data-lucide="flask-conical"></i>نتائج مرضاك — آخر 3 أيام</h3>${R.map(resRow(d)).join('') || '<div class="empty2">ما فيش نتائج جديدة</div>'}</div>`; try { localStorage.setItem('hosp.docapp.seen', JSON.stringify(seen.concat(R.map(o => o.id)).slice(-500))); } catch (e) {} }
+  else if (V === 'next') { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const L = d.bookings.filter(b => b.doctor === doctor && b.at >= t0.getTime() + 864e5 && b.at < t0.getTime() + 8 * 864e5 && !['cancelled', 'noshow'].includes(b.status)).sort((a, b) => a.at - b.at); const by = {}; L.forEach(b => (by[AB.todayKey(b.at)] = by[AB.todayKey(b.at)] || []).push(b));
+    $('view').innerHTML = kp + (Object.values(by).map(G => `<div class="cd"><h3><i data-lucide="calendar"></i>${AB.dayName(G[0].at)} ${new Date(G[0].at).toLocaleDateString('en-GB')} <span class="chip2 c-in" style="margin-inline-start:auto">${G.length}</span></h3>${G.map(row).join('')}</div>`).join('') || '<div class="cd"><div class="empty2">ما فيش مواعيد في الأسبوع الجاي</div></div>'); }
+  else $('view').innerHTML = kp + `<div class="cd"><h3><i data-lucide="menu"></i>المزيد</h3>
+      <a class="pt" href="clinic.html" style="text-decoration:none"><span class="tk"><i data-lucide="stethoscope"></i></span><span class="tx"><b>العيادة</b><small>الكشف، الوصفة، طلب التحاليل</small></span></a>
+      ${window.ME && ME.staff_id ? '<a class="pt" href="emp.html" style="text-decoration:none"><span class="tk"><i data-lucide="id-card"></i></span><span class="tx"><b>تطبيق الموظف</b><small>البصمة، الراتب، المناوبات، الرسائل</small></span></a>' : ''}
+      <button class="pt" data-push><span class="tk"><i data-lucide="bell"></i></span><span class="tx"><b>إشعارات الموبايل</b><small>نتيجة مريضك جاهزة، وتنبيه لو القيمة مش طبيعية</small></span></button>
+      <button class="pt" data-out><span class="tk"><i data-lucide="log-out"></i></span><span class="tx"><b>تسجيل خروج</b></span></button></div>`;
+  UI.icons();
+}
+const resRow = d => o => { const bad = o.result.flag === 'high' || o.result.flag === 'low', T = HD.test(o.test) || { name: o.test }; return `<button class="pt" data-p="${esc(o.mrn)}"><span class="tk ${bad ? '' : 'done'}" style="${bad ? 'background:#fdecec;color:#b42318' : ''}">${bad ? '⚠' : '✓'}</span><span class="tx"><b>${esc(AB.patName(d, o.mrn))} — ${esc(T.name)}</b><small>${esc(o.result.text)}</small></span><span class="chip2 ${bad ? 'c-bad' : 'c-ok'}">${bad ? (o.result.flag === 'high' ? 'مرتفع' : 'منخفض') : 'طبيعي'}</span></button>`; };
+function sheet(mrn) {
+  const d = AB.read(), p = AB.person(d, mrn), O = d.orders.filter(o => o.mrn === mrn && o.result).sort((a, b) => (b.ready || b.at) - (a.ready || a.at)).slice(0, 6), X = d.rx.filter(r => r.mrn === mrn).sort((a, b) => b.at - a.at).slice(0, 3);
+  $('shIn').innerHTML = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><span class="tk" style="min-width:48px;height:48px;border-radius:14px;background:#eaf2fc;color:#1d5fb4;display:grid;place-items:center;font-weight:700">${esc((p.name || '?')[0])}</span><div style="flex:1"><b style="font-size:16px">${esc(p.name)}</b><small style="display:block;color:#6b7d99">${esc(mrn)}${p.age ? ' • ' + esc(p.age) + ' سنة' : ''}${p.sex ? ' • ' + esc(p.sex) : ''}${p.blood ? ' • ' + esc(p.blood) : ''}</small></div></div>
+    ${(p.allergies || []).length ? `<div class="chip2 c-bad" style="display:inline-block;margin-bottom:6px">⚠ حساسية: ${esc(p.allergies.join('، '))}</div>` : ''}${(p.chronic || []).length ? `<div class="chip2 c-no" style="display:inline-block;margin:0 0 6px 6px">أمراض مزمنة: ${esc(p.chronic.join('، '))}</div>` : ''}
+    <div class="cd" style="box-shadow:none;border:1px solid #eef2f7"><h3><i data-lucide="flask-conical"></i>النتائج</h3>${O.map(o => `<div class="ln"><span>${esc((HD.test(o.test) || { name: o.test }).name)}<small style="display:block;color:#6b7d99">${esc(o.result.text)}</small></span><span class="chip2 ${o.result.flag === 'high' || o.result.flag === 'low' ? 'c-bad' : 'c-ok'}">${{ high: 'مرتفع', low: 'منخفض', warn: 'حدّي' }[o.result.flag] || 'طبيعي'}</span></div>`).join('') || '<div class="empty2">ما فيش نتائج</div>'}</div>
+    <div class="cd" style="box-shadow:none;border:1px solid #eef2f7"><h3><i data-lucide="pill"></i>آخر الوصفات</h3>${X.map(r => `<div class="ln"><span>${esc((r.items || []).map(i => i.drug + (i.dose ? ' (' + i.dose + ')' : '')).join('، '))}</span><small style="color:#6b7d99">${new Date(r.at).toLocaleDateString('en-GB')}</small></div>`).join('') || '<div class="empty2">ما فيش وصفات</div>'}</div>
+    <div style="display:flex;gap:8px">${p.phone ? `<a class="bt sec" href="tel:${esc(p.phone)}"><i data-lucide="phone"></i>اتصل</a>` : ''}<a class="bt" href="clinic.html"><i data-lucide="stethoscope"></i>العيادة</a></div><button class="bt sec" data-x style="width:100%;margin-top:8px">إغلاق</button>`;
+  $('sh').classList.add('open'); UI.icons();
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-v],[data-p],[data-x],[data-push],[data-out]'); if (!b) { if (e.target.id === 'sh') $('sh').classList.remove('open'); return; }
+  if (b.dataset.v) { V = b.dataset.v; window.scrollTo(0, 0); return render(); }
+  if (b.dataset.p) return sheet(b.dataset.p);
+  if ('x' in b.dataset) return $('sh').classList.remove('open');
+  if ('push' in b.dataset) { if (!window.PWA || !PWA.push) return UI.toast('افتح التطبيق من الرابط الآمن (https)'); const r = await PWA.push.enable(); return UI.toast(r.error ? '⚠ ' + r.error : '✓ الإشعارات اتفعّلت — نبلغوك لما نتائج مرضاك تجهز'); }
+  if ('out' in b.dataset) { await fetch('/api/logout', { method: 'POST' }); location.replace('/login.html'); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'dsel') { doctor = e.target.value; try { localStorage.setItem('hosp.docapp', doctor); } catch (er) {} render(); } });
+AB.on(render); render();
+</script>
+</body>
+</html>

@@ -112,6 +112,6 @@ module.exports = function (ctx) {
     }
     return { ok, why: [...why] };
   }
-  const API_OK = new Set(['/api/state', '/api/patch', '/api/events', '/api/me', '/api/logout']);
+  const API_OK = new Set(['/api/state', '/api/patch', '/api/events', '/api/me', '/api/logout', '/api/push/key', '/api/push/sub', '/api/push/unsub', '/api/push/test']);
   return { issue, login, qrCode, qrRotate, qrLogin, state, filterOps, guard, family, API_OK, info: mrn => db.prepare('SELECT created, by, last_login FROM patient_pins WHERE mrn=?').get(String(mrn)) || null };
 };
