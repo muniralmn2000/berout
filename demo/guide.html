@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل الموظف — تطبيق مستشفى بيروت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef5;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#0a1f44;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:14mm 14mm 10mm;box-shadow:0 10px 30px rgba(10,31,68,.15)}
+.hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid #1d5fb4;padding-bottom:10px;margin-bottom:12px}.hd img{width:58px;height:58px;border-radius:14px}.hd h1{margin:0;font-size:24px}.hd p{margin:2px 0 0;color:#5b6f8e;font-size:13.5px}
+.top{display:grid;grid-template-columns:1fr 150px;gap:14px;align-items:center;background:#f3f8ff;border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.top b{font-size:16px}.top .u{direction:ltr;text-align:right;font-weight:700;color:#1d5fb4;font-size:14px;word-break:break-all;margin-top:4px}
+.qr{width:150px;height:150px;background:#fff;padding:6px;border-radius:12px}.qr svg{width:100%;height:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.st{border:1.5px solid #dde7f3;border-radius:14px;padding:10px 12px;break-inside:avoid}.st h2{font-size:15px;margin:0 0 6px;display:flex;gap:8px;align-items:center}.st h2 span{background:#1d5fb4;color:#fff;border-radius:99px;width:24px;height:24px;display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.st ol,.st ul{margin:0;padding-inline-start:18px;font-size:13px;line-height:1.85}.st b{color:#1d5fb4}
+.w{background:#fff7e6;border:1.5px solid #f5c26b;border-radius:14px;padding:9px 12px;font-size:12.8px;line-height:1.8;margin-top:10px}
+.ft{margin-top:12px;font-size:11.5px;color:#6b7d99;display:flex;justify-content:space-between;border-top:1px solid #e6edf5;padding-top:8px}
+.bar{max-width:210mm;margin:12px auto 0;display:flex;gap:8px;justify-content:center}.bar button{height:44px;padding:0 20px;border:0;border-radius:12px;background:#0a1f44;color:#fff;font:700 14.5px inherit;font-family:inherit;cursor:pointer}
+@media print{body{background:#fff}.page{margin:0;box-shadow:none;width:auto;min-height:auto;padding:0}.bar{display:none}}
+@media (max-width:800px){.page{width:auto;margin:0;padding:16px}.grid,.top{grid-template-columns:1fr}.qr{margin:auto}}
+</style>
+</head>
+<body>
+<div class="bar"><button onclick="print()">🖨️ اطبع الدليل</button></div>
+<div class="page">
+  <div class="hd"><img src="img/icon-emp-192.png" alt=""><div><h1>تطبيق الموظف — مستشفى بيروت</h1><p>بصمتك، حضورك، راتبك، جدولك، ورسائلك — من موبايلك</p></div></div>
+  <div class="top"><div><b>📲 امسح الـ QR بكاميرا موبايلك، أو اكتب الرابط:</b><div class="u" id="u">…</div><p style="margin:6px 0 0;font-size:12.5px;color:#5b6f8e">اسم المستخدم وكلمة المرور المؤقتة يعطيهملك قسم شؤون العاملين.</p></div><div class="qr" id="q"></div></div>
+  <div class="grid">
+    <div class="st"><h2><span>1</span>أول مرة (من واي فاي المستشفى)</h2><ol><li>اتصل <b>بواي فاي المستشفى</b>، وافتح الرابط.</li><li>ادخل باسم المستخدم وكلمة المرور المؤقتة.</li><li>المنظومة تطلب <b>كلمة مرور جديدة</b> — اختار وحدة تحفظها.</li><li>بعدها تقدر تفتح التطبيق من أي مكان.</li></ol></div>
+    <div class="st"><h2><span>2</span>نزّل التطبيق على موبايلك</h2><ul><li><b>آيفون:</b> افتح الرابط في <b>Safari</b> ← زر المشاركة ⬆️ ← <b>«إضافة إلى الشاشة الرئيسية»</b>.</li><li><b>أندرويد:</b> افتح الرابط في <b>Chrome</b> ← زر <b>«نزّل التطبيق»</b> ← تثبيت.</li><li>افتحه ديما من الأيقونة.</li></ul></div>
+    <div class="st"><h2><span>3</span>فعّل الإشعارات 🔔</h2><ul><li>في الرئيسية اضغط <b>«فعّل»</b> في البطاقة الزرقا ← <b>«السماح»</b>.</li><li>يوصلك: رسائل شؤون العاملين، <b>نزول الراتب</b>، تغيير <b>الجدول</b>، والرد على طلباتك — حتى والتطبيق مسكّر.</li></ul></div>
+    <div class="st"><h2><span>4</span>البصمة (حضور وانصراف)</h2><ol><li>لازم تكون <b>داخل المستشفى</b> وعلى <b>واي فاي المستشفى</b>.</li><li>اضغط <b>«بصمة حضور»</b> ← صورة سيلفي ← استنى الموقع.</li><li>أول مرة: موبايلك يحتاج <b>موافقة شؤون العاملين</b>.</li><li>آخر الدوام: <b>«بصمة انصراف»</b>.</li></ol></div>
+    <div class="st"><h2><span>5</span>راتبي وحضوري</h2><ul><li><b>حضوري:</b> أيامك، التأخير، الغياب، والإضافي، وجدول دوامك ومناوباتك.</li><li><b>راتبي:</b> المستحقات والخصومات والصافي، و<b>قسائمي</b> PDF، وسلفي.</li></ul></div>
+    <div class="st"><h2><span>6</span>طلبات ورسائل</h2><ul><li><b>طلباتي:</b> إجازة (سنوية، مرضية، بدون راتب…)، سلفة، تبديل مناوبة مع زميل، شكوى، أو شهادة عمل.</li><li><b>رسائل:</b> راسل شؤون العاملين أو أي زميل.</li></ul></div>
+  </div>
+  <div class="w">⚠️ <b>ما تعطيش كلمة المرور متاعك لحد.</b> البصمة من موبايل غير موبايلك، أو من برا المستشفى، ما تتقبلش. ولو نسيت كلمة المرور أو بدّلت موبايلك، كلّم شؤون العاملين.</div>
+  <div class="ft"><span>منظومة مستشفى بيروت الإلكترونية</span><span id="dt"></span></div>
+</div>
+<script>
+(async () => {
+  let base = location.origin; try { const j = await (await fetch('/api/pub/app?fixed=1')).json(); if (j.base) base = j.base; } catch (e) {}
+  const u = base.replace(/\/+$/, '') + '/emp.html'; document.getElementById('u').textContent = u;
+  if (window.qrcode) { const q = qrcode(0, 'M'); q.addData(u); q.make(); document.getElementById('q').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); }
+  document.getElementById('dt').textContent = new Date().toLocaleDateString('en-GB');
+})();
+</script>
+</body>
+</html>

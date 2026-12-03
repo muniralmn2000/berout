@@ -12,6 +12,7 @@ if (!fs.existsSync(EXE)) { console.error('ما لقيتش cloudflared.exe في �
 const say = m => console.log(new Date().toLocaleTimeString('en-GB') + '  ' + m);
 function publish(url) {
   fs.writeFileSync(path.join(DATA, 'public-link.txt'), url + '\n');
+  if (cfg && cfg.url) fs.writeFileSync(path.join(DATA, 'fixed-url.txt'), cfg.url + '\n'); // العنوان الثابت — للدليل والـ QR
   if (!cfg) { say('الرابط العام (يتبدل لو عاودت التشغيل): ' + url); return; }
   for (let i = 1; i <= 5; i++) {
     try { execFileSync(WR, ['kv', 'key', 'put', 'target', url, '--namespace-id', cfg.kv, '--remote'], { cwd: CF, stdio: 'ignore', shell: true, timeout: 60000 });

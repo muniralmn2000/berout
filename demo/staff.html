@@ -11,6 +11,7 @@
 <script src="js/data.js"></script>
 <script src="js/bus.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
 <style>
 .st-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-radius:16px;padding:14px 18px;margin-bottom:16px;font-size:14px;font-weight:600}
 .st-bar.demo{background:#fff7e6;color:#8a5300}.st-bar.real{background:#e7f7ee;color:#0e7c4a}.st-bar .btn{margin-inline-start:auto}
@@ -28,7 +29,7 @@ textarea.input{height:170px;padding:10px;font:13px/1.6 monospace;direction:ltr;t
   <main class="page">
     <header class="ph"><div><h1>سجل الموظفين والأطباء</h1><p>القائمة الحقيقية للمستشفى — منها تتحسب الرواتب، وتتربط البصمة وتطبيق الموظف، وتطلع عيادات الأطباء للحجز</p></div>
       <div class="end"><input class="input" id="q" placeholder="ابحث بالاسم أو الرقم…" style="width:200px;height:36px">
-        <button class="btn" id="imp"><i data-lucide="file-spreadsheet"></i>استيراد من إكسل</button>
+        <button class="btn" id="tpl"><i data-lucide="file-down"></i>نزّل قالب Excel</button><button class="btn" id="imp"><i data-lucide="file-spreadsheet"></i>استيراد من إكسل</button>
         <button class="btn primary" id="add"><i data-lucide="user-plus"></i>موظف جديد</button></div></header>
     <div id="bar"></div>
     <section class="kpis" id="kpis"></section>
@@ -99,6 +100,13 @@ function parse(txt) {
   return rows.map(l => { const c = split(l), o = {}; COLS.forEach(([k], i) => { if (I[i] >= 0 && c[I[i]] !== undefined && c[I[i]] !== '') o[k] = c[I[i]]; }); if (o.licExp && /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(o.licExp)) { const [d, m, y] = o.licExp.split(/[/-]/); o.licExp = y + '-' + m.padStart(2, '0') + '-' + d.padStart(2, '0'); } return o; }).filter(o => o.name);
 }
 let ROWS = [];
+/* قالب Excel: نفس الأعمدة اللي يفهمها الاستيراد، ومثالين (ممرضة وطبيب)، وورقة شرح */
+function template() {
+  const ex = { name: 'سعاد محمد الورفلي', dept: 'التمريض', role: 'تمريض', title: 'ممرضة', base: 2100, risk: 250, shift: 'تناوب', female: 'أنثى', phone: '0912345678', bank: 'مصرف الجمهورية', iban: 'LY00 0000 0000 0000 0000 000', nid: '120000000000', licExp: '2027-06-30', hired: 2019 };
+  const dr = { name: 'د. خالد سالم العبيدي', dept: 'الأطباء', role: 'طبيب', title: 'استشاري باطنة', base: 6800, risk: 150, shift: 'صباح', female: 'ذكر', phone: '0923456789', bank: 'المصرف التجاري الوطني', iban: 'LY00 0000 0000 0000 0000 000', nid: '119000000000', licExp: '2028-01-15', hired: 2015, clinic: (S.clinics[0] || ['int'])[0], fee: 80, room: '104', pct: 60 };
+  const help = { id: 'اتركه فاضي — المنظومة تعطيه رقم (E001…)', name: 'إجباري — الاسم الكامل', dept: 'القسم: التمريض، المختبر، الصيدلية، الاستقبال…', role: 'طبيب / تمريض / مختبر / صيدلية / استقبال / مالية / إسعاف / خدمات / إدارة', title: 'المسمى الوظيفي', base: 'الراتب الأساسي بالدينار (رقم بس)', risk: 'بدل خطر/عدوى بالدينار (اختياري)', shift: 'صباح / مساء / تناوب', female: 'ذكر / أنثى', phone: 'رقم الموبايل (للواتساب والإشعارات)', bank: 'اسم المصرف', iban: 'رقم الحساب أو IBAN (يطلع لشؤون العاملين والمالية بس)', nid: 'الرقم الوطني', licExp: 'انتهاء رخصة المزاولة: سنة-شهر-يوم (2027-06-30)', hired: 'سنة التعيين (لمدة الخدمة ونهاية الخدمة)', clinic: 'للأطباء بس — رمز العيادة: ' + S.clinics.map(c => c[0] + '=' + c[1]).join('، '), fee: 'للأطباء: سعر الكشف بالدينار', room: 'للأطباء: رقم الغرفة', pct: 'للأطباء: نسبته من الكشف (%)' };
+  return PDF.xlsx('قالب-الموظفين-والأطباء.xlsx', [{ name: 'الموظفين', rows: [COLS.map(c => c[1])].concat([ex, dr].map(o => COLS.map(([k]) => o[k] == null ? '' : o[k]))) }, { name: 'شرح الأعمدة', rows: [['العمود', 'الشرح']].concat(COLS.map(([k, ar]) => [ar, help[k] || ''])).concat([[''], ['ملاحظة', 'امسح السطرين المثال وحط موظفينك — وبعدها «استيراد من إكسل» واختار الملف']]) }]);
+}
 function importModal() {
   ROWS = [];
   UI.modal('file-spreadsheet', 't-green', 'استيراد الموظفين من إكسل', 'افتح ملف الموظفين في إكسل ← ظلّل الجدول مع العناوين ← نسخ (Ctrl+C) ← الصق هنا (Ctrl+V)', `
@@ -120,6 +128,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'add') return edit(null);
   if (t.id === 'sv') return saveOne(ds.id);
   if (ds.on) { const s = S.list.find(x => x.id === ds.on); if (s.active && !confirm('توقيف ' + s.name + '؟ (ترك العمل — يختفي من الرواتب والبصمة، وسجله يتحفظ)')) return; if (await post('/api/staff/active', { id: s.id, on: !s.active })) load(); return; }
+  if (t.id === 'tpl') return template();
   if (t.id === 'imp') return importModal();
   if (t.id === 'doimp') { if ($('repl').checked && S.list.length && !confirm('تمسح ' + S.list.length + ' موظف موجودين وتبدا من جديد؟')) return; t.disabled = true; const j = await post('/api/staff/import', { rows: ROWS, replace: $('repl').checked }); if (!j) { t.disabled = false; return; } $('modal').classList.remove('open'); UI.toast('✓ اتسجّل ' + j.n + ' موظف' + (j.errs.length ? ' — ' + j.errs.length + ' سطر فيه غلط' : '')); if (j.errs.length) alert(j.errs.join('\n')); return load(); }
   if (t.id === 'tpl') { const csv = '﻿' + COLS.map(c => c[1]).join(',') + '\n' + ',سالم علي الفيتوري,التمريض,تمريض,ممرض,2100,250,تناوب,ذكر,0912345678,مصرف الجمهورية,,,2027-06-30,2020,,,,\n,هدى محمد العبيدي,,طبيب,أخصائية باطنة,4600,150,صباح,أنثى,0921234567,,,,2027-01-15,2018,int,60,105,55\n'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'نموذج-الموظفين.csv'; a.click(); return; }

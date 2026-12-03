@@ -409,7 +409,7 @@ const rawBody = (req, max = 2e6) => new Promise((ok, no) => { let b = ''; req.on
 const TYPES = { '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const send = (res, code, obj, headers) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {})); res.end(JSON.stringify(obj)); };
 const body = (req, max = 8e6) => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { no(new Error('large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
-const PUBLIC = new Set(['login.html', 'denied.html', 'cert.html', 'app.html', 'offline.html']);
+const PUBLIC = new Set(['login.html', 'denied.html', 'cert.html', 'app.html', 'offline.html', 'guide.html']);
 const fails = new Map(); // محاولات دخول فاشلة لكل IP
 
 const handler = async (req, res) => {
@@ -465,6 +465,7 @@ const handler = async (req, res) => {
     }
     /* رابط فتح المنظومة من الموبايل (الرابط الآمن على شبكة المستشفى أو الرابط العام) — لصفحة تنزيل التطبيق */
     if (p === '/api/pub/app' && viaTunnel(req) && /^[a-z0-9.-]+$/i.test(publicHost(req) || '')) return send(res, 200, { base: 'https://' + publicHost(req), http: 'https://' + publicHost(req), secure: true, cert: false, tunnel: true });
+    if (p === '/api/pub/app') { let fixed = ''; try { fixed = fs.readFileSync(path.join(DATA, 'fixed-url.txt'), 'utf8').trim(); } catch (e) {} if (/^https:\/\/[a-z0-9.-]+$/i.test(fixed) && !req.socket.encrypted && url.searchParams.get('fixed') === '1') return send(res, 200, { base: fixed, http: fixed, secure: true, cert: false, fixed }); }
     if (p === '/api/pub/app') return send(res, 200, { base: appBase(), http: DOCS.base(), secure: !!req.socket.encrypted, cert: fs.existsSync(path.join(DATA, 'certs', 'ca.crt')) && !meta('public_url') });
     if (p === '/api/plogin' && req.method === 'POST') {
       const ip = ipOf(req), f = fails.get('p:' + ip) || { n: 0, until: 0 };

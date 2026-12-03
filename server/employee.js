@@ -26,7 +26,7 @@ module.exports = function (ctx) {
   function payslip(id) {
     const S = staff(id); if (!S) return null;
     // seeded: في التشغيل الفعلي المحرك يحسب من البيانات الحقيقية بس (نفس شاشة الرواتب)
-    const d = { att: getKv('att') || {}, payroll: getKv('payroll') || {}, attReal: getKv('attReal'), seeded: getKv('seeded'), loans: getKv('loans') || {}, payx: getKv('payx') || {} };
+    const d = { att: getKv('att') || {}, payroll: getKv('payroll') || {}, attReal: getKv('attReal'), seeded: getKv('seeded'), loans: getKv('loans') || {}, payx: getKv('payx') || {}, payrules: getKv('payrules') || {} };
     const p = engine().pay(S, d), M = p.M;
     return { month: engine().monthName(), base: S.base, earn: p.earn, ded: p.ded, gross: p.gross, dsum: p.dsum, net: p.net, bank: S.bank || '', iban: S.iban || '',
       days: { present: M.present, absent: M.absent, late: M.lateDays, lateMin: M.lateMin, earlyMin: M.earlyMin || 0, ot: M.ot, leave: M.leave, excused: M.excused || 0, nodata: M.nodata || 0, real: !!M.real } };
@@ -85,7 +85,7 @@ module.exports = function (ctx) {
   }
   /* رصيد الإجازات السنوية: المستحق من الإعدادات (افتراضي 30 يوم) — المأخوذ = الإجازات المقبولة هذا العام */
   function leave(id) {
-    const y = String(new Date().getFullYear()), cfg = (() => { const r = db.prepare("SELECT v FROM settings WHERE k='leave'").get(); return r ? JSON.parse(r.v) : { annual: 30 }; })();
+    const y = String(new Date().getFullYear()), PR = getKv('payrules') || {}, cfg = (() => { if (+PR.annualLeave > 0) return { annual: +PR.annualLeave }; const r = db.prepare("SELECT v FROM settings WHERE k='leave'").get(); return r ? JSON.parse(r.v) : { annual: 30 }; })();
     const days = r => { if (!r.d_from || !r.d_to) return 0; return Math.round((new Date(r.d_to) - new Date(r.d_from)) / 864e5) + 1; };
     const rows = db.prepare("SELECT * FROM emp_requests WHERE staff_id=? AND type='leave' AND d_from LIKE ? AND (ltype IS NULL OR ltype IN ('annual','emergency'))").all(id, y + '%');
     const used = rows.filter(r => r.status === 'approved' || r.status === 'done').reduce((s, r) => s + days(r), 0), pending = rows.filter(r => r.status === 'new' || r.status === 'review').reduce((s, r) => s + days(r), 0);
@@ -223,9 +223,9 @@ module.exports = function (ctx) {
   /* ===== نهاية الخدمة: تسوية تقديرية (لائحة المستشفى في الإعدادات eos) ===== */
   function eos(id, last, reason) {
     const S = staff(id); if (!S) return { error: 'الموظف مش موجود' };
-    const cfg = (() => { try { const r = db.prepare("SELECT v FROM settings WHERE k='eos'").get(); return Object.assign({ first: 0.5, after: 1, years: 5 }, r ? JSON.parse(r.v) : {}); } catch (e) { return { first: 0.5, after: 1, years: 5 }; } })();
+    const cfg = (() => { const PR = getKv('payrules') || {}, o = (() => { try { const r = db.prepare("SELECT v FROM settings WHERE k='eos'").get(); return Object.assign({ first: 0.5, after: 1, years: 5 }, r ? JSON.parse(r.v) : {}); } catch (e) { return { first: 0.5, after: 1, years: 5 }; } })(); if (PR.eosFirst !== undefined && PR.eosFirst !== '') o.first = +PR.eosFirst; if (PR.eosAfter !== undefined && PR.eosAfter !== '') o.after = +PR.eosAfter; if (+PR.eosYears > 0) o.years = +PR.eosYears; return o; })();
     const L = /^\d{4}-\d{2}-\d{2}$/.test(last || '') ? new Date(last + 'T12:00:00') : new Date(), hiredY = +S.hired || L.getFullYear();
-    const years = Math.max(0, Math.round(((L - new Date(hiredY, 0, 1)) / (365.25 * 864e5)) * 10) / 10), base = +S.base || 0, dayRate = base / 26;
+    const years = Math.max(0, Math.round(((L - new Date(hiredY, 0, 1)) / (365.25 * 864e5)) * 10) / 10), base = +S.base || 0, dayRate = base / (+((getKv('payrules') || {}).days) || 26);
     const gr = Math.round(base * (Math.min(years, cfg.years) * cfg.first + Math.max(0, years - cfg.years) * cfg.after));
     const lv = leave(id), leavePay = Math.round(lv.left * dayRate), lastDays = L.getDate(), lastPay = Math.round(base / 30 * Math.min(30, lastDays));
     const loans = loansOf(id).reduce((s, x) => s + (x.stop ? 0 : x.left || 0), 0);

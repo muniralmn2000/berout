@@ -15,6 +15,8 @@
     taxFree: 1000,       // الإعفاء الشهري من ضريبة الدخل
     tax: .05,            // ضريبة الدخل على ما فوق الإعفاء
   };
+  /* إعدادات الرواتب من الشاشة (d.payrules) — اللي ما اتحددش ياخذ القيمة الافتراضية فوق */
+  const rules = d => { const P = (d && d.payrules) || {}, R = Object.assign({}, RULES); for (const k of Object.keys(RULES)) if (P[k] !== undefined && P[k] !== '' && isFinite(+P[k])) R[k] = +P[k]; return R; };
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const monthName = () => MONTHS[new Date().getMonth()] + ' ' + new Date().getFullYear();
   /* مفتاح الشهر '2026-12' (نفس شاشة الرواتب) — والفرق بين شهرين */
@@ -87,7 +89,7 @@
       leave: days.filter(x => x.st === 'leave').length,
       unpaid: days.filter(x => x.st === 'leave' && x.paid === false).length, // إجازة بدون راتب — تنخصم
       nodata: days.filter(x => x.st === 'nodata').length, // أيام ما فيهاش أي تسجيل — ما تتخصمش وحدها
-      lateMin: days.reduce((s, x) => s + (x.st === 'late' ? Math.max(0, x.late - RULES.grace) : 0), 0),
+      lateMin: days.reduce((s, x) => s + (x.st === 'late' ? Math.max(0, x.late - rules(d).grace) : 0), 0),
       lateDays: days.filter(x => x.st === 'late').length,
       // التشغيل الفعلي: الليالي والإضافي من السجل الحقيقي بس
       nights: live ? (R ? R.nights || 0 : 0) : rot ? 4 + (i % 5) : 0,
@@ -98,13 +100,13 @@
   }
   /* حساب الراتب بالتفصيل — كل بند معاه شرح */
   function pay(S, d) {
-    const M = month(S, d), R = RULES, P = d.payroll || {}, dayRate = S.base / R.days, hourRate = dayRate / R.hours;
-    const earn = [['الراتب الأساسي', S.base, ''], ['بدل سكن', Math.round(S.base * R.housing), '10% من الأساسي'], ['بدل مواصلات', R.transport, '']];
+    const M = month(S, d), R = rules(d), P = d.payroll || {}, dayRate = S.base / R.days, hourRate = dayRate / R.hours;
+    const earn = [['الراتب الأساسي', S.base, ''], ['بدل سكن', Math.round(S.base * R.housing), Math.round(R.housing * 1000) / 10 + '% من الأساسي'], ['بدل مواصلات', R.transport, '']].filter(x => x[1] || x[0] === 'الراتب الأساسي');
     if (S.risk) earn.push(['بدل خطر وعدوى', S.risk, S.role === 'doctor' ? 'طبيب' : S.dept]);
     if (M.nights) earn.push(['ورديات ليلية', M.nights * R.night, `${M.nights} ليالي × ${R.night}`]);
     // الساعات الإضافية: في التشغيل الفعلي ما تتدفعش لين المسؤول يعتمدها (payroll.otOk) — وممكن يعتمد أقل من المحسوب
     const otA = (P.otOk || {})[S.id], otH = d.seeded === 'live' ? (otA == null ? 0 : +otA) : (otA == null ? M.ot : +otA); M.otPending = d.seeded === 'live' && otA == null ? M.ot : 0; M.otApproved = otH;
-    if (otH) earn.push(['ساعات إضافية', Math.round(otH * hourRate * R.otRate), `${otH} ساعة × ${hourRate.toFixed(1)} × 1.5${otA != null && +otA !== M.ot ? ' (معتمد من ' + M.ot + ')' : ''}`]);
+    if (otH) earn.push(['ساعات إضافية', Math.round(otH * hourRate * R.otRate), `${otH} ساعة × ${hourRate.toFixed(1)} × ${R.otRate}${otA != null && +otA !== M.ot ? ' (معتمد من ' + M.ot + ')' : ''}`]);
     if (P.bonus && P.bonus[S.id]) earn.push(['مكافأة', P.bonus[S.id], 'تقدير الأداء']);
     // نسبة الطبيب من الكشوفات المدفوعة الشهر هذا (تتحسب من شاشة الرواتب: «نسب الأطباء»)
     if (P.docShare && P.docShareMonth === mkey() && P.docShare[S.id]) { const q = P.docShare[S.id]; earn.push(['نسبة الكشوفات', q.amt, `${q.n} كشف — ${q.pct}% من ${q.rev} د.ل`]); }
@@ -117,9 +119,9 @@
     if (M.lateMin) ded.push(['تأخير', Math.round(M.lateMin * hourRate / 60), `${M.lateMin} دقيقة بعد السماح`]);
     if (M.unpaid) ded.push(['إجازة بدون راتب', Math.round(M.unpaid * dayRate), `${M.unpaid} ${M.unpaid === 1 ? 'يوم' : 'أيام'} × ${Math.round(dayRate)} د.ل`]);
     if (M.earlyMin) ded.push(['خروج مبكر', Math.round(M.earlyMin * hourRate / 60), `${M.earlyMin} دقيقة قبل نهاية الوردية`]);
-    ded.push(['الضمان الاجتماعي', Math.round(S.base * R.social), '3.75%']);
+    if (R.social) ded.push(['الضمان الاجتماعي', Math.round(S.base * R.social), Math.round(R.social * 10000) / 100 + '%']);
     const taxable = gross - Math.round(S.base * R.social) - R.taxFree;
-    if (taxable > 0) ded.push(['ضريبة الدخل', Math.round(taxable * R.tax), '5% فوق الإعفاء']);
+    if (taxable > 0 && R.tax) ded.push(['ضريبة الدخل', Math.round(taxable * R.tax), Math.round(R.tax * 1000) / 10 + '% فوق ' + R.taxFree + ' د.ل']);
     if (P.adv && P.adv[S.id]) ded.push(['قسط سلفة', P.adv[S.id], 'سلفة شخصية']);
     ((d.loans || {})[S.id] || []).forEach(L => { const q = loanInst(L, K); if (q && q.amt > 0) ded.push(['قسط سلفة', q.amt, `القسط ${q.i + 1} من ${q.n} — سلفة ${L.amount} د.ل`]); });
     items.filter(x => x.kind === 'ded' && +x.amt > 0).forEach(x => ded.push([x.name || 'خصم', +x.amt, [x.note, x.every ? 'كل شهر' : ''].filter(Boolean).join(' • ')]));
@@ -127,5 +129,5 @@
     return { S, M, earn, ded, gross, dsum, net: gross - dsum, dayRate };
   }
   const payAll = d => HD.STAFF.map(S => pay(S, d));
-  window.HR = { RULES, MONTHS, monthName, mkey, mnum, mlabel, loanInst, loanLeft, pastDays, month, pay, payAll, leaveOn };
+  window.HR = { RULES, rules, MONTHS, monthName, mkey, mnum, mlabel, loanInst, loanLeft, pastDays, month, pay, payAll, leaveOn };
 })();
