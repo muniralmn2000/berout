@@ -38,6 +38,7 @@ const EXTRA = {
   visitors: ['access.html'], maint: ['devices.html'],
   treasury: ['billing.html', 'payroll.html', 'reports.html'], accounts: ['reports.html', 'billing.html', 'payroll.html'], journal: ['accounting.html'], corp: ['billing.html'], bank: ['accounting.html'], diff: ['billing.html'],
   stores: ['stock.html', 'expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
+  medaff: ['records.html', 'certs.html'], supervisor: ['records.html'],
   archive: ['certs.html', 'records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'records.html'], cssd: ['surgery.html'],
   icu: ['records.html', 'medrec.html', 'nursing.html'], ipc: ['lab.html', 'icu.html', 'wards.html'], lab: ['records.html', 'bloodbank.html', 'lab.html?t=rad'], rad: ['lab.html?t=rad'],
   opd: ['certs.html', 'records.html', 'telemed.html', 'followup.html', 'chronic.html', 'physio.html', 'vaccines.html', 'dialysis.html', 'doctors.html'],

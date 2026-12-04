@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الشؤون الطبية والإشراف — منظومة المستشفى</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/org.js"></script>
+<style>
+.rw{display:flex;gap:10px;align-items:center;padding:10px 18px;font-size:13.5px}
+.rw+.rw{border-top:1px solid #f4f5f7}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="page" style="max-width:none">
+    <header class="ph"><div><h1>الشؤون الطبية والإشراف</h1><p>حالة الأقسام الطبية لحظياً، والطاقم الموجود، وملاحظات المرور على الأقسام وتسليم الوردية</p></div>
+      <div class="end"><button class="btn primary" id="new"><i data-lucide="clipboard-pen"></i>ملاحظة مرور</button></div></header>
+    <section class="kpis" id="kpis"></section>
+    <section class="grid2" style="margin-bottom:16px">
+      <div class="card"><div class="card-h"><h3><i data-lucide="siren"></i>يحتاج متابعة</h3></div><div id="att"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="activity"></i>الأقسام توا</h3></div><div id="dep"></div></div>
+    </section>
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="clipboard-list"></i>سجل المرور وتسليم الوردية</h3><span class="meta">المفتوحة فوق</span></div><div id="rd" style="max-height:420px;overflow:auto"></div></div>
+    <div class="card" id="duty"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+UI.sidebar($('side'));
+const E = s => UI.esc(s == null ? '' : s), me = () => (window.ME && ME.name) || 'الإشراف';
+const today = t => AB.todayKey(t) === AB.todayKey();
+const PLACES = ['الإيواء', 'العناية المركزة', 'الطوارئ', 'العيادات', 'العمليات', 'التمريض', 'المختبر', 'الأشعة', 'الصيدلية', 'التعقيم', 'مكافحة العدوى', 'أخرى'];
+const row = (ic, t, a, b, href) => `<div class="rw"><span class="ico ${t}"><i data-lucide="${ic}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${E(a)}</b><small style="display:block;color:var(--text3)">${E(b)}</small></div></div>`;
+function render() {
+  const d = AB.read(), beds = HD.bedIds(), occ = beds.filter(b => d.beds[b] && d.beds[b].status === 'occ');
+  const ops = (UI.load('hosp.or.' + AB.todayKey(), []) || []).filter(o => !o.off);
+  const B = d.bookings.filter(b => today(b.at) && !['cancelled', 'canceled'].includes(b.status));
+  const er = d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status));
+  const O = d.orders.filter(o => o.status !== 'ready' && !o.rejected), crit = d.orders.filter(o => today(o.at) && o.result && ['high', 'low'].includes(o.result.flag));
+  const calls = d.nurse.filter(c => c.status !== 'done'), rx = d.rx.filter(r => !['done', 'rejected'].includes(r.status));
+  const R = (d.rounds || []).slice().sort((a, b) => (!!a.done - !!b.done) || b.at - a.at), open = R.filter(r => !r.done);
+  UI.kpis($('kpis'), [['bed-double', 't-blue', 'المنوّمين', occ.length, `من ${beds.length} سرير`], ['stethoscope', 't-green', 'مرضى العيادات اليوم', B.length, `${B.filter(b => b.status === 'done').length} خلصوا`], ['siren', 't-red', 'في الطوارئ توا', er.length, `${er.filter(e => e.status === 'waiting').length} ينتظروا`], ['clipboard-list', 't-amber', 'ملاحظات مفتوحة', open.length, `${open.filter(r => r.urgent).length} عاجلة`]]);
+  const A = [];
+  crit.forEach(o => A.push(row('flask-conical', 't-red', 'نتيجة غير طبيعية: ' + (o.name || ''), AB.patName(d, o.mrn))));
+  calls.forEach(c => A.push(row('bell-ring', 't-amber', 'نداء مريض مفتوح', (c.name || (c.mrn ? AB.patName(d, c.mrn) : '')) + ' • ' + AB.ago(c.at))));
+  er.filter(e => e.status === 'waiting').forEach(e => A.push(row('siren', 't-red', 'ينتظر في الطوارئ', (e.name || '') + ' • ' + AB.ago(e.at))));
+  open.filter(r => r.urgent).forEach(r => A.push(row('triangle-alert', 't-red', r.place + ': ' + r.text, r.by + ' • ' + AB.ago(r.at))));
+  $('att').innerHTML = A.slice(0, 12).join('') || '<div class="empty">ما فيش حاجة عاجلة توا</div>';
+  $('dep').innerHTML = row('scissors', 't-accent', `العمليات اليوم: ${ops.length}`, `${ops.filter(o => o.st === 1 || o.st === 2).length} جارية • ${ops.filter(o => o.st >= 3).length} خلصت`)
+    + row('flask-conical', 't-blue', `المختبر: ${O.filter(o => o.kind === 'lab').length} طلبات معلقة`, `الأشعة: ${O.filter(o => o.kind === 'rad').length} معلقة`)
+    + row('pill', 't-green', `الصيدلية: ${rx.length} وصفات تنتظر`, 'ما انصرفتش لتوا')
+    + row('heart-handshake', 't-violet', `التمريض: ${calls.length} نداءات مفتوحة`, `العناية المركزة: ${occ.filter(b => b.startsWith('icu')).length} من ${beds.filter(b => b.startsWith('icu')).length}`);
+  $('rd').innerHTML = R.slice(0, 60).map(r => `<div class="rw"><span class="ico ${r.done ? 't-green' : r.urgent ? 't-red' : 't-amber'}"><i data-lucide="${r.done ? 'check' : 'clipboard-pen'}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${E(r.place)} — ${E(r.text)}</b><small style="display:block;color:var(--text3)">${E(r.by)} • ${AB.dateLabel(r.at)} ${UI.hm(r.at)}${r.done ? ` • تمت: ${E(r.doneNote)} (${E(r.doneBy)})` : ''}</small></div>${r.done ? '' : `<button class="btn sm" data-done="${r.id}">تمت المعالجة</button>`}</div>`).join('') || '<div class="empty">ما فيش ملاحظات — اضغط «ملاحظة مرور»</div>';
+  UI.dutyPanel($('duty'), d.onDuty, { title: 'الأطباء والتمريض', roles: ['doctor', 'nurse'] });
+  UI.icons();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('#new,[data-go],[data-done],[data-donego]'); if (!t) return; const ds = t.dataset;
+  if (t.id === 'new') return UI.modal('clipboard-pen', 't-accent', 'ملاحظة مرور', 'تقعد في السجل لين تتعالج', `<div class="grid2" style="gap:10px"><div class="field"><label>القسم</label><select class="input" id="rp">${PLACES.map(p => `<option>${p}</option>`).join('')}</select></div><div class="field"><label>الأهمية</label><select class="input" id="ru"><option value="">عادية</option><option value="1">عاجلة</option></select></div></div><div class="field"><label>الملاحظة</label><textarea class="input" id="rt" style="min-height:90px"></textarea></div>`, '<button class="btn primary" data-go><i data-lucide="check"></i>سجّل</button>');
+  if ('go' in ds) { const text = $('rt').value.trim(), place = $('rp').value, urgent = !!$('ru').value; if (!text) return UI.toast('⚠ اكتب الملاحظة'); AB.update(d => { d.rounds = (d.rounds || []).concat({ id: AB.uid('RD'), at: Date.now(), by: me(), place, text: text.slice(0, 600), urgent }); AB.log(d, 'clipboard-pen', `مرور على ${place}: ${text.slice(0, 80)} — ${me()}`, 'admin'); }); UI.close(); return UI.toast('✓ الملاحظة اتسجلت'); }
+  if (ds.done) return UI.modal('check', 't-green', 'معالجة الملاحظة', '', '<div class="field"><label>شن صار؟</label><input class="input" id="dn"></div>', `<button class="btn primary" data-donego="${ds.done}"><i data-lucide="check"></i>أقفلها</button>`);
+  if (ds.donego) { const note = $('dn').value.trim(); if (!note) return UI.toast('⚠ اكتب شن صار'); AB.update(d => { d.rounds = (d.rounds || []).map(r => r.id === ds.donego ? Object.assign({}, r, { done: Date.now(), doneBy: me(), doneNote: note }) : r); }); UI.close(); return UI.toast('✓ اتقفلت'); }
+});
+AB.on(render); render();
+</script>
+</body>
+</html>
