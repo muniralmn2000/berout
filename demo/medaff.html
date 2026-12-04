@@ -12,6 +12,7 @@
 <script src="js/bus.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/org.js"></script>
+<script src="js/pdf.js"></script>
 <style>
 .rw{display:flex;gap:10px;align-items:center;padding:10px 18px;font-size:13.5px}
 .rw+.rw{border-top:1px solid #f4f5f7}
@@ -21,15 +22,9 @@
 <div class="shell">
   <aside class="side" id="side"></aside>
   <main class="page" style="max-width:none">
-    <header class="ph"><div><h1>الشؤون الطبية والإشراف</h1><p>حالة الأقسام الطبية لحظياً، والطاقم الموجود، وملاحظات المرور على الأقسام وتسليم الوردية</p></div>
-      <div class="end"><button class="btn primary" id="new"><i data-lucide="clipboard-pen"></i>ملاحظة مرور</button></div></header>
+    <header class="ph"><div><h1>الشؤون الطبية والإشراف</h1><p>متابعة الأقسام والأطباء، مراجعة الملفات، توزيع التمريض، تسليم الوردية، والمرور</p></div><div class="end"><div class="seg" id="tabs"></div></div></header>
     <section class="kpis" id="kpis"></section>
-    <section class="grid2" style="margin-bottom:16px">
-      <div class="card"><div class="card-h"><h3><i data-lucide="siren"></i>يحتاج متابعة</h3></div><div id="att"></div></div>
-      <div class="card"><div class="card-h"><h3><i data-lucide="activity"></i>الأقسام توا</h3></div><div id="dep"></div></div>
-    </section>
-    <div class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="clipboard-list"></i>سجل المرور وتسليم الوردية</h3><span class="meta">المفتوحة فوق</span></div><div id="rd" style="max-height:420px;overflow:auto"></div></div>
-    <div class="card" id="duty"></div>
+    <div id="body"></div>
   </main>
 </div>
 <script>
@@ -37,38 +32,88 @@ const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 const E = s => UI.esc(s == null ? '' : s), me = () => (window.ME && ME.name) || 'الإشراف';
 const today = t => AB.todayKey(t) === AB.todayKey();
-const PLACES = ['الإيواء', 'العناية المركزة', 'الطوارئ', 'العيادات', 'العمليات', 'التمريض', 'المختبر', 'الأشعة', 'الصيدلية', 'التعقيم', 'مكافحة العدوى', 'أخرى'];
-const row = (ic, t, a, b, href) => `<div class="rw"><span class="ico ${t}"><i data-lucide="${ic}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${E(a)}</b><small style="display:block;color:var(--text3)">${E(b)}</small></div></div>`;
+// القسم ← حساب القسم (التبليغ يوصله في المراسلات الداخلية ويرد من نفس المكان)
+const PLACES = { 'الإيواء': 'inpatient', 'العناية المركزة': 'icu', 'الطوارئ': 'amb', 'العيادات': 'opd', 'العمليات': 'or', 'التمريض': 'nursing', 'المختبر': 'lab', 'الأشعة': 'rad', 'الصيدلية': 'pharm', 'التعقيم': 'cssd', 'مكافحة العدوى': 'ipc', 'أخرى': '' };
+const SHIFTS = ['صباحي', 'مسائي', 'ليلي'];
+const nowShift = () => { const h = new Date().getHours(); return h >= 8 && h < 15 ? 'صباحي' : h >= 15 && h < 22 ? 'مسائي' : 'ليلي'; };
+const CHECK = ['نظافة القسم والمرضى', 'عربة الطوارئ كاملة ومختومة', 'الأجهزة الحيوية تشتغل', 'الأكسجين والشفط جاهزين', 'الأدوية المراقبة مطابقة للسجل', 'التمريض موجود حسب التوزيع', 'ملفات المرضى محدّثة', 'مطهر اليدين وصندوق الأدوات الحادة'];
+const TABS = [['home', 'نظرة عامة'], ['docs', 'متابعة الأطباء'], ['files', 'مراجعة الملفات'], ['shift', 'الوردية والتمريض'], ['round', 'المرور']];
+let tab = 'home', shift = nowShift();
+const row = (ic, t, a, b, end) => `<div class="rw"><span class="ico ${t}"><i data-lucide="${ic}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${E(a)}</b><small style="display:block;color:var(--text3)">${E(b)}</small></div>${end || ''}</div>`;
+const card = (ic, title, body, end) => `<div class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="${ic}"></i>${title}</h3>${end ? `<div class="end">${end}</div>` : ''}</div>${body}</div>`;
+const table = (head, rows, empty) => rows.length ? `<div style="overflow-x:auto"><table class="table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${E(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
+const opsToday = () => (UI.load('hosp.or.' + AB.todayKey(), []) || []).filter(o => !o.off);
+function docRows(d) {
+  const B = d.bookings.filter(b => today(b.at) && !['cancelled', 'canceled'].includes(b.status)), ops = opsToday();
+  return HD.DOCTORS.map(D => { const L = B.filter(b => b.doctor === D.id), W = L.filter(b => b.arrived && b.called);
+    return [D.full || D.name, L.length, L.filter(b => b.status === 'done').length, L.filter(b => b.status === 'waiting').length, W.length ? Math.round(W.reduce((s, b) => s + (b.called - b.arrived), 0) / W.length / 60000) + ' د' : '—', ops.filter(o => o.doc === D.id).length]; });
+}
+function gaps(d) {
+  const A = d.bookings.filter(b => b.status === 'done' && (!b.dx || !b.notes)).map(b => ({ mrn: b.mrn, what: 'كشف ' + (!b.dx ? 'بدون تشخيص' : 'بدون ملاحظات'), who: (HD.doc(b.doctor) || {}).name || '', at: b.done || b.at }));
+  const B = d.adm.filter(a => a.status === 'discharged' && !a.instructions).map(a => ({ mrn: a.mrn, what: 'خروج بدون تعليمات', who: (HD.doc(a.doctor) || {}).name || '', at: a.out }));
+  return A.concat(B).sort((a, b) => b.at - a.at);
+}
+const nurses = () => HD.STAFF.filter(s => s.role === 'nurse');
+const akey = () => AB.todayKey() + '|' + shift;
 function render() {
   const d = AB.read(), beds = HD.bedIds(), occ = beds.filter(b => d.beds[b] && d.beds[b].status === 'occ');
-  const ops = (UI.load('hosp.or.' + AB.todayKey(), []) || []).filter(o => !o.off);
   const B = d.bookings.filter(b => today(b.at) && !['cancelled', 'canceled'].includes(b.status));
   const er = d.er.filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status));
-  const O = d.orders.filter(o => o.status !== 'ready' && !o.rejected), crit = d.orders.filter(o => today(o.at) && o.result && ['high', 'low'].includes(o.result.flag));
-  const calls = d.nurse.filter(c => c.status !== 'done'), rx = d.rx.filter(r => !['done', 'rejected'].includes(r.status));
   const R = (d.rounds || []).slice().sort((a, b) => (!!a.done - !!b.done) || b.at - a.at), open = R.filter(r => !r.done);
   UI.kpis($('kpis'), [['bed-double', 't-blue', 'المنوّمين', occ.length, `من ${beds.length} سرير`], ['stethoscope', 't-green', 'مرضى العيادات اليوم', B.length, `${B.filter(b => b.status === 'done').length} خلصوا`], ['siren', 't-red', 'في الطوارئ توا', er.length, `${er.filter(e => e.status === 'waiting').length} ينتظروا`], ['clipboard-list', 't-amber', 'ملاحظات مفتوحة', open.length, `${open.filter(r => r.urgent).length} عاجلة`]]);
-  const A = [];
-  crit.forEach(o => A.push(row('flask-conical', 't-red', 'نتيجة غير طبيعية: ' + (o.name || ''), AB.patName(d, o.mrn))));
-  calls.forEach(c => A.push(row('bell-ring', 't-amber', 'نداء مريض مفتوح', (c.name || (c.mrn ? AB.patName(d, c.mrn) : '')) + ' • ' + AB.ago(c.at))));
-  er.filter(e => e.status === 'waiting').forEach(e => A.push(row('siren', 't-red', 'ينتظر في الطوارئ', (e.name || '') + ' • ' + AB.ago(e.at))));
-  open.filter(r => r.urgent).forEach(r => A.push(row('triangle-alert', 't-red', r.place + ': ' + r.text, r.by + ' • ' + AB.ago(r.at))));
-  $('att').innerHTML = A.slice(0, 12).join('') || '<div class="empty">ما فيش حاجة عاجلة توا</div>';
-  $('dep').innerHTML = row('scissors', 't-accent', `العمليات اليوم: ${ops.length}`, `${ops.filter(o => o.st === 1 || o.st === 2).length} جارية • ${ops.filter(o => o.st >= 3).length} خلصت`)
-    + row('flask-conical', 't-blue', `المختبر: ${O.filter(o => o.kind === 'lab').length} طلبات معلقة`, `الأشعة: ${O.filter(o => o.kind === 'rad').length} معلقة`)
-    + row('pill', 't-green', `الصيدلية: ${rx.length} وصفات تنتظر`, 'ما انصرفتش لتوا')
-    + row('heart-handshake', 't-violet', `التمريض: ${calls.length} نداءات مفتوحة`, `العناية المركزة: ${occ.filter(b => b.startsWith('icu')).length} من ${beds.filter(b => b.startsWith('icu')).length}`);
-  $('rd').innerHTML = R.slice(0, 60).map(r => `<div class="rw"><span class="ico ${r.done ? 't-green' : r.urgent ? 't-red' : 't-amber'}"><i data-lucide="${r.done ? 'check' : 'clipboard-pen'}" class="sm"></i></span><div style="flex:1;min-width:0"><b style="font-weight:600">${E(r.place)} — ${E(r.text)}</b><small style="display:block;color:var(--text3)">${E(r.by)} • ${AB.dateLabel(r.at)} ${UI.hm(r.at)}${r.done ? ` • تمت: ${E(r.doneNote)} (${E(r.doneBy)})` : ''}</small></div>${r.done ? '' : `<button class="btn sm" data-done="${r.id}">تمت المعالجة</button>`}</div>`).join('') || '<div class="empty">ما فيش ملاحظات — اضغط «ملاحظة مرور»</div>';
-  UI.dutyPanel($('duty'), d.onDuty, { title: 'الأطباء والتمريض', roles: ['doctor', 'nurse'] });
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const calls = d.nurse.filter(c => c.status !== 'done'), roundList = card('clipboard-list', 'سجل المرور', `<div style="max-height:420px;overflow:auto">${R.slice(0, 60).map(r => row(r.done ? 'check' : 'clipboard-pen', r.done ? 't-green' : r.urgent ? 't-red' : 't-amber', r.place + ' — ' + r.text, r.by + ' • ' + AB.dateLabel(r.at) + ' ' + UI.hm(r.at) + (r.sent ? ' • اتبلّغ القسم' : '') + (r.done ? ' • تمت: ' + r.doneNote + ' (' + r.doneBy + ')' : ''), r.done ? '' : `<button class="btn sm" data-done="${r.id}">تمت المعالجة</button>`)).join('') || '<div class="empty">ما فيش ملاحظات</div>'}</div>`);
+  let h = '';
+  if (tab === 'home') {
+    const O = d.orders.filter(o => o.status !== 'ready' && !o.rejected), crit = d.orders.filter(o => today(o.at) && o.result && ['high', 'low'].includes(o.result.flag)), rx = d.rx.filter(r => !['done', 'rejected'].includes(r.status)), ops = opsToday();
+    const A = crit.map(o => row('flask-conical', 't-red', 'نتيجة غير طبيعية: ' + (o.name || ''), AB.patName(d, o.mrn)))
+      .concat(calls.map(c => row('bell-ring', 't-amber', 'نداء مريض مفتوح', (c.mrn ? AB.patName(d, c.mrn) : c.name || '') + ' • ' + AB.ago(c.at))), er.filter(e => e.status === 'waiting').map(e => row('siren', 't-red', 'ينتظر في الطوارئ', (e.name || '') + ' • ' + AB.ago(e.at))), open.filter(r => r.urgent).map(r => row('triangle-alert', 't-red', r.place + ': ' + r.text, r.by + ' • ' + AB.ago(r.at))));
+    h = `<section class="grid2">${card('siren', 'يحتاج متابعة', A.slice(0, 12).join('') || '<div class="empty">ما فيش حاجة عاجلة توا</div>')}${card('activity', 'الأقسام توا', row('scissors', 't-accent', `العمليات اليوم: ${ops.length}`, `${ops.filter(o => o.st === 1 || o.st === 2).length} جارية • ${ops.filter(o => o.st >= 3).length} خلصت`) + row('flask-conical', 't-blue', `المختبر: ${O.filter(o => o.kind === 'lab').length} طلبات معلقة`, `الأشعة: ${O.filter(o => o.kind === 'rad').length} معلقة`) + row('pill', 't-green', `الصيدلية: ${rx.length} وصفات تنتظر`, 'ما انصرفتش لتوا') + row('heart-handshake', 't-violet', `التمريض: ${calls.length} نداءات مفتوحة`, `العناية المركزة: ${occ.filter(b => b.startsWith('icu')).length} من ${beds.filter(b => b.startsWith('icu')).length}`))}</section><div class="card" id="duty"></div>`;
+  }
+  if (tab === 'docs') h = card('stethoscope', 'الأطباء اليوم', table(['الطبيب', 'الحجوزات', 'خلصوا', 'ينتظروا', 'متوسط الانتظار', 'العمليات'], docRows(d), 'ما فيش أطباء مسجلين'), '<button class="btn sm primary" data-pdf><i data-lucide="file-down"></i>التقرير الطبي اليومي PDF</button>');
+  if (tab === 'files') { const G = gaps(d); h = card('file-search', `ملفات ناقصة: ${G.length}`, G.slice(0, 80).map(g => row('file-warning', 't-amber', AB.patName(d, g.mrn) + ' — ' + g.what, g.who + ' • ' + AB.dateLabel(g.at), `<button class="btn sm" data-file="${E(g.mrn)}">الملف</button>`)).join('') || '<div class="empty">كل الملفات كاملة</div>'); }
+  if (tab === 'shift') {
+    const wards = HD.WARDS, A = (d.nassign || {})[akey()] || {}, od = (d.onDuty || {}).staff || {}, away = id => ['absent', 'leave'].includes((od[id] || {}).st);
+    const uncovered = wards.filter(w => !Object.entries(A).some(([id, v]) => v === w.id && !away(id)));
+    const H = (d.handover || []).slice().reverse();
+    h = card('users', 'توزيع التمريض اليوم', nurses().map(s => row('user-round', away(s.id) ? 't-red' : 't-blue', s.name, away(s.id) ? 'غايب أو في إجازة — غطّي مكانه' : ((od[s.id] || {}).st === 'in' ? 'موجود' : 'ما سجّلش حضور لتوا'), `<select class="input" style="width:200px" data-nurse="${E(s.id)}"><option value="">— غير موزّع —</option>${wards.map(w => `<option value="${w.id}" ${A[s.id] === w.id ? 'selected' : ''}>${E(w.name)}</option>`).join('')}</select>`)).join('') + (nurses().length ? '' : '<div class="empty">ما فيش ممرضين في سجل الموظفين</div>') + `<div class="rw"><small style="color:${uncovered.length ? 'var(--red)' : 'var(--green)'}">${uncovered.length ? 'أقسام بدون تمريض: ' + E(uncovered.map(w => w.name).join('، ')) : '✓ كل الأقسام مغطاة'}</small></div>`, `<select class="input" id="sh">${SHIFTS.map(s => `<option ${s === shift ? 'selected' : ''}>${s}</option>`).join('')}</select>`)
+      + card('repeat', 'تسليم واستلام الوردية', H.slice(0, 20).map(x => row(x.recvAt ? 'check-check' : 'clock', x.recvAt ? 't-green' : 't-amber', 'وردية ' + x.shift + ' — سلّمها ' + x.by, AB.dateLabel(x.at) + ' ' + UI.hm(x.at) + ' • ' + x.summary + ' • ' + x.stats + (x.recvAt ? ' • استلمها ' + x.recvBy + ' ' + UI.hm(x.recvAt) : ' • ما استلمهاش حد'), x.recvAt ? '' : `<button class="btn sm primary" data-recv="${x.id}">استلمت</button>`)).join('') || '<div class="empty">ما فيش تسليم مسجّل</div>', '<button class="btn sm primary" data-hand><i data-lucide="send"></i>سلّم الوردية</button>');
+  }
+  if (tab === 'round') h = card('list-checks', 'قائمة المرور', `<div class="card-b"><div class="grid2" style="gap:10px;align-items:end"><div class="field"><label>القسم</label><select class="input" id="cp">${Object.keys(PLACES).filter(p => p !== 'أخرى').map(p => `<option>${p}</option>`).join('')}</select></div><div><button class="btn primary" data-check><i data-lucide="list-checks"></i>ابدأ المرور</button></div></div></div>` + (d.checks || []).slice(-6).reverse().map(c => row(c.bad.length ? 'triangle-alert' : 'check-check', c.bad.length ? 't-red' : 't-green', c.place + (c.bad.length ? ' — ناقص: ' + c.bad.join('، ') : ' — كل البنود سليمة'), c.by + ' • ' + AB.dateLabel(c.at) + ' ' + UI.hm(c.at))).join(''), '<button class="btn sm" id="new"><i data-lucide="clipboard-pen"></i>ملاحظة</button>') + roundList;
+  const keep = $('cp') && $('cp').value;
+  $('body').innerHTML = h;
+  if (keep && $('cp')) $('cp').value = keep;
+  if (tab === 'home') UI.dutyPanel($('duty'), d.onDuty, { title: 'الأطباء والتمريض', roles: ['doctor', 'nurse'] });
   UI.icons();
 }
-document.addEventListener('click', e => {
-  const t = e.target.closest('#new,[data-go],[data-done],[data-donego]'); if (!t) return; const ds = t.dataset;
-  if (t.id === 'new') return UI.modal('clipboard-pen', 't-accent', 'ملاحظة مرور', 'تقعد في السجل لين تتعالج', `<div class="grid2" style="gap:10px"><div class="field"><label>القسم</label><select class="input" id="rp">${PLACES.map(p => `<option>${p}</option>`).join('')}</select></div><div class="field"><label>الأهمية</label><select class="input" id="ru"><option value="">عادية</option><option value="1">عاجلة</option></select></div></div><div class="field"><label>الملاحظة</label><textarea class="input" id="rt" style="min-height:90px"></textarea></div>`, '<button class="btn primary" data-go><i data-lucide="check"></i>سجّل</button>');
-  if ('go' in ds) { const text = $('rt').value.trim(), place = $('rp').value, urgent = !!$('ru').value; if (!text) return UI.toast('⚠ اكتب الملاحظة'); AB.update(d => { d.rounds = (d.rounds || []).concat({ id: AB.uid('RD'), at: Date.now(), by: me(), place, text: text.slice(0, 600), urgent }); AB.log(d, 'clipboard-pen', `مرور على ${place}: ${text.slice(0, 80)} — ${me()}`, 'admin'); }); UI.close(); return UI.toast('✓ الملاحظة اتسجلت'); }
+// ملاحظة جديدة + تبليغ حساب القسم لو مطلوب
+async function addNote(place, text, urgent, tell) {
+  let sent = false;
+  if (tell && PLACES[place]) { try { const r = await fetch('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: PLACES[place], text: (urgent ? '⚠ عاجل — ' : '') + 'ملاحظة مرور: ' + text }) }); sent = r.ok && !(await r.json()).error; } catch (e) {} }
+  AB.update(d => { d.rounds = (d.rounds || []).concat({ id: AB.uid('RD'), at: Date.now(), by: me(), place, text: text.slice(0, 600), urgent, sent }); AB.log(d, 'clipboard-pen', `مرور على ${place}: ${text.slice(0, 80)} — ${me()}`, 'admin'); });
+  return sent;
+}
+document.addEventListener('change', e => {
+  if (e.target.id === 'sh') { shift = e.target.value; return render(); }
+  const n = e.target.dataset.nurse; if (!n) return; const v = e.target.value, k = akey();
+  AB.update(d => { const all = Object.assign({}, d.nassign), A = Object.assign({}, all[k]); if (v) A[n] = v; else delete A[n]; all[k] = A; d.nassign = all; }); UI.toast('✓ التوزيع اتحفظ');
+});
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-tab],#new,[data-go],[data-done],[data-donego],[data-pdf],[data-file],[data-hand],[data-handgo],[data-recv],[data-check],[data-checkgo]'); if (!t) return; const ds = t.dataset, d = AB.read();
+  if (ds.tab) { tab = ds.tab; return render(); }
+  if (ds.file) return UI.patientFile(ds.file);
+  if (t.id === 'new') return UI.modal('clipboard-pen', 't-accent', 'ملاحظة مرور', 'تقعد في السجل لين تتعالج', `<div class="grid2" style="gap:10px"><div class="field"><label>القسم</label><select class="input" id="rp">${Object.keys(PLACES).map(p => `<option>${p}</option>`).join('')}</select></div><div class="field"><label>الأهمية</label><select class="input" id="ru"><option value="">عادية</option><option value="1">عاجلة</option></select></div></div><div class="field"><label>الملاحظة</label><textarea class="input" id="rt" style="min-height:90px"></textarea></div><label class="chip"><input type="checkbox" id="rs" checked> بلّغ القسم في المراسلات</label>`, '<button class="btn primary" data-go><i data-lucide="check"></i>سجّل</button>');
+  if ('go' in ds) { const text = $('rt').value.trim(), place = $('rp').value, urgent = !!$('ru').value, tell = $('rs').checked; if (!text) return UI.toast('⚠ اكتب الملاحظة'); t.disabled = true; const sent = await addNote(place, text, urgent, tell); UI.close(); return UI.toast(sent ? '✓ اتسجلت ووصلت القسم' : tell && PLACES[place] ? '⚠ اتسجلت، لكن التبليغ ما وصلش' : '✓ الملاحظة اتسجلت'); }
   if (ds.done) return UI.modal('check', 't-green', 'معالجة الملاحظة', '', '<div class="field"><label>شن صار؟</label><input class="input" id="dn"></div>', `<button class="btn primary" data-donego="${ds.done}"><i data-lucide="check"></i>أقفلها</button>`);
   if (ds.donego) { const note = $('dn').value.trim(); if (!note) return UI.toast('⚠ اكتب شن صار'); AB.update(d => { d.rounds = (d.rounds || []).map(r => r.id === ds.donego ? Object.assign({}, r, { done: Date.now(), doneBy: me(), doneNote: note }) : r); }); UI.close(); return UI.toast('✓ اتقفلت'); }
+  if ('check' in ds) { const place = $('cp').value; return UI.modal('list-checks', 't-accent', 'مرور — ' + place, 'شيل العلامة من البند اللي فيه مشكلة', CHECK.map((c, i) => `<label class="rw"><input type="checkbox" class="ck" data-i="${i}" checked> ${c}</label>`).join(''), `<button class="btn primary" data-checkgo="${E(place)}"><i data-lucide="check"></i>احفظ المرور</button>`); }
+  if (ds.checkgo) { const place = ds.checkgo, bad = [...document.querySelectorAll('.ck')].filter(x => !x.checked).map(x => CHECK[+x.dataset.i]); t.disabled = true; AB.update(d => { d.checks = (d.checks || []).concat({ id: AB.uid('CK'), at: Date.now(), by: me(), place, bad }); }); if (bad.length) await addNote(place, 'من قائمة المرور: ' + bad.join('، '), false, true); UI.close(); return UI.toast(bad.length ? 'المرور اتحفظ والنواقص تبلّغت' : '✓ المرور اتحفظ'); }
+  if ('hand' in ds) { const occ = Object.values(d.beds).filter(x => x.status === 'occ').length, stats = `${occ} منوّم • ${d.er.filter(x => ['waiting', 'treating', 'obs'].includes(x.status)).length} في الطوارئ • ${(d.rounds || []).filter(r => !r.done).length} ملاحظة مفتوحة`; return UI.modal('repeat', 't-accent', 'تسليم الوردية', stats, `<div class="field"><label>الوردية</label><select class="input" id="hs">${SHIFTS.map(s => `<option ${s === nowShift() ? 'selected' : ''}>${s}</option>`).join('')}</select></div><div class="field"><label>الحالات المهمة واللي لازم يتابعه المستلم</label><textarea class="input" id="hx" style="min-height:110px"></textarea></div>`, `<button class="btn primary" data-handgo="${E(stats)}"><i data-lucide="send"></i>سلّم</button>`); }
+  if (ds.handgo) { const summary = $('hx').value.trim(); if (!summary) return UI.toast('⚠ اكتب ملخص التسليم'); const s = $('hs').value; AB.update(d => { d.handover = (d.handover || []).concat({ id: AB.uid('HO'), at: Date.now(), by: me(), shift: s, summary: summary.slice(0, 1500), stats: ds.handgo }); }); UI.close(); return UI.toast('✓ التسليم اتسجل — ينتظر الاستلام'); }
+  if (ds.recv) { const x = (d.handover || []).find(h => h.id === ds.recv); if (!x) return; if (x.by === me() && !confirm('أنت اللي سلّمت الوردية. تستلمها بنفسك؟')) return; AB.update(d => { d.handover = (d.handover || []).map(h => h.id === ds.recv && !h.recvAt ? Object.assign({}, h, { recvAt: Date.now(), recvBy: me() }) : h); }); return UI.toast('✓ استلمت الوردية'); }
+  if ('pdf' in ds) { const G = gaps(d), open = (d.rounds || []).filter(r => !r.done); return PDF.doc({ file: 'التقرير-الطبي-اليومي.pdf', title: 'التقرير الطبي اليومي', no: 'MD-' + AB.todayKey(), party: [['المنوّمين', Object.values(d.beds).filter(x => x.status === 'occ').length], ['العمليات', opsToday().length], ['ملفات ناقصة', G.length], ['ملاحظات مفتوحة', open.length]], tables: [{ title: 'الأطباء', head: ['الطبيب', 'الحجوزات', 'خلصوا', 'ينتظروا', 'متوسط الانتظار', 'العمليات'], rows: docRows(d).map(r => r.map(String)) }, { title: 'ملاحظات المرور المفتوحة', head: ['القسم', 'الملاحظة', 'بواسطة'], rows: open.map(r => [r.place, r.text, r.by]) }], sigs: [{ label: 'مدير الشؤون الطبية', name: me() }, { label: 'المدير العام', name: '' }] }); }
 });
+$('tabs').innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('');
 AB.on(render); render();
 </script>
 </body>

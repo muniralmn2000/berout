@@ -25,11 +25,12 @@ module.exports = function (ctx) {
     return { ok: true, id: Number(r.lastInsertRowid) };
   }
   try { db.exec('ALTER TABLE scans ADD COLUMN exp TEXT'); } catch (e) {} // تاريخ انتهاء (عقود ومستندات الموظفين)
-  const list = mrn => mrn ? db.prepare('SELECT * FROM scans WHERE mrn=? ORDER BY at DESC').all(String(mrn)) : db.prepare("SELECT * FROM scans WHERE mrn NOT LIKE 'HR-%' ORDER BY at DESC LIMIT 100").all(); // مستندات الموظفين ما تطلعش للأرشيف الطبي
+  const list = mrn => mrn ? db.prepare('SELECT * FROM scans WHERE mrn=? ORDER BY at DESC').all(String(mrn)) : db.prepare("SELECT * FROM scans WHERE mrn NOT LIKE 'HR-%' AND mrn NOT LIKE 'CT-%' ORDER BY at DESC LIMIT 100").all(); // مستندات الموظفين ما تطلعش للأرشيف الطبي
   const setExp = (id, exp) => db.prepare('UPDATE scans SET exp=? WHERE id=?').run(/^\d{4}-\d{2}-\d{2}$/.test(exp || '') ? exp : null, +id);
   const del = id => { const s = db.prepare('SELECT * FROM scans WHERE id=?').get(+id); if (!s) return; db.prepare('DELETE FROM scans WHERE id=?').run(s.id); try { fs.unlinkSync(path.join(DIR, s.id + '.' + s.ext)); } catch (e) {} };
   const expiring = days => db.prepare("SELECT * FROM scans WHERE mrn LIKE 'HR-%' AND exp IS NOT NULL AND exp <= ? ORDER BY exp").all(new Date(Date.now() + days * 864e5).toISOString().slice(0, 10));
-  const stats = () => db.prepare("SELECT COUNT(*) n, COUNT(DISTINCT mrn) p, COALESCE(SUM(size),0) bytes FROM scans WHERE mrn NOT LIKE 'HR-%'").get();
+  const stats = () => db.prepare("SELECT COUNT(*) n, COUNT(DISTINCT mrn) p, COALESCE(SUM(size),0) bytes FROM scans WHERE mrn NOT LIKE 'HR-%' AND mrn NOT LIKE 'CT-%'").get();
+  const consent = () => db.prepare("SELECT DISTINCT mrn FROM scans WHERE kind='consent'").all().map(x => x.mrn);
   function file(id) { const s = db.prepare('SELECT * FROM scans WHERE id=?').get(+id); if (!s) return null; const f = path.join(DIR, s.id + '.' + s.ext); return fs.existsSync(f) ? { s, f } : null; }
-  return { setExp, del, expiring, upload, list, stats, file };
+  return { consent, setExp, del, expiring, upload, list, stats, file };
 };

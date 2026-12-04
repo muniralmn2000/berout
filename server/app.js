@@ -637,10 +637,11 @@ const handler = async (req, res) => {
       return send(res, 404, {});
     }
     if (p.startsWith('/api/scans/')) {
-      if (!(isMgr(me) || canPage(me, 'archive.html') || canPage(me, 'records.html'))) return send(res, 403, { error: 'للأرشيف والملف الطبي بس' });
-      const sub = p.slice(11);
+      const sub = p.slice(11), ctOk = isMgr(me) || canPage(me, 'contracts.html'), recOk = isMgr(me) || canPage(me, 'archive.html') || canPage(me, 'records.html');
+      const ctReq = sub === 'file' ? String(((SCN.file(url.searchParams.get('id')) || {}).s || {}).mrn || '').startsWith('CT-') : String(url.searchParams.get('mrn') || '').startsWith('CT-');
+      if (!(ctReq ? ctOk : recOk)) return send(res, 403, { error: ctReq ? 'مرفقات العقود لقسم المتعاقدين بس' : 'للأرشيف والملف الطبي بس' });
       if (sub === 'upload' && req.method === 'POST') { const r = await SCN.upload(req, me, url.searchParams); return send(res, r.error ? 400 : 200, r); }
-      if (sub === 'list') return send(res, 200, { list: SCN.list(url.searchParams.get('mrn')), stats: SCN.stats() });
+      if (sub === 'list') return send(res, 200, { list: SCN.list(url.searchParams.get('mrn')), stats: SCN.stats(), consent: recOk ? SCN.consent() : [] });
       if (sub === 'file') { const x = SCN.file(url.searchParams.get('id')); if (!x) return send(res, 404, { error: 'مش موجود' }); if (String(x.s.mrn).startsWith('HR-') && !isHR(me)) return send(res, 403, { error: 'مستند موظف — لشؤون العاملين بس' }); audit(me, 'scan-view', 'scans', x.s.mrn + ' ' + x.s.title, req); res.writeHead(200, { 'Content-Type': x.s.mime, 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(x.s.title + '.' + x.s.ext), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return fs.createReadStream(x.f).pipe(res); }
       return send(res, 404, { error: 'مش موجود' });
     }

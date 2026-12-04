@@ -148,7 +148,7 @@ document.addEventListener('click', e => {
     AB.update(d => AB.log(d, 'x', `إلغاء عملية: ${sel.name} — ${sel.pat} • ${why} — ${me()}`, 'or')); selId = null; UI.close(); return render(); }
   if ('bill' in ds) return UI.modal('receipt', 't-green', 'رسوم العملية', esc(sel.name + ' — ' + sel.pat), '<div class="field"><label>المبلغ (د.ل)</label><input class="input" id="bamt" type="number" min="1"></div>', '<button class="btn primary" data-billgo><i data-lucide="check"></i>ابعتها للخزينة</button>');
   if ('billgo' in ds) { const amt = Math.round(+$('bamt').value); if (!(amt > 0)) return UI.toast('⚠ اكتب المبلغ'); const cur = dayList(viewOff).find(o => o.id === sel.id); if (!cur || cur.billed) return UI.close();
-    change(sel.id, o => { o.billed = amt; }); AB.update(d => { AB.charge(d, sel.mrn, 'عملية: ' + sel.name, amt, 'other'); }); UI.close(); render(); return UI.toast('✓ الرسوم في الخزينة'); }
+    change(sel.id, o => { o.billed = amt; }); AB.update(d => { AB.charge(d, sel.mrn, 'عملية: ' + sel.name + (docName(sel.doc) ? ' — ' + docName(sel.doc) : ''), amt, 'other'); }); UI.close(); render(); return UI.toast('✓ الرسوم في الخزينة'); }
 });
 $('vday').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(i => `<option value="${i}">${dayName(i)}</option>`).join('');
 $('vday').onchange = () => { viewOff = +$('vday').value; selId = null; render(); };

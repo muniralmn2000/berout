@@ -11,6 +11,7 @@
 <script src="js/data.js"></script>
 <script src="js/bus.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/pdf.js"></script>
 <style>.rw{display:flex;gap:12px;padding:12px 18px;align-items:center}.rw+.rw{border-top:1px solid #f4f5f7}.late{background:linear-gradient(90deg,transparent,#fef2f2)}</style>
 </head>
 <body>
@@ -19,6 +20,11 @@
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>إدارة الأرشيف الطبي</h1><p>كل ملف ورقي له نسخة رقمية في الملف الموحد — وإعارة الملفات للأقسام والتأمين والجودة بموعد إرجاع وتتبع</p></div><div class="end"><button class="btn" id="scan"><i data-lucide="scan-text"></i>أرشفة ملف ورقي</button><button class="btn primary" id="lend"><i data-lucide="file-output"></i>إعارة ملف</button></div></header>
     <section class="kpis" id="kpis"></section>
+    <section class="grid2" style="margin-bottom:16px">
+      <div class="card"><div class="card-h"><h3><i data-lucide="inbox"></i>طلبات الملفات من الأقسام</h3></div><div id="reqs" style="max-height:320px;overflow:auto"></div></div>
+      <div class="card"><div class="card-h"><h3><i data-lucide="file-warning"></i>نواقص ملفات الخروج</h3></div><div id="gaps" style="max-height:320px;overflow:auto"></div></div>
+    </section>
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="map-pin"></i>مكان الملف الورقي</h3><div class="end"><input class="input" id="lq" placeholder="اسم المريض أو رقم الملف أو الرف" style="width:260px"><button class="btn sm" data-scanf><i data-lucide="scan-line"></i>امسح QR</button></div></div><div id="locs" style="max-height:360px;overflow:auto"></div></div>
     <section class="card" style="margin-bottom:16px"><div class="card-h"><h3><i data-lucide="bed-double"></i>سجل التنويم الدائم</h3><div class="end"><div class="seg" id="af"><button data-af="all" class="on">الكل</button><button data-af="in">منوّم توا</button><button data-af="discharged">خرج</button></div></div></div><div id="admPg"></div></section>
     <section class="g-21"><div class="card"><div class="card-h"><h3><i data-lucide="archive"></i>إعارة الملفات</h3></div><div id="lsPg"></div></div>
       <div class="card"><div class="card-h"><h3><i data-lucide="hard-drive"></i>الأرشفة الرقمية</h3></div><div class="card-b" style="display:flex;flex-direction:column;gap:12px;font-size:13px">
@@ -35,7 +41,24 @@ UI.sidebar($('side'));
 let af = 'all';
 let TOT = null; AB.hist({ c: 'adm', scope: 'all', limit: 1, adopt: false }).then(j => { TOT = j.total; render(); }).catch(() => {}); // كل سجلات التنويم من أول يوم
 const fmtD = t => t ? new Date(t).toLocaleDateString('en-GB') : '';
+let CONSENT = null;
+const rw = (a, b, end) => `<div class="rw" style="display:flex;gap:10px;align-items:center;padding:9px 18px;border-top:1px solid #f4f5f7;font-size:13.5px"><div style="flex:1;min-width:0"><b style="font-weight:600">${UI.esc(a)}</b><small style="display:block;color:var(--text3)">${UI.esc(b)}</small></div>${end || ''}</div>`;
+function extra(d) {
+  const R = (d.filereq || []).slice().reverse(), loc = d.fileloc || {};
+  $('reqs').innerHTML = R.slice(0, 40).map(r => rw(AB.patName(d, r.mrn) + ' — ملف ' + r.mrn, r.from + ' • ' + r.why + ' • ' + AB.ago(r.at) + (loc[r.mrn] ? ' • رف ' + loc[r.mrn].shelf + ' صندوق ' + loc[r.mrn].box : '') + (r.status === 'no' ? ' • مرفوض: ' + r.reason : ''), r.status === 'new' ? `<button class="btn sm primary" data-rqok="${r.id}">سلّم</button><button class="btn sm danger" data-rqno="${r.id}">رفض</button>` : `<span class="chip ${r.status === 'ok' ? 'green' : 'red'}">${r.status === 'ok' ? 'اتسلم' : 'مرفوض'}</span>`)).join('') || '<div class="empty">ما فيش طلبات — الأقسام تطلب من شاشة الملف الطبي</div>';
+  const G = d.adm.filter(a => a.status === 'discharged').map(a => ({ a, miss: [!a.instructions && 'تعليمات الخروج', !a.dxOut && 'التشخيص النهائي', CONSENT && !CONSENT.has(a.mrn) && 'موافقة موقعة ممسوحة'].filter(Boolean) })).filter(x => x.miss.length);
+  $('gaps').innerHTML = G.slice(-40).reverse().map(x => rw(AB.patName(d, x.a.mrn) + ' — ' + (x.a.no || ''), 'ناقص: ' + x.miss.join('، '), `<button class="btn sm" data-file="${UI.esc(x.a.mrn)}">الملف</button>`)).join('') || '<div class="empty">ما فيش نواقص</div>';
+  const q = $('lq').value.trim();
+  const P = AB.allPatients(d).filter(p => !q || (p.name + ' ' + p.mrn + ' ' + ((loc[p.mrn] || {}).shelf || '')).includes(q)).slice(0, 40);
+  $('locs').innerHTML = P.map(p => { const l = loc[p.mrn], out = d.arch.find(a => a.mrn === p.mrn && a.status === 'borrowed'); return rw(p.name + ' — ' + p.mrn, (l ? 'رف ' + l.shelf + ' • صندوق ' + l.box : 'المكان ما تسجلش') + (out ? ' • معار عند ' + out.to : ''), `<button class="btn sm" data-loc="${UI.esc(p.mrn)}">المكان</button><button class="btn sm" data-label="${UI.esc(p.mrn)}"><i data-lucide="qr-code" class="sm"></i>ملصق</button>`); }).join('') || '<div class="empty">ما فيش نتائج</div>';
+}
+// مسح الملصق: لو الملف معار يستلمه، ولو في مكانه يفتح الإعارة
+function onFile(code) { const mrn = String(code).trim().replace(/^FILE:/, ''), d = AB.read(); UI.close(); if (!AB.allPatients(d).some(p => p.mrn === mrn)) return UI.toast('⚠ الملف مش معروف');
+  const out = d.arch.find(a => a.mrn === mrn && a.status === 'borrowed');
+  if (out) { if (!confirm('تستلم ملف ' + mrn + ' من ' + out.to + '؟')) return; AB.update(d => { const a = d.arch.find(x => x.id === out.id); a.status = 'returned'; a.back = Date.now(); AB.log(d, 'archive', `الأرشيف استلم ملف ${mrn} من ${a.to}`, 'admin'); }); return UI.toast('✓ الملف رجع'); }
+  document.getElementById('lend').click(); document.getElementById('lm').value = mrn; }
 function render() {
+  extra(AB.read());
   const d = AB.read(), A = d.arch, late = A.filter(a => a.status === 'borrowed' && a.due < Date.now()), inNow = d.adm.filter(a => a.status === 'in'), mo = new Date(); mo.setDate(1); mo.setHours(0, 0, 0, 0);
   UI.kpis($('kpis'), [['bed-double', 't-accent', 'سجلات التنويم', TOT == null ? '…' : TOT, 'محفوظة دائماً — من أول يوم'], ['user-round-check', 't-blue', 'منوّمين توا', inNow.length, 'سجلهم مفتوح'], ['log-out', 't-green', 'خرجوا الشهر هذا', d.adm.filter(a => a.status === 'discharged' && a.out >= mo.getTime()).length, 'السجل اتقفل بتاريخ الخروج'], ['clock-alert', late.length ? 't-red' : 't-gray', 'ملفات متأخرة', late.length, A.filter(a => a.status === 'borrowed').length + ' ملف معار']]);
   document.querySelectorAll('#af button').forEach(b => b.classList.toggle('on', b.dataset.af === af));
@@ -47,9 +70,17 @@ function render() {
   UI.icons();
 }
 document.addEventListener('input', e => { if (e.target.id !== 'sq') return; const s = e.target.value.trim(), L = s.length < 2 ? [] : INBOX.patients(AB.read()).filter(p => (p.name + ' ' + p.mrn).includes(s)).slice(0, 8); $('sm').value = ''; $('sr').innerHTML = L.map(p => `<div data-pk="${UI.esc(p.mrn)}" style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f0f3f8"><b>${UI.esc(p.name)}</b> <small style="color:#6b7d99">${UI.esc(p.mrn)}</small></div>`).join(''); });
-async function scans() { try { const j = await (await fetch('/api/scans/list')).json(); $('scSt').innerHTML = `<span>مستندات ممسوحة</span><b>${j.stats.n} مستند • ${j.stats.p} مريض</b>`; $('scL').innerHTML = j.list.slice(0, 6).map(s => `<a href="/api/scans/file?id=${s.id}" target="_blank" style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><i data-lucide="${s.ext === 'pdf' ? 'file-text' : 'image'}"></i><span style="flex:1">${UI.esc(s.title)} <small style="color:var(--text3)">• ${UI.esc(AB.person(AB.read(), s.mrn).name)} • ${new Date(s.at).toLocaleDateString('en-GB')}</small></span></a>`).join(''); UI.icons(); } catch (e) {} }
+async function scans() { try { const j = await (await fetch('/api/scans/list')).json(); CONSENT = new Set(j.consent || []); extra(AB.read()); UI.icons(); $('scSt').innerHTML = `<span>مستندات ممسوحة</span><b>${j.stats.n} مستند • ${j.stats.p} مريض</b>`; $('scL').innerHTML = j.list.slice(0, 6).map(s => `<a href="/api/scans/file?id=${s.id}" target="_blank" style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><i data-lucide="${s.ext === 'pdf' ? 'file-text' : 'image'}"></i><span style="flex:1">${UI.esc(s.title)} <small style="color:var(--text3)">• ${UI.esc(AB.person(AB.read(), s.mrn).name)} • ${new Date(s.at).toLocaleDateString('en-GB')}</small></span></a>`).join(''); UI.icons(); } catch (e) {} }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-ret],#lend,#scan,[data-go],[data-af],[data-file],[data-scgo],[data-pk]'); if (!t) return; const ds = t.dataset;
+  const t = e.target.closest('[data-ret],#lend,#scan,[data-go],[data-af],[data-file],[data-scgo],[data-pk],[data-rqok],[data-rqno],[data-rqnogo],[data-loc],[data-locgo],[data-label],[data-scanf]'); if (!t) return; const ds = t.dataset;
+  if ('scanf' in ds) return UI.scan('مسح ملصق الملف', onFile, 'امسح الملصق اللي على الملف — أو اكتب رقم الملف واضغط Enter');
+  if (ds.rqok) { const d = AB.read(), r = (d.filereq || []).find(x => x.id === ds.rqok); if (!r || r.status !== 'new') return; const out = d.arch.find(a => a.mrn === r.mrn && a.status === 'borrowed'); if (out) return UI.toast('⚠ الملف معار عند ' + out.to + ' — استلمه أول');
+    AB.update(d => { d.filereq = d.filereq.map(x => x.id === r.id ? Object.assign({}, x, { status: 'ok', doneAt: Date.now() }) : x); d.arch.push({ id: AB.uid('AR'), no: AB.nextNo(d.arch, 'AR-', 149), mrn: r.mrn, to: r.from, status: 'borrowed', at: Date.now(), due: Date.now() + 3 * 864e5, by: (window.ME && ME.name) || '' }); AB.log(d, 'archive', `تسليم ملف ${r.mrn} إلى ${r.from}`, 'admin'); }); return UI.toast('✓ اتسلم — الإرجاع خلال 3 أيام'); }
+  if (ds.rqno) return UI.modal('x', 't-red', 'رفض الطلب', '', '<div class="field"><label>السبب</label><input class="input" id="rn"></div>', `<button class="btn danger" data-rqnogo="${ds.rqno}">ارفض</button>`);
+  if (ds.rqnogo) { const reason = $('rn').value.trim(); if (!reason) return UI.toast('⚠ اكتب السبب'); AB.update(d => { d.filereq = (d.filereq || []).map(x => x.id === ds.rqnogo ? Object.assign({}, x, { status: 'no', reason }) : x); }); return UI.close(); }
+  if (ds.loc) { const l = (AB.read().fileloc || {})[ds.loc] || {}; return UI.modal('map-pin', 't-blue', 'مكان الملف ' + UI.esc(ds.loc), '', `<div class="grid2" style="gap:10px"><div class="field"><label>الرف</label><input class="input" id="ls" value="${UI.esc(l.shelf || '')}"></div><div class="field"><label>الصندوق</label><input class="input" id="lb" value="${UI.esc(l.box || '')}"></div></div>`, `<button class="btn primary" data-locgo="${UI.esc(ds.loc)}">احفظ</button>`); }
+  if (ds.locgo) { const shelf = $('ls').value.trim(), box = $('lb').value.trim(), mrn = ds.locgo; if (!shelf) return UI.toast('⚠ اكتب الرف'); AB.update(d => { d.fileloc = Object.assign({}, d.fileloc, { [mrn]: { shelf, box, at: Date.now() } }); }); UI.close(); return UI.toast('✓ المكان اتحفظ'); }
+  if (ds.label) { const mrn = ds.label, d = AB.read(), l = (d.fileloc || {})[mrn]; UI.modal('qr-code', 't-accent', 'ملصق الملف', UI.esc(AB.patName(d, mrn)), `<div id="lab" style="text-align:center">${UI.qr('FILE:' + mrn, 180)}<h2 style="margin:8px 0">${UI.esc(mrn)}</h2><div>${UI.esc(AB.patName(d, mrn))}</div><small>${l ? 'رف ' + UI.esc(l.shelf) + ' • صندوق ' + UI.esc(l.box) : ''}</small></div>`, '<button class="btn primary" onclick="const w=window.open(\'\',\'_blank\',\'width=360,height=420\');if(w){w.document.write(\'<body dir=rtl style=font-family:sans-serif>\'+document.getElementById(\'lab\').outerHTML+\'</body>\');w.document.close();w.print();}"><i data-lucide="printer"></i>اطبع</button>'); return UI.fillQR && UI.fillQR(); }
   if (ds.pk) { $('sm').value = ds.pk; $('sq').value = AB.person(AB.read(), ds.pk).name + ' — ' + ds.pk; $('sr').innerHTML = ''; return; }
   if (ds.af) { af = ds.af; return render(); }
   if (ds.file) return UI.patientFile(ds.file);
@@ -62,6 +93,7 @@ document.addEventListener('click', async e => {
     t.disabled = false; if (!r.ok) return UI.toast('⚠ ' + (j.error || 'ما نجحش'));
     AB.update(d => AB.log(d, 'scan-line', 'أرشفة مستند لملف ' + m + ': ' + $('st').value.trim(), 'admin')); UI.close(); UI.toast('✓ المستند انضاف لملف المريض'); return scans(); }
 });
+$('lq').oninput = () => { extra(AB.read()); UI.icons(); };
 AB.on(render); render(); scans();
 </script>
 </body>

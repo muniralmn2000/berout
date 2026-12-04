@@ -44,7 +44,7 @@
   <aside class="side" id="side"></aside>
   <main class="page">
     <header class="ph"><div><h1>الملف الطبي الموحد</h1><p>كل تاريخ المريض في مكان واحد — العيادات والطوارئ والإسعاف والتحاليل والأشعة والأدوية والتنويم والفواتير</p></div>
-      <div class="end"><button class="btn" id="pdf"><i data-lucide="file-down"></i>ملخص طبي PDF</button><button class="btn primary" id="share"><i data-lucide="share-2"></i>مشاركة مع طبيب</button></div></header>
+      <div class="end"><button class="btn" id="freq"><i data-lucide="folder-input"></i>اطلب الملف الورقي</button><button class="btn" id="pdf"><i data-lucide="file-down"></i>ملخص طبي PDF</button><button class="btn primary" id="share"><i data-lucide="share-2"></i>مشاركة مع طبيب</button></div></header>
     <div class="lay">
       <div class="card"><div class="card-h" style="padding:10px"><input class="input" id="q" placeholder="ابحث بالاسم أو رقم الملف أو الهاتف…"></div><div class="pl" id="pl"></div></div>
       <div class="stack" id="main"></div>
@@ -127,6 +127,10 @@ document.addEventListener('click', e => {
 });
 $('q').addEventListener('input', e => { q = e.target.value.trim(); render(); });
 AB.on(render); render();
+// طلب الملف من الأرشيف
+$('freq').onclick = () => { const d = AB.read(); if (!sel) return UI.toast('⚠ اختار المريض'); const old = (d.filereq || []).find(r => r.mrn === sel && r.status === 'new'); if (old) return UI.toast('الملف مطلوب من قبل (' + old.from + ')');
+  UI.modal('folder-input', 't-blue', 'طلب الملف الورقي', UI.esc(AB.patName(d, sel)) + ' — ' + UI.esc(sel), '<div class="field"><label>السبب</label><input class="input" id="fwhy" placeholder="مثلاً: مراجعة قبل العملية"></div>', '<button class="btn primary" id="fgo">ابعت للأرشيف</button>');
+  $('fgo').onclick = () => { const why = $('fwhy').value.trim(), mrn = sel; if (!why) return UI.toast('⚠ اكتب السبب'); AB.update(d => { d.filereq = (d.filereq || []).concat({ id: AB.uid('FR'), mrn, why, from: (window.ME && ME.name) || 'قسم', status: 'new', at: Date.now() }); }); UI.close(); UI.toast('✓ الطلب وصل الأرشيف'); }; };
 </script>
 </body>
 </html>
