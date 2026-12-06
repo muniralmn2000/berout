@@ -37,6 +37,7 @@ module.exports = function (ctx) {
       v.days = Array.isArray(x.days) ? x.days.map(Number).filter(n => n >= 0 && n <= 6) : v.days || [0, 1, 2, 3, 4];
       v.hours = Array.isArray(x.hours) && x.hours.length === 2 ? x.hours.map(Number) : v.hours || [9, 14];
       v.yrs = num(x.yrs, v.yrs || 0);
+      v.ward = x.ward === true || x.ward === 1 || x.ward === '1' || (x.ward === undefined && !!v.ward);
     }
     return { v };
   }
@@ -53,7 +54,7 @@ module.exports = function (ctx) {
   }
   function toDoctor(s) {
     const full = /^د\.?\s/.test(s.name) ? s.name.replace(/^د\.?\s*/, 'د. ') : 'د. ' + s.name, first = full.replace('د. ', '').split(/\s+/)[0];
-    return { id: s.doc, name: 'د. ' + first, full, dept: s.clinic, title: s.title, fee: s.fee, room: s.room || '—', days: s.days, hours: s.hours, pct: s.pct, rating: 5, yrs: s.yrs, staff: s.id, real: true };
+    return { id: s.doc, name: 'د. ' + first, full, dept: s.clinic, title: s.title, fee: s.fee, room: s.room || '—', days: s.days, hours: s.hours, pct: s.pct, rating: 5, yrs: s.yrs, staff: s.id, real: true, ward: !!s.ward };
   }
   /* تطبيق القائمة على المنظومة (في نفس المصفوفة باش كل الدوال القديمة تشوفها) */
   let PAY = null;

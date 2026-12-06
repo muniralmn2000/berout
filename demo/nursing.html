@@ -35,9 +35,10 @@
   <aside class="side" id="side"></aside>
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>محطة التمريض</h1><p>نداءات المرضى من تابلت الغرفة، وجدول إعطاء الأدوية، ومؤشر الإنذار المبكر لكل مريض</p></div>
-      <div class="end"><select class="select sm" id="wsel" style="height:40px;max-width:200px"></select><button class="btn" id="hand"><i data-lucide="clipboard-list"></i>تسليم الوردية</button><button class="btn danger" id="blue"><i data-lucide="heart-pulse"></i>كود أزرق</button></div></header>
+      <div class="end"><select class="select sm" id="wsel" style="height:40px;max-width:200px"></select><button class="btn primary" id="drq"><i data-lucide="pill"></i>طلب أدوية من الصيدلية</button><button class="btn" id="hand"><i data-lucide="clipboard-list"></i>تسليم الوردية</button><button class="btn danger" id="blue"><i data-lucide="heart-pulse"></i>كود أزرق</button></div></header>
     <section class="kpis" id="kpis"></section>
     <section class="card" id="dutyCard" style="margin-bottom:16px"></section>
+    <section class="card" id="drCard" style="margin-bottom:16px"></section>
     <section class="g-12">
       <div class="card" style="align-self:start"><div class="card-h"><h3><i data-lucide="bell-ring"></i>النداءات</h3><span class="live" style="margin-inline-start:auto">مباشر</span></div><div id="calls"></div></div>
       <div class="card"><div class="card-h"><h3><i data-lucide="pill"></i>جدول الأدوية (MAR) والمؤشرات</h3><span class="meta" id="pm"></span></div><div id="pts"></div></div>
@@ -58,7 +59,7 @@ function meds(mrn) { if (LIVE()) { const d = AB.read(), M = new Map(); d.rx.filt
 function doseHours(t) { const s = String(t || ''); if (/كل\s*6|4\s*مرات/.test(s)) return [6, 12, 18, 24]; if (/كل\s*8|3\s*مرات|ثلاث/.test(s)) return [6, 14, 22]; if (/مرة\s*(واحدة\s*)?(يومياً|يوميا|في اليوم)|كل\s*24/.test(s)) return [9]; return [8, 20]; }
 function vit(mrn) { if (LIVE()) { const b = Object.values(AB.read().beds || {}).find(x => x && x.mrn === mrn); return (b && b.vit) || null; } const h = hash(mrn); return { hr: 70 + h % 45, bp: (110 + h % 50) + '/' + (70 + h % 25), spo2: 99 - h % 9, temp: (36.5 + (h % 22) / 10).toFixed(1), rr: 14 + h % 12 }; }
 function news(v) { if (!v) return null; let s = 0; if (v.rr > 24) s += 3; else if (v.rr > 20) s += 2; if (v.spo2 < 92) s += 3; else if (v.spo2 < 94) s += 2; else if (v.spo2 < 96) s += 1; if (v.hr > 130) s += 3; else if (v.hr > 110) s += 2; else if (v.hr > 90) s += 1; if (v.temp >= 39.1) s += 2; else if (v.temp >= 38.1) s += 1; if (+String(v.bp).split('/')[0] < 100) s += 2; return s; }
-const T = { call: ['نداء تمريض', 'bell'], pain: ['ألم', 'frown'], help: ['مساعدة للحمام', 'hand-helping'], urgent: ['عاجل!', 'siren'], meal: ['طلب أكل', 'utensils'], water: ['طلب مويه', 'droplet'] };
+const T = { call: ['نداء تمريض', 'bell'], pain: ['ألم', 'frown'], help: ['مساعدة للحمام', 'hand-helping'], urgent: ['عاجل!', 'siren'], meal: ['طلب أكل', 'utensils'], water: ['طلب من الغرفة', 'droplet'], visit: ['تصريح زيارة', 'users'] };
 function render() {
   MAR = UI.load('hosp.mar', {}); // آخر نسخة (ممرضة ثانية ممكن سجلت جرعة)
   const d = AB.read(), h = new Date().getHours();
@@ -74,8 +75,40 @@ function render() {
     return `<div class="call ${c.status === 'new' ? 'new' : ''}"><span class="ico ${c.type === 'urgent' || c.type === 'pain' ? 't-red' : 't-amber'} ${c.status === 'new' ? 'pulse-red' : ''}"><i data-lucide="${t[1]}"></i></span><div><b>${t[0]} — ${HD.bedLabel(c.bed)}</b><small>${x.mrn ? AB.patName(d, x.mrn) : ''}${c.note ? ' • ' + UI.esc(c.note) : ''} • ${AB.ago(c.at)}${c.by ? ' • ' + c.by + ' في الطريق' : ''}</small></div><div style="margin-inline-start:auto;display:flex;gap:6px">${c.status === 'new' ? `<button class="btn sm primary" data-ack="${c.id}">ماشية</button>` : `<button class="btn sm ok" data-done="${c.id}"><i data-lucide="check"></i>خلص</button>`}</div></div>`; }).join('') || '<div class="empty"><i data-lucide="bell-off"></i>ما فيش نداءات</div>';
   $('pm').textContent = `${ids.length} مريض • ${HD.WARDS.find(w => w.id === ward).name}`;
   $('pts').innerHTML = rows.join('') || '<div class="empty">ما فيش مرضى في القسم</div>';
+  drRender(d);
   UI.icons();
 }
+/* طلب أدوية للغرفة من الصيدلية: الممرض يطلب ← الصيدلية تجهّز ← الممرض يستلم ويراجع ويضغط «تم التسليم» — كل خطوة بالاسم والوقت */
+const DRS = { new: ['أُرسل للصيدلية', 'amber'], prep: ['جاري التجهيز', 'blue'], ready: ['جاهز — استلمه من الصيدلية', 'green'], delivered: ['تم التسليم', ''], rejected: ['اعتذرت الصيدلية', 'red'] };
+const meName = () => (window.ME && ME.name) || 'التمريض';
+const hmm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
+let DQ = [];
+function drRender(d) {
+  const L = (d.drugreq || []).filter(r => r.status !== 'cancelled' && (r.bed || '').startsWith(ward + '-') && (['new', 'prep', 'ready'].includes(r.status) || AB.todayKey(r.recvAt || r.rejAt || r.at) === AB.todayKey())).sort((a, b) => b.at - a.at);
+  const act = L.filter(r => ['new', 'prep', 'ready'].includes(r.status)).length;
+  $('drCard').innerHTML = '<div class="card-h"><h3><i data-lucide="pill"></i>أدوية الغرف من الصيدلية</h3><span class="meta">' + (act ? act + ' طلب شغّال' : 'ما فيش طلبات شغّالة') + '</span></div>' + (L.map(r => { const st = DRS[r.status] || [r.status, ''];
+    const time = ['طلب ' + esc2(r.by) + ' ' + hmm(r.at), r.prepAt ? 'جهّز ' + esc2(r.prepBy) + ' ' + hmm(r.prepAt) : '', r.readyAt ? 'جاهز ' + hmm(r.readyAt) : '', r.recvAt ? 'استلم ' + esc2(r.recvBy) + ' ' + hmm(r.recvAt) : ''].filter(Boolean).join(' • ');
+    return '<div class="call"><span class="ico t-amber"><i data-lucide="pill"></i></span><div style="flex:1;min-width:0"><b>' + esc2(HD.bedLabel(r.bed)) + ' — ' + esc2(AB.patName(d, r.mrn)) + (r.urgent ? ' <span class="chip red">عاجل</span>' : '') + '</b><small>' + r.items.map(i => esc2(i.drug) + ' × ' + (r.status === 'ready' || r.status === 'delivered' ? (i.sent != null ? i.sent : i.qty) : i.qty) + (i.sent != null && i.sent < i.qty ? ' (ناقص، طلبت ' + i.qty + ')' : '')).join('، ') + '</small><small>' + time + (r.note ? ' • ' + esc2(r.note) : '') + (r.rejectWhy ? ' • السبب: ' + esc2(r.rejectWhy) : '') + (r.issue ? ' • ملاحظة الاستلام: ' + esc2(r.issue) : '') + '</small></div><div style="display:flex;gap:6px;align-items:center"><span class="chip ' + st[1] + '">' + st[0] + '</span>' + (r.status === 'ready' ? '<button class="btn sm primary" data-drrecv="' + r.id + '"><i data-lucide="package-check"></i>استلمت</button>' : r.status === 'new' ? '<button class="btn sm" data-drcancel="' + r.id + '">إلغاء</button>' : '') + '</div></div>'; }).join('') || '<div class="empty"><i data-lucide="pill"></i>اضغط «طلب أدوية من الصيدلية» لما الغرفة تحتاج دوا</div>');
+}
+const esc2 = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function dqList() { const e = document.getElementById('dqL'); if (e) { e.innerHTML = DQ.map((x, i) => '<div class="call" style="padding:8px 0"><b style="flex:1">' + esc2(x.drug) + '</b><span class="chip">× ' + x.qty + '</span><button class="btn sm icon" data-dqdel="' + i + '"><i data-lucide="x"></i></button></div>').join('') || '<small class="muted">زِد الأدوية اللي تحتاجها الغرفة</small>'; UI.icons(); } }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-dqadd],[data-dqdel],[data-dqgo],[data-drcancel],[data-drrecv],[data-drdone],#drq'); if (!t) return; const ds = t.dataset;
+  if (t.id === 'drq') { const d = AB.read(), beds = HD.bedIds().filter(b => b.startsWith(ward + '-') && d.beds[b] && d.beds[b].status === 'occ'); if (!beds.length) return UI.toast('ما فيش مرضى في القسم — اختار قسم فيه مرضى من فوق'); DQ = [];
+    return UI.modal('pill', 't-amber', 'طلب أدوية للغرفة', 'يوصل الصيدلية فوراً وتشوف حالته هنا', '<div class="field"><label>الغرفة / السرير</label><select class="input" id="dqB">' + beds.map(b => '<option value="' + b + '">' + esc2(HD.bedLabel(b)) + ' — ' + esc2(AB.patName(d, d.beds[b].mrn)) + '</option>').join('') + '</select></div><div class="grid2" style="gap:10px"><div class="field"><label>الدواء</label><select class="input" id="dqD">' + HD.DRUGS.map(x => '<option value="' + esc2(x.name) + '">' + esc2(x.name) + ' (' + esc2(x.form) + ')</option>').join('') + '</select></div><div class="field"><label>الكمية</label><input class="input" id="dqQ" inputmode="numeric" value="1"></div></div><button class="btn sm" data-dqadd><i data-lucide="plus"></i>زِد للقائمة</button><div id="dqL" style="margin:8px 0"></div><div class="field"><label>ملاحظة للصيدلية (اختياري)</label><input class="input" id="dqN" maxlength="120"></div><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="dqU"> عاجل</label>', '<button class="btn primary" data-dqgo><i data-lucide="send"></i>ابعت للصيدلية</button>'), dqList(); }
+  if ('dqadd' in ds) { const q = Math.max(1, parseInt($('dqQ').value, 10) || 1), dr = $('dqD').value, ex = DQ.find(x => x.drug === dr); if (ex) ex.qty += q; else DQ.push({ drug: dr, qty: q }); $('dqQ').value = 1; return dqList(); }
+  if (ds.dqdel) { DQ.splice(+ds.dqdel, 1); return dqList(); }
+  if ('dqgo' in ds) { if (!DQ.length) return UI.toast('⚠ زِد دوا واحد على الأقل'); const bed = $('dqB').value, note = $('dqN').value.trim().slice(0, 120), urgent = $('dqU').checked, items = DQ.map(x => ({ drug: x.drug, qty: x.qty }));
+    AB.update(d => { const x = d.beds[bed]; if (!x) return; d.drugreq = d.drugreq || []; const r = { id: AB.uid('DR'), no: AB.nextNo(d.drugreq, 'DR-', 100), bed, ward, mrn: x.mrn, items, note, urgent, by: meName(), byUnit: (window.ME && ME.unit) || '', at: Date.now(), status: 'new' }; d.drugreq.push(r); AB.log(d, 'pill', 'طلب أدوية للغرفة ' + HD.bedLabel(bed) + ' (' + items.length + ' أصناف) — ' + r.by, 'ward'); });
+    DQ = []; UI.close(); return UI.toast('✓ الطلب وصل الصيدلية — تابع حالته في القائمة'); }
+  if (ds.drcancel) { if (!confirm('تلغي الطلب؟')) return; AB.update(d => { const r = (d.drugreq || []).find(x => x.id === ds.drcancel); if (r && r.status === 'new') { r.status = 'cancelled'; AB.log(d, 'x', 'ألغى ' + meName() + ' طلب أدوية ' + r.no, 'ward'); } }); return; }
+  if (ds.drrecv) { const r = (AB.read().drugreq || []).find(x => x.id === ds.drrecv); if (!r || r.status !== 'ready') return UI.toast('الطلب اتغيّر — حدّث الصفحة');
+    return UI.modal('package-check', 't-green', 'استلام الأدوية — ' + HD.bedLabel(r.bed), 'راجع كل صنف بيدك وعلّم عليه، وبعدها «تم التسليم»', r.items.map((i, k) => '<label class="call" style="gap:10px;cursor:pointer"><input type="checkbox" class="rck" data-k="' + k + '" style="width:22px;height:22px"><b style="flex:1">' + esc2(i.drug) + '</b><span class="chip ' + (i.sent != null && i.sent < i.qty ? 'red' : 'green') + '">× ' + (i.sent != null ? i.sent : i.qty) + (i.sent != null && i.sent < i.qty ? ' من ' + i.qty : '') + '</span></label>').join('') + (r.readyNote ? '<small class="muted">من الصيدلية: ' + esc2(r.readyNote) + '</small>' : ''), '<button class="btn primary" data-drdone="' + r.id + '"><i data-lucide="check"></i>تم التسليم</button>'); }
+  if (ds.drdone) { const r = (AB.read().drugreq || []).find(x => x.id === ds.drdone); if (!r || r.status !== 'ready') return UI.close(); const ck = [...document.querySelectorAll('.rck')].map(c => c.checked), all = ck.every(Boolean); let issue = '';
+    if (!all) { issue = (prompt('فيه أصناف ما علّمتهاش — اكتب السبب (ناقص، غلط، تالف…):', '') || '').trim(); if (!issue) return UI.toast('اكتب سبب النقص، أو علّم على كل الأصناف'); }
+    AB.update(d => { const q = (d.drugreq || []).find(x => x.id === ds.drdone); if (!q || q.status !== 'ready') return; q.status = 'delivered'; AB.chargeDrugReq(d, q); q.recvBy = meName(); q.recvAt = Date.now(); q.recvCheck = ck; if (issue) q.issue = issue.slice(0, 120); AB.log(d, 'package-check', 'تم تسليم أدوية ' + HD.bedLabel(q.bed) + ' — استلمها ' + q.recvBy + (issue ? ' (ملاحظة: ' + issue + ')' : ''), 'ward'); });
+    UI.close(); return UI.toast('✓ تسجل التسليم باسمك ووقته'); }
+});
 let lastN = 0;
 document.addEventListener('change', e => { if (e.target.id === 'wsel') { ward = e.target.value; UI.save('hosp.nurse.ward', ward); render(); } });
 document.addEventListener('click', e => {

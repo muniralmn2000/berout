@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const KEY = 'hosp.bus.v1';
-  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth', 'medcerts', 'surgreq', 'meetings', 'admreq'];
+  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth', 'medcerts', 'surgreq', 'meetings', 'admreq', 'drugreq', 'rounds'];
   let mem = null;
   const norm = d => {
     d = d && typeof d === 'object' ? d : {};
@@ -191,6 +191,8 @@
     inv.items.push({ name, amt, kind: kind || 'other', at: Date.now() });
     return inv;
   }
+  // فاتورة أدوية طلبات الغرف: تتحسب مرة وحدة عند استلام الممرض، بالكمية اللي وصلت فعلاً
+  function chargeDrugReq(d, q) { if (!q || q.billed || !q.mrn) return; let n = 0; (q.items || []).forEach(i => { const qty = i.sent != null ? i.sent : i.qty, dr = (HD.DRUGS || []).find(x => x.name === i.drug); if (qty > 0 && dr && dr.price > 0) { charge(d, q.mrn, 'دواء: ' + i.drug + (qty > 1 ? ' × ' + qty : ''), dr.price * qty, 'pharmacy'); n++; } }); q.billed = Date.now(); if (n) log(d, 'receipt', 'أدوية الغرفة اتحسبت على فاتورة ' + patName(d, q.mrn), 'ward'); }
   const invTotal = i => i.items.reduce((s, x) => s + x.amt, 0);
   const invSplit = i => { const I = HD.ins(i.insurer), t = invTotal(i), c = Math.round(t * I.cover / 100); return { total: t, insurer: c, patient: t - c, I }; };
   /* ===== الدفع: مكان واحد لكل الشاشات — الخزينة بس تأكد الدفع (السيرفر يرفض غيرها)، والقيود المحاسبية تتسجل وحدها =====
@@ -397,7 +399,7 @@
     return a;
   }
   function transfer(d, from, to) { const a = admFor(d, from); d.beds[to] = d.beds[from]; d.beds[from] = { status: 'clean', since: Date.now() }; if (a) { const W = wardOf(to); a.moves = (a.moves || []).concat({ at: Date.now(), from, to }); a.bed = to; a.ward = W.id; a.wardName = W.name; } return a; }
-  function nurseCall(d, bed, type) { const b = d.beds[bed]; const c = { id: uid('N'), bed, mrn: b && b.mrn, type, at: Date.now(), status: 'new' }; d.nurse.push(c); log(d, 'bell-ring', `نداء ${({ call: 'تمريض', pain: 'ألم', help: 'مساعدة', urgent: 'عاجل' })[type] || type} — ${HD.bedLabel(bed)}`, 'nurse'); return c; }
+  function nurseCall(d, bed, type) { const b = d.beds[bed]; const c = { id: uid('N'), bed, mrn: b && b.mrn, type, at: Date.now(), status: 'new' }; d.nurse.push(c); log(d, 'bell-ring', `نداء ${({ call: 'تمريض', pain: 'ألم', help: 'مساعدة', urgent: 'عاجل', meal: 'طلب أكل', water: 'طلب من الغرفة', visit: 'تصريح زيارة' })[type] || type} — ${HD.bedLabel(bed)}`, 'nurse'); return c; }
 
   /* ===== بنك الدم، الشكاوي، الأعطال، الحوادث ===== */
   function bloodReq(d, o) {
@@ -879,7 +881,7 @@
 
   // أرقام العرض التجريبي: في التشغيل الفعلي (seeded = live) تصير صفر، والشاشات تعرض الأرقام الحقيقية بس
   const pad0 = n => (read().seeded === 'live' ? 0 : n);
-  window.AB = { visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
+  window.AB = { chargeDrugReq, visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
   seed();
   addEventListener('DOMContentLoaded', () => renderAlert(read()));
   if (document.readyState !== 'loading') renderAlert(read());

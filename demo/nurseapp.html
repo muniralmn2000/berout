@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#831843">
+<title>تطبيق الممرضة — مستشفى بيروت</title>
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png" data-pwa-static>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="تطبيق الممرضة">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/nurseapp.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hosp.css">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/ui.js"></script>
+<style>
+body{background:#f6eef2;margin:0}
+.app{max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:90px}
+.top{background:linear-gradient(135deg,#831843,#be185d);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 54px;border-radius:0 0 28px 28px}
+.top .hd{display:flex;align-items:center;gap:12px}.top .av{width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-weight:700;font-size:19px}
+.top b{font-size:17px;display:block}.top small{opacity:.85;font-size:12.5px}.top select{margin-inline-start:auto;max-width:150px;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:6px 8px;font:600 12.5px inherit}
+.top select option{color:#831843}
+.wrap{padding:0 14px;margin-top:-38px}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.kp div{background:#fff;border-radius:16px;padding:10px 4px;text-align:center;box-shadow:0 8px 22px rgba(131,24,67,.08)}.kp b{display:block;font-size:20px;color:#831843}.kp small{font-size:11px;color:#6b7d99}
+.cd{background:#fff;border-radius:20px;padding:14px;box-shadow:0 8px 24px rgba(131,24,67,.06);margin-bottom:12px}.cd h3{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center;color:#831843}.cd h3 svg{width:18px;height:18px}
+.pt{display:flex;gap:10px;align-items:center;padding:10px 0;border:0;border-bottom:1px solid #f3e8ee;cursor:pointer;width:100%;background:none;font-family:inherit;text-align:right;color:inherit;text-decoration:none}.pt:last-child{border-bottom:0}
+.pt .tk{min-width:50px;height:42px;border-radius:12px;background:#fdf2f8;color:#be185d;display:grid;place-items:center;font-weight:700;font-size:13px}.pt .tk.red{background:#fdecec;color:#b42318}
+.pt .tx{flex:1;min-width:0}.pt .tx b{display:block;font-size:14px;color:#0b1a33}.pt .tx small{display:block;color:#6b7d99;font-size:12px}
+.chip2{border-radius:99px;padding:2px 8px;font-size:11px;font-weight:700;white-space:nowrap;display:inline-block}.c-ok{background:#e7f7ee;color:#0e5c38}.c-no{background:#fff4e5;color:#b45309}.c-bad{background:#fdecec;color:#b42318}.c-in{background:#eaf2fc;color:#1d5fb4}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#fff;display:flex;box-shadow:0 -6px 20px rgba(131,24,67,.1);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:10}
+.nav button{flex:1;border:0;background:none;font:600 11.5px 'IBM Plex Sans Arabic';color:#8a9bb5;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:12px;cursor:pointer;position:relative}.nav button.on{color:#be185d;background:#fdf2f8}.nav svg{width:21px;height:21px}
+.nav em{position:absolute;top:2px;right:22%;min-width:18px;height:18px;border-radius:99px;background:#e5484d;color:#fff;font:700 11px/18px inherit;font-style:normal;text-align:center;padding:0 4px}
+.empty2{text-align:center;color:#8a9bb5;font-size:13.5px;padding:18px 0}
+.sh{position:fixed;inset:0;background:rgba(5,15,36,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}.sh.open{display:flex}
+.sh .in{background:#fff;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed #efe3ea;font-size:13.5px}.ln:last-child{border-bottom:0}
+.bt{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border-radius:14px;border:0;background:#831843;color:#fff;font:700 14.5px inherit;font-family:inherit;cursor:pointer;flex:1;padding:0 12px}.bt.sec{background:#fdf2f8;color:#831843}.bt.sm{height:34px;font-size:12.5px;flex:none;border-radius:10px}
+.dose{border:0;border-radius:10px;padding:7px 10px;font:600 12.5px inherit;font-family:inherit;background:#f1f5fa;color:#334}.dose.due{background:#fff4e5;color:#b45309;box-shadow:0 0 0 1.5px #fdba74}.dose.late{background:#fdecec;color:#b42318;box-shadow:0 0 0 1.5px #fca5a5}.dose.given{background:#e7f7ee;color:#047857;text-decoration:line-through}
+.in2{width:100%;box-sizing:border-box;min-height:46px;border:1.5px solid #e6d3dd;border-radius:12px;padding:0 12px;font:inherit;font-size:16px;margin:4px 0 10px;background:#fff}
+label.l{font-size:12.5px;color:#6b7d99}
+.toast{pointer-events:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><div class="hd"><span class="av" id="av">م</span><div><b id="dn">…</b><small id="dd"></small></div><select id="wsel"></select></div></div>
+  <div class="wrap" id="view"></div>
+</div>
+<nav class="nav" id="nav">
+  <button data-v="rooms" class="on"><i data-lucide="bed-double"></i>الغرف</button>
+  <button data-v="calls"><i data-lucide="bell-ring"></i>النداءات<em id="cn" style="display:none"></em></button>
+  <button data-v="drugs"><i data-lucide="pill"></i>الأدوية<em id="dn2" style="display:none"></em></button>
+  <button data-v="more"><i data-lucide="menu"></i>المزيد</button>
+</nav>
+<div class="sh" id="sh"><div class="in" id="shIn"></div></div>
+<script>
+/* تطبيق الممرضة: الغرف والمرضى، نداءات الغرف (من تابلت المريض)، جدول الأدوية، القياسات، وطلب الأدوية من الصيدلية */
+const $ = id => document.getElementById(id), esc = UI.esc;
+const WK = 'hosp.nurseapp.ward';
+let ward = (() => { try { return localStorage.getItem(WK) || ''; } catch (e) { return ''; } })() || 'med', V = 'rooms', MAR = UI.load('hosp.mar', {}), DQ = [], sheetBed = null, lastCalls = -1;
+const hm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
+const me = () => (window.ME && ME.name) || 'التمريض';
+const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+const MEDS = [['سيفترياكسون 1 جم وريدي', [8, 20]], ['باراسيتامول 1 جم', [6, 12, 18, 24]], ['إنسولين حسب السكر', [7, 12, 17]], ['أوميبرازول 40 وريدي', [8]], ['محلول ملحي 500 مل', [10, 22]], ['أملوديبين 5', [9]], ['إينوكسابارين 40', [21]]];
+const LIVE = () => AB.read().seeded === 'live';
+function doseHours(t) { const s = String(t || ''); if (/كل\s*6|4\s*مرات/.test(s)) return [6, 12, 18, 24]; if (/كل\s*8|3\s*مرات|ثلاث/.test(s)) return [6, 14, 22]; if (/مرة\s*(واحدة\s*)?(يومياً|يوميا|في اليوم)|كل\s*24/.test(s)) return [9]; return [8, 20]; }
+function meds(mrn) { const d = AB.read(); if (LIVE()) { const M = new Map(); (d.rx || []).filter(r => r.mrn === mrn && r.status !== 'rejected' && Date.now() - r.at < 14 * 864e5).sort((a, b) => a.at - b.at).forEach(r => (r.items || []).forEach(i => M.set(i.drug, doseHours(i.dose)))); return [...M]; } const h = hash(mrn); return [MEDS[h % 7], MEDS[(h >> 2) % 7], MEDS[(h >> 4) % 7]].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2 + h % 2); }
+function news(v) { if (!v) return null; let s = 0; if (v.rr > 24) s += 3; else if (v.rr > 20) s += 2; if (v.spo2 < 92) s += 3; else if (v.spo2 < 94) s += 2; else if (v.spo2 < 96) s += 1; if (v.hr > 130) s += 3; else if (v.hr > 110) s += 2; else if (v.hr > 90) s += 1; if (v.temp >= 39.1) s += 2; else if (v.temp >= 38.1) s += 1; if (+String(v.bp).split('/')[0] < 100) s += 2; return s; }
+const T = { call: 'نداء تمريض', pain: 'ألم', help: 'مساعدة', urgent: 'عاجل!', meal: 'طلب أكل', water: 'طلب من الغرفة', visit: 'تصريح زيارة' };
+const DRS = { new: ['أُرسل للصيدلية', 'c-no'], prep: ['جاري التجهيز', 'c-in'], ready: ['جاهز — استلمه', 'c-ok'], delivered: ['تم التسليم', 'c-in'], rejected: ['اعتذرت الصيدلية', 'c-bad'] };
+const occ = d => HD.bedIds().filter(b => b.startsWith(ward + '-') && d.beds[b] && d.beds[b].status === 'occ');
+const doseState = (k, hr) => { const h = new Date().getHours(); return MAR[k] ? 'given' : hr <= h - 1 ? 'late' : hr <= h + 1 ? 'due' : ''; };
+function dueOf(d, b) { const x = d.beds[b]; let n = 0; meds(x.mrn).forEach(([nm, hrs]) => hrs.forEach(hr => { const s = doseState(AB.todayKey() + '|' + b + '|' + nm + '|' + hr, hr); if (s === 'due' || s === 'late') n++; })); return n; }
+function render() {
+  MAR = UI.load('hosp.mar', {});
+  const d = AB.read(), W = HD.WARDS.find(w => w.id === ward) || HD.WARDS[0];
+  $('dn').textContent = me(); $('dd').textContent = W.name; $('av').textContent = (me().replace(/^(قسم|الممرضة|ممرضة|د\.)\s*/, '')[0]) || 'م';
+  $('wsel').innerHTML = HD.WARDS.map(w => `<option value="${w.id}" ${w.id === ward ? 'selected' : ''}>${esc(w.name)}</option>`).join('');
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === V));
+  const calls = (d.nurse || []).filter(c => c.status !== 'done' && AB.todayKey(c.at) === AB.todayKey()).sort((a, b) => (b.type === 'urgent') - (a.type === 'urgent') || a.at - b.at);
+  const drq = (d.drugreq || []).filter(r => (r.bed || '').startsWith(ward + '-')), ready = drq.filter(r => r.status === 'ready').length;
+  const ids = occ(d), dueAll = ids.reduce((s, b) => s + dueOf(d, b), 0);
+  $('cn').style.display = calls.length ? '' : 'none'; $('cn').textContent = calls.length; $('dn2').style.display = ready ? '' : 'none'; $('dn2').textContent = ready;
+  if (calls.length > lastCalls && lastCalls !== -1 && calls.some(c => c.status === 'new')) UI.beep(880); lastCalls = calls.length;
+  const kp = `<div class="kp"><div><b>${ids.length}</b><small>غرف فيها مرضى</small></div><div><b>${calls.length}</b><small>نداءات</small></div><div><b>${dueAll}</b><small>أدوية مستحقة</small></div><div><b>${ready}</b><small>أدوية جاهزة</small></div></div>`;
+  if (V === 'rooms') $('view').innerHTML = kp + `<div class="cd"><h3><i data-lucide="bed-double"></i>غرف ${esc(W.name)}</h3>${ids.map(b => { const x = d.beds[b], c = calls.filter(k => k.bed === b).length, du = dueOf(d, b), v = x.vit, ns = news(v), p = AB.person(d, x.mrn);
+      return `<button class="pt" data-bed="${b}"><span class="tk ${c ? 'red' : ''}">${HD.roomNo(b)}</span><span class="tx"><b>${esc(AB.patName(d, x.mrn))}</b><small>${esc(x.dx || '')}${(p.allergies || []).length ? ' • ⚠ حساسية' : ''}</small></span><span style="display:flex;flex-direction:column;gap:3px;align-items:flex-end">${c ? `<span class="chip2 c-bad">${c} نداء</span>` : ''}${du ? `<span class="chip2 c-no">${du} دواء</span>` : ''}${ns != null && ns >= 3 ? `<span class="chip2 c-bad">NEWS ${ns}</span>` : ''}</span></button>`; }).join('') || '<div class="empty2">ما فيش مرضى منوّمين في القسم هذا</div>'}</div>`;
+  else if (V === 'calls') $('view').innerHTML = kp + `<div class="cd"><h3><i data-lucide="bell-ring"></i>نداءات وطلبات الغرف</h3>${calls.map(c => { const x = d.beds[c.bed] || {};
+      return `<div class="pt" style="cursor:default"><span class="tk ${c.type === 'urgent' || c.type === 'pain' ? 'red' : ''}">${HD.roomNo(c.bed)}</span><span class="tx"><b>${esc(T[c.type] || 'طلب')}${c.status === 'ack' ? ' — ' + esc(c.by || '') + ' في الطريق' : ''}</b><small>${esc(x.mrn ? AB.patName(d, x.mrn) : '')}${c.note ? ' • ' + esc(c.note) : ''} • ${AB.ago(c.at)}</small></span>${c.status === 'new' ? `<button class="bt sm" data-ack="${c.id}">ماشية</button>` : `<button class="bt sm" data-done="${c.id}"><i data-lucide="check"></i>خلص</button>`}</div>`; }).join('') || '<div class="empty2">ما فيش نداءات 👌</div>'}</div>`;
+  else if (V === 'drugs') $('view').innerHTML = kp + `<button class="bt" style="width:100%;margin-bottom:12px" data-drq=""><i data-lucide="pill"></i>طلب أدوية من الصيدلية</button><div class="cd"><h3><i data-lucide="pill"></i>طلبات أدوية ${esc(W.name)}</h3>${drq.filter(r => ['new', 'prep', 'ready'].includes(r.status) || AB.todayKey(r.recvAt || r.rejAt || r.at) === AB.todayKey()).filter(r => r.status !== 'cancelled').sort((a, b) => b.at - a.at).map(r => { const st = DRS[r.status] || [r.status, ''];
+      return `<div class="pt" style="cursor:default;align-items:flex-start"><span class="tk">${HD.roomNo(r.bed)}</span><span class="tx"><b>${esc(AB.patName(d, r.mrn))} ${r.urgent ? '<span class="chip2 c-bad">عاجل</span>' : ''}</b><small>${r.items.map(i => esc(i.drug) + ' × ' + (r.status === 'ready' || r.status === 'delivered' ? (i.sent != null ? i.sent : i.qty) : i.qty)).join('، ')}</small><small>${esc(r.by)} ${hm(r.at)}${r.rejectWhy ? ' • ' + esc(r.rejectWhy) : ''}${r.issue ? ' • ' + esc(r.issue) : ''}</small></span><span style="display:flex;flex-direction:column;gap:5px;align-items:flex-end"><span class="chip2 ${st[1]}">${st[0]}</span>${r.status === 'ready' ? `<button class="bt sm" data-recv="${r.id}"><i data-lucide="package-check"></i>استلمت</button>` : r.status === 'new' ? `<button class="bt sm sec" data-cancel="${r.id}">إلغاء</button>` : ''}</span></div>`; }).join('') || '<div class="empty2">ما فيش طلبات — اضغط «طلب أدوية»</div>'}</div>`;
+  else $('view').innerHTML = kp + `<div class="cd"><h3><i data-lucide="menu"></i>المزيد</h3>
+      ${window.UI && UI.can('nursing.html') ? '<a class="pt" href="nursing.html"><span class="tk"><i data-lucide="monitor"></i></span><span class="tx"><b>محطة التمريض (الكمبيوتر)</b><small>الشاشة الكاملة</small></span></a>' : ''}
+      ${window.ME && ME.staff_id ? '<a class="pt" href="emp.html"><span class="tk"><i data-lucide="id-card"></i></span><span class="tx"><b>تطبيق الموظف</b><small>البصمة والراتب والمناوبات</small></span></a>' : ''}
+      <button class="pt" data-push><span class="tk"><i data-lucide="bell"></i></span><span class="tx"><b>إشعارات الموبايل</b><small>نداءات الغرف وأدوية جاهزة</small></span></button>
+      <button class="pt" data-out><span class="tk"><i data-lucide="log-out"></i></span><span class="tx"><b>تسجيل خروج</b></span></button></div>`;
+  UI.icons(); if (sheetBed && $('sh').classList.contains('open') && $('shIn').dataset.k === 'bed') sheet(sheetBed, true);
+}
+function sheet(b, keep) {
+  const d = AB.read(), x = d.beds[b]; if (!x) { $('sh').classList.remove('open'); return; } sheetBed = b; const p = AB.person(d, x.mrn), calls = (d.nurse || []).filter(c => c.bed === b && c.status !== 'done'), v = x.vit, ns = news(v);
+  const sc = $('shIn').scrollTop;
+  $('shIn').dataset.k = 'bed';
+  $('shIn').innerHTML = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><span class="tk" style="min-width:52px;height:48px;border-radius:14px;background:#fdf2f8;color:#be185d;display:grid;place-items:center;font-weight:700">${HD.roomNo(b)}</span><div style="flex:1"><b style="font-size:16px">${esc(p.name)}</b><small style="display:block;color:#6b7d99">${p.age ? esc(p.age) + ' سنة • ' : ''}${esc(x.dx || '')}</small></div><button class="bt sec sm" data-x>إغلاق</button></div>
+    ${(p.allergies || []).length ? `<div class="chip2 c-bad" style="margin-bottom:6px">⚠ حساسية: ${esc(p.allergies.join('، '))}</div>` : ''}
+    ${calls.length ? `<div class="cd" style="box-shadow:none;border:1px solid #f3e8ee"><h3><i data-lucide="bell-ring"></i>طلبات الغرفة</h3>${calls.map(c => `<div class="ln"><span>${esc(T[c.type] || 'طلب')}${c.note ? ' — ' + esc(c.note) : ''}<small style="display:block;color:#6b7d99">${AB.ago(c.at)}</small></span>${c.status === 'new' ? `<button class="bt sm" data-ack="${c.id}">ماشية</button>` : `<button class="bt sm" data-done="${c.id}">خلص</button>`}</div>`).join('')}</div>` : ''}
+    <div class="cd" style="box-shadow:none;border:1px solid #f3e8ee"><h3><i data-lucide="pill"></i>أدوية اليوم</h3>${meds(x.mrn).map(([nm, hrs]) => `<div class="ln"><span>${esc(nm)}</span><span style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">${hrs.map(hr => { const k = AB.todayKey() + '|' + b + '|' + nm + '|' + hr, st = doseState(k, hr); return `<button class="dose ${st}" data-k="${esc(k)}">${String(hr % 24).padStart(2, '0')}:00</button>`; }).join('')}</span></div>`).join('') || '<div class="empty2">ما فيش وصفة — تظهر لما الطبيب يكتب الوصفة</div>'}</div>
+    <div class="cd" style="box-shadow:none;border:1px solid #f3e8ee"><h3><i data-lucide="activity"></i>القياسات</h3>${v ? `<div class="ln"><span>نبض ${esc(v.hr)} • ضغط ${esc(v.bp || '—')} • أكسجين ${esc(v.spo2)}%${v.temp ? ' • حرارة ' + esc(v.temp) : ''}<small style="display:block;color:#6b7d99">${v.at ? AB.ago(v.at) + ' • ' + esc(v.by || '') : ''}</small></span><span class="chip2 ${ns >= 5 ? 'c-bad' : ns >= 3 ? 'c-no' : 'c-ok'}">NEWS ${ns}</span></div>` : '<div class="empty2">ما اتسجلتش قياسات</div>'}<button class="bt sec" style="width:100%" data-vit="${b}"><i data-lucide="activity"></i>${v ? 'قياس جديد' : 'سجّل القياسات'}</button></div>
+    ${(d.rounds || []).filter(r => r.mrn === x.mrn && r.orders).slice(-2).reverse().map(r => `<div class="cd" style="box-shadow:none;border:1px solid #fbcfe8"><h3><i data-lucide="clipboard-pen"></i>أمر الطبيب</h3><div>${esc(r.orders)}</div><small style="color:#6b7d99">${esc((HD.doc(r.doctor) || {}).full || '')} • ${AB.ago(r.at)}</small></div>`).join('')}
+    <button class="bt" style="width:100%" data-drq="${b}"><i data-lucide="pill"></i>اطلب أدوية لهذه الغرفة</button>`;
+  UI.icons(); if (keep) $('shIn').scrollTop = sc; $('sh').classList.add('open');
+}
+function vitForm(b) { const x = AB.read().beds[b] || {}, v = x.vit || {}; $('shIn').dataset.k = 'vit'; const f = (k, l, ph, m) => `<div><label class="l">${l}</label><input class="in2" id="v_${k}" inputmode="${k === 'bp' ? 'text' : 'decimal'}" placeholder="${ph}" value="${v[k] != null ? esc(v[k]) : ''}" style="margin-bottom:6px"></div>`;
+  $('shIn').innerHTML = `<b style="font-size:16px">القياسات — ${esc(AB.patName(AB.read(), x.mrn))}</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${f('hr', 'النبض', '80')}${f('bp', 'الضغط', '120/80')}${f('spo2', 'الأكسجين %', '98')}${f('temp', 'الحرارة', '37')}${f('rr', 'التنفس / دقيقة', '16')}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="bt" data-vgo="${b}"><i data-lucide="save"></i>حفظ</button><button class="bt sec" data-bed="${b}">رجوع</button></div>`; UI.icons(); }
+function drForm(b0) { const d = AB.read(), beds = occ(d); if (!beds.length) return UI.toast('ما فيش مرضى في القسم'); DQ = []; $('shIn').dataset.k = 'drq'; $('sh').classList.add('open');
+  $('shIn').innerHTML = `<b style="font-size:16px">طلب أدوية للصيدلية</b><label class="l" style="display:block;margin-top:8px">الغرفة</label><select class="in2" id="dqB">${beds.map(b => `<option value="${b}" ${b === b0 ? 'selected' : ''}>غرفة ${HD.roomNo(b)} — ${esc(AB.patName(d, d.beds[b].mrn))}</option>`).join('')}</select>
+    <label class="l">الدواء</label><select class="in2" id="dqD" style="margin-bottom:6px">${HD.DRUGS.map(x => `<option value="${esc(x.name)}">${esc(x.name)} (${esc(x.form)})</option>`).join('')}</select><div style="display:flex;gap:8px;align-items:center"><input class="in2" id="dqQ" inputmode="numeric" value="1" style="width:90px;margin:0"><button class="bt sec" data-dqadd><i data-lucide="plus"></i>زِد للقائمة</button></div><div id="dqL" style="margin:10px 0"></div>
+    <label class="l">ملاحظة للصيدلية (اختياري)</label><input class="in2" id="dqN" maxlength="120"><label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="dqU" style="width:20px;height:20px"> عاجل</label><div style="display:flex;gap:8px"><button class="bt" data-dqgo><i data-lucide="send"></i>ابعت للصيدلية</button><button class="bt sec" data-x>إلغاء</button></div>`; dqList(); UI.icons(); }
+function dqList() { const e = $('dqL'); if (e) { e.innerHTML = DQ.map((x, i) => `<div class="ln"><b>${esc(x.drug)}</b><span class="chip2 c-in">× ${x.qty}</span><button class="bt sm sec" data-dqdel="${i}">حذف</button></div>`).join('') || '<small style="color:#8a9bb5">زِد الأدوية اللي تحتاجها الغرفة</small>'; } }
+function recvForm(id) { const r = (AB.read().drugreq || []).find(x => x.id === id); if (!r || r.status !== 'ready') return UI.toast('الطلب اتغيّر'); $('shIn').dataset.k = 'recv'; $('sh').classList.add('open');
+  $('shIn').innerHTML = `<b style="font-size:16px">استلام الأدوية — غرفة ${HD.roomNo(r.bed)}</b><div style="color:#6b7d99;font-size:12.5px;margin:4px 0 8px">راجع كل صنف بيدك وعلّم عليه</div>${r.items.map((i, k) => `<label class="ln" style="cursor:pointer"><input type="checkbox" class="rck" style="width:24px;height:24px"><b style="flex:1">${esc(i.drug)}</b><span class="chip2 ${i.sent != null && i.sent < i.qty ? 'c-bad' : 'c-ok'}">× ${i.sent != null ? i.sent : i.qty}${i.sent != null && i.sent < i.qty ? ' من ' + i.qty : ''}</span></label>`).join('')}${r.readyNote ? `<small style="color:#6b7d99">من الصيدلية: ${esc(r.readyNote)}</small>` : ''}<div style="display:flex;gap:8px;margin-top:12px"><button class="bt" data-done2="${r.id}"><i data-lucide="check"></i>تم التسليم</button><button class="bt sec" data-x>إلغاء</button></div>`; UI.icons(); }
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-v],[data-bed],[data-x],[data-ack],[data-done],[data-k],[data-vit],[data-vgo],[data-drq],[data-dqadd],[data-dqdel],[data-dqgo],[data-recv],[data-done2],[data-cancel],[data-push],[data-out]'); if (!t) { if (e.target.id === 'sh') $('sh').classList.remove('open'); return; } const ds = t.dataset;
+  if (ds.v) { V = ds.v; window.scrollTo(0, 0); return render(); }
+  if (ds.bed) return sheet(ds.bed);
+  if ('x' in ds) { $('sh').classList.remove('open'); sheetBed = null; return; }
+  if (ds.ack) { AB.update(d => { const c = d.nurse.find(x => x.id === ds.ack); if (c) { c.status = 'ack'; c.by = me(); c.ackAt = Date.now(); } }); return UI.toast('المريض يشوف على التابلت إنك جاية'); }
+  if (ds.done) { AB.update(d => { const c = d.nurse.find(x => x.id === ds.done); if (c) { c.status = 'done'; c.doneAt = Date.now(); } }); return; }
+  if (ds.k) { const k = ds.k, [, bed, drug, hr] = k.split('|'); MAR = Object.assign({}, UI.load('hosp.mar', {})); const had = !!MAR[k]; if (had && !confirm('تلغي تسجيل الجرعة ' + drug + '؟')) return; if (had) delete MAR[k]; else MAR[k] = Date.now(); UI.save('hosp.mar', MAR); AB.update(d => { const x = d.beds[bed]; AB.log(d, 'pill', (had ? 'إلغاء تسجيل جرعة ' : 'أُعطيت جرعة ') + drug + ' (' + hr + ':00) — ' + (x ? AB.patName(d, x.mrn) : bed) + ' — ' + me(), 'ward'); }); render(); return UI.toast(had ? 'تم التراجع' : '✓ تسجلت باسمك ووقتها'); }
+  if (ds.vit) return vitForm(ds.vit);
+  if (ds.vgo) { const bd = ds.vgo, g = k => $('v_' + k).value.trim(), vv = { hr: +g('hr'), bp: g('bp'), spo2: +g('spo2'), temp: +g('temp') || null, rr: +g('rr') || null, at: Date.now(), by: me() }; if (!vv.hr || !vv.spo2) return UI.toast('⚠ اكتب النبض والأكسجين على الأقل'); let n = 0;
+    AB.update(d => { const x = d.beds[bd]; if (!x) return; x.vit = vv; (x.vitLog = x.vitLog || []).push(vv); x.vitLog = x.vitLog.slice(-30); n = news(vv); AB.log(d, 'activity', `قياسات ${AB.patName(d, x.mrn)}: نبض ${vv.hr}، ضغط ${vv.bp || '—'}، أكسجين ${vv.spo2}% — NEWS ${n}`, 'ward'); if (n >= 5) d.nurse.push({ id: AB.uid('NC'), bed: bd, type: 'urgent', note: 'NEWS ' + n + ' — يحتاج تقييم الطبيب', at: Date.now(), status: 'new' }); });
+    UI.toast(n >= 5 ? '⚠ NEWS ' + n + ' — بلّغ الطبيب فوراً' : '✓ القياسات انحفظت'); return sheet(bd); }
+  if ('drq' in ds) return drForm(ds.drq || null);
+  if ('dqadd' in ds) { const q = Math.max(1, parseInt($('dqQ').value, 10) || 1), dr = $('dqD').value, ex = DQ.find(x => x.drug === dr); if (ex) ex.qty += q; else DQ.push({ drug: dr, qty: q }); $('dqQ').value = 1; return dqList(); }
+  if (ds.dqdel) { DQ.splice(+ds.dqdel, 1); return dqList(); }
+  if ('dqgo' in ds) { if (!DQ.length) return UI.toast('⚠ زِد دوا واحد على الأقل'); const bed = $('dqB').value, note = $('dqN').value.trim().slice(0, 120), urgent = $('dqU').checked, items = DQ.map(x => ({ drug: x.drug, qty: x.qty }));
+    AB.update(d => { const x = d.beds[bed]; if (!x) return; d.drugreq = d.drugreq || []; const r = { id: AB.uid('DR'), no: AB.nextNo(d.drugreq, 'DR-', 100), bed, ward, mrn: x.mrn, items, note, urgent, by: me(), byUnit: (window.ME && ME.unit) || '', at: Date.now(), status: 'new' }; d.drugreq.push(r); AB.log(d, 'pill', 'طلب أدوية للغرفة ' + HD.bedLabel(bed) + ' (' + items.length + ' أصناف) — ' + r.by, 'ward'); });
+    DQ = []; $('sh').classList.remove('open'); V = 'drugs'; render(); return UI.toast('✓ الطلب وصل الصيدلية'); }
+  if (ds.recv) return recvForm(ds.recv);
+  if (ds.done2) { const r = (AB.read().drugreq || []).find(x => x.id === ds.done2); if (!r || r.status !== 'ready') { $('sh').classList.remove('open'); return; } const ck = [...document.querySelectorAll('.rck')].map(c => c.checked); let issue = '';
+    if (!ck.every(Boolean)) { issue = (prompt('فيه أصناف ما علّمتهاش — اكتب السبب (ناقص، غلط، تالف…):', '') || '').trim(); if (!issue) return UI.toast('اكتب سبب النقص، أو علّم على كل الأصناف'); }
+    AB.update(d => { const q = (d.drugreq || []).find(x => x.id === ds.done2); if (!q || q.status !== 'ready') return; q.status = 'delivered'; AB.chargeDrugReq(d, q); q.recvBy = me(); q.recvAt = Date.now(); q.recvCheck = ck; if (issue) q.issue = issue.slice(0, 120); AB.log(d, 'package-check', 'تم تسليم أدوية ' + HD.bedLabel(q.bed) + ' — استلمها ' + q.recvBy + (issue ? ' (ملاحظة: ' + issue + ')' : ''), 'ward'); });
+    $('sh').classList.remove('open'); return UI.toast('✓ تسجل التسليم باسمك ووقته'); }
+  if (ds.cancel) { if (!confirm('تلغي الطلب؟')) return; AB.update(d => { const r = (d.drugreq || []).find(x => x.id === ds.cancel); if (r && r.status === 'new') r.status = 'cancelled'; }); return; }
+  if ('push' in ds) { if (!window.PWA || !PWA.push) return UI.toast('افتح التطبيق من الرابط الآمن (https)'); const r = await PWA.push.enable(); return UI.toast(r.error ? '⚠ ' + r.error : '✓ الإشعارات اتفعّلت على هذا الجهاز'); }
+  if ('out' in ds) { await fetch('/api/logout', { method: 'POST' }); location.replace('/login.html'); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'wsel') { ward = e.target.value; try { localStorage.setItem(WK, ward); } catch (er) {} render(); } });
+AB.on(render); render(); setInterval(render, 30000);
+</script>
+</body>
+</html>

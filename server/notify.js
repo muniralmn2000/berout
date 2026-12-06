@@ -10,6 +10,8 @@ module.exports = function ({ db, PUSH, HD, itemOf, kv }) {
   const ids = rows => rows.map(r => r.id);
   // الحسابات اللي عندها شاشة معيّنة (مش مدير المنظومة، باش ما يتزحمش)
   const byPage = page => ids(db.prepare("SELECT id FROM users WHERE active=1 AND admin=0 AND pages LIKE ? AND pages NOT LIKE '%\"*\"%'").all('%"' + page + '"%'));
+  // التمريض: حسابات الأقسام اللي عندها محطة التمريض + موظفات التمريض (تطبيق الممرضة على الموبايل)
+  const nurses = () => [...new Set([...byPage('nursing.html'), ...byPage('nurseapp.html'), ...ids(db.prepare("SELECT id FROM users WHERE active=1 AND staff_id IS NOT NULL AND staff_id<>''").all().filter(r => { const u = db.prepare('SELECT staff_id FROM users WHERE id=?').get(r.id); return ((HD.STAFF || []).find(s => s.id === u.staff_id) || {}).role === 'nurse'; }))])];
   // حسابات قسم معيّن (لتسلسل الشغل بين الأقسام)
   const byUnit = unit => ids(db.prepare('SELECT id FROM users WHERE active=1 AND admin=0 AND unit=?').all(unit));
   const patient = mrn => ids(db.prepare('SELECT id FROM users WHERE active=1 AND patient_mrn=?').all(String(mrn || '')));
@@ -46,7 +48,25 @@ module.exports = function ({ db, PUSH, HD, itemOf, kv }) {
             for (const k of new Set(items.map(x => x.kind))) { const n = NEXT[k]; if (n) send(byUnit(n[0]), n[1] + pname(v.mrn), items.filter(x => x.kind === k).map(x => x.name).join('، '), n[2], 'paid-' + o.id + '-' + k); }
           }
         }
+        if (o.c === 'rounds' && !p && v.orders && once('rnd:' + o.id)) send(nurses(), '🩺 أمر طبيب — ' + pname(v.mrn), v.orders.slice(0, 120), '/nurseapp.html', 'rnd-' + o.id);
+        if (o.c === 'admreq' && v.doctor && v.status === 'cancel' && (!p || p.status !== 'cancel') && once('rep:' + o.id + v.status)) send(doctor(v.doctor), '❌ رد الإيواء — ' + pname(v.mrn), v.cancelWhy || 'رُفض الطلب', '/doc.html', 'rep-' + o.id);
+        if (o.c === 'admreq' && v.doctor && v.admDoctor && ((v.status === 'done' && (!p || p.status !== 'done')) || (v.recommend && (!p || !p.recommend))) && once('rep2:' + o.id + v.status + (v.recommend || ''))) send(doctor(v.doctor), v.recommend && v.status !== 'done' ? '🛏️ الإيواء يوصي بتنويم — ' + pname(v.mrn) : v.admBed ? '🛏️ تنوّم مريضك — ' + pname(v.mrn) : '↩️ انتهت مراجعة الإيواء — ' + pname(v.mrn), v.reviewResult || (v.admBed ? 'سرير ' + v.admBed : ''), '/doc.html', 'rep2-' + o.id);
+        if (o.c === 'admreq' && v.status === 'new' && !p && once('sug:' + o.id)) { const Dd = (HD.DOCTORS || []).find(x => x.id === v.doctor) || {}, m = (kv && kv('admmap')) || {}; if (m[Dd.dept]) send(doctor(m[Dd.dept]), '🛏️ تحويل جديد لإيوائك — ' + pname(v.mrn), v.note || '', '/doc.html', 'sug-' + o.id); }
+        if (o.c === 'admreq' && v.admDoctor && (v.status === 'review' || v.status === 'done') && once('admdoc:' + o.id + v.status)) send(doctor(v.admDoctor), (v.status === 'review' ? '🩺 مراجعة إيواء — ' : '🛏️ مريض إيواء جديد — ') + pname(v.mrn), (v.note || '') + (v.admBed ? ' • سرير ' + v.admBed : ''), '/doc.html', 'admdoc-' + o.id);
         if ((o.c === 'admreq' || o.c === 'surgreq') && !p && v.status === 'new' && once(o.c + ':' + o.id)) { const or = o.c === 'surgreq'; send(byUnit(or ? 'or' : 'inpatient'), (or ? '🔪 طلب عملية — ' : '🛏️ طلب تنويم — ') + pname(v.mrn), (v.urgent ? 'عاجل • ' : '') + (v.note || ''), or ? '/surgery.html' : '/wards.html', o.c + '-' + o.id); }
+        // أي شي يطلبه المريض من تابلت الغرفة ← التمريض
+        if (o.c === 'nurse' && !p && v.status === 'new' && once('nc:' + o.id)) {
+          const T = { call: '🔔 نداء من الغرفة', pain: '😣 مريض عنده ألم', help: '🙋 يحتاج مساعدة', urgent: '🚨 عاجل من الغرفة', meal: '🍽️ طلب أكل', water: '🛎️ طلب من الغرفة', visit: '🪪 تصريح زيارة' };
+          send(nurses(), (T[v.type] || '🔔 طلب من الغرفة') + ' — ' + ((HD.bedLabel && v.bed) ? HD.bedLabel(v.bed) : 'غرفة'), (v.mrn ? pname(v.mrn) : '') + (v.note ? ' • ' + v.note : ''), '/nurseapp.html', 'nc-' + o.id);
+        }
+        // طلب أدوية من غرفة ← الصيدلية • الصيدلية جهّزت أو اعتذرت ← الممرض اللي طلب
+        if (o.c === 'drugreq') {
+          const bl = (HD.bedLabel && v.bed) ? HD.bedLabel(v.bed) : 'غرفة', items = (v.items || []).map(i => i.drug + ' ×' + i.qty).slice(0, 4).join('، ');
+          if (!p && v.status === 'new' && once('dr:' + o.id)) send(byPage('pharmacy.html'), (v.urgent ? '🚨 طلب أدوية عاجل — ' : '💊 طلب أدوية للغرفة — ') + bl, items + ' • ' + (v.by || 'التمريض'), '/pharmacy.html', 'dr-' + o.id);
+          const back = () => { const u = v.byUnit ? byUnit(v.byUnit) : []; return u.length ? u : nurses(); };
+          if (v.status === 'ready' && p && p.status !== 'ready' && once('drr:' + o.id)) send(back(), '✅ أدويتك جاهزة — ' + bl, 'استلمها من الصيدلية وأكّد التسليم' + (v.readyNote ? ' • ' + v.readyNote : ''), '/nurseapp.html', 'drr-' + o.id);
+          if (v.status === 'rejected' && p && p.status !== 'rejected' && once('drx:' + o.id)) send(back(), '⚠️ الصيدلية اعتذرت — ' + bl, v.rejectWhy || '', '/nurseapp.html', 'drx-' + o.id);
+        }
         // التمريض سجّل القياسات ← الطبيب
         if (o.c === 'bookings' && v.vitals && !(p && p.vitals) && once('vit:' + o.id)) { const t = '👨‍⚕️ جاهز للكشف — ' + pname(v.mrn), body = 'القياسات تسجلت' + (v.ticket ? ' • رقم ' + v.ticket : '') + ' • ' + docName(v.doctor); send(byUnit('opd'), t, body, '/clinic.html', 'vit-' + o.id); send(doctor(v.doctor), t, body, '/doc.html', 'vit-' + o.id); }
         if (o.c === 'rx') {
@@ -71,6 +91,6 @@ module.exports = function ({ db, PUSH, HD, itemOf, kv }) {
     } catch (e) { console.error('reminders', e.message); }
   }
   setInterval(reminders, 15 * 60000); setTimeout(reminders, 60000);
-  const watch = new Set(['orders', 'rx', 'er', 'bookings', 'invoices', 'admreq', 'surgreq']);
+  const watch = new Set(['rounds', 'orders', 'rx', 'er', 'bookings', 'invoices', 'admreq', 'surgreq', 'drugreq', 'nurse']);
   return { onChange, reminders, watch };
 };

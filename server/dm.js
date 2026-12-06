@@ -6,8 +6,8 @@ module.exports = function ({ db, audit }) {
   db.exec(`CREATE TABLE IF NOT EXISTS dept_msgs(id INTEGER PRIMARY KEY, from_u TEXT, from_name TEXT, to_u TEXT, text TEXT, mrn TEXT, at INTEGER, read_at INTEGER);
   CREATE INDEX IF NOT EXISTS dm_to ON dept_msgs(to_u, at); CREATE INDEX IF NOT EXISTS dm_from ON dept_msgs(from_u, at);
   CREATE TABLE IF NOT EXISTS dept_seen(u TEXT PRIMARY KEY, all_id INTEGER DEFAULT 0);`);
-  const allowed = me => !!me && !me.staff_id && !me.patient_mrn && me.username !== 'screens';
-  const units = () => db.prepare("SELECT username id, name, grp FROM users WHERE active=1 AND (staff_id IS NULL OR staff_id='') AND (patient_mrn IS NULL OR patient_mrn='') AND username<>'screens' ORDER BY grp, name").all();
+  const allowed = me => !!me && !me.staff_id && !me.patient_mrn && !['screens', 'rooms'].includes(me.username);
+  const units = () => db.prepare("SELECT username id, name, grp FROM users WHERE active=1 AND (staff_id IS NULL OR staff_id='') AND (patient_mrn IS NULL OR patient_mrn='') AND username NOT IN ('screens','rooms') ORDER BY grp, name").all();
   const nameOf = u => u === 'all' ? '📢 تعميم لكل الأقسام' : ((db.prepare('SELECT name FROM users WHERE username=?').get(u) || {}).name || u);
   const seenAll = u => (db.prepare('SELECT all_id FROM dept_seen WHERE u=?').get(u) || {}).all_id || 0;
   const row = r => ({ id: r.id, from: r.from_u, fromName: r.from_name, to: r.to_u, text: r.text, mrn: r.mrn || '', at: r.at, read: !!r.read_at });

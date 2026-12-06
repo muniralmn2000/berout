@@ -29,6 +29,8 @@
     ['nursing.html', 'نداءات مرضى من الغرف', 'bell-ring', d => N(d, 'nurse', x => x.status === 'new'), 1],
     ['medrec.html', 'جرعات متأجلة تحتاج متابعة', 'clipboard-check', d => N(d, 'mar', x => x.status === 'held' && today(x.at))],
     ['kitchen.html', 'وجبات مطلوبة', 'utensils', d => N(d, 'meals', x => x.status === 'new' || x.status === 'prep')],
+    ['pharmacy.html', 'طلبات أدوية من الغرف', 'pill', d => N(d, 'drugreq', x => x.status === 'new' || x.status === 'prep'), 1],
+    ['nursing.html', 'أدوية جاهزة تنتظر استلامك', 'package-check', d => N(d, 'drugreq', x => x.status === 'ready')],
     ['wards.html', 'طلبات تنويم من الأطباء', 'bed-double', d => N(d, 'admreq', x => x.status === 'new'), 1],
     ['surgery.html', 'طلبات عمليات تنتظر الجدولة', 'scissors', d => N(d, 'surgreq', x => x.status === 'new'), 1],
     ['wards.html', 'أسرّة تنتظر التنظيف', 'sparkles', d => Object.values(d.beds || {}).filter(b => b && b.status === 'clean').length],
@@ -194,9 +196,14 @@
     rad: d => L(d, 'orders').filter(o => o.kind === 'rad' && open(o)).map(o => ['ord:' + o.id, o.mrn, 'أشعة مطلوبة: ' + test(o), 'pacs.html']),
     inpatient: d => L(d, 'admreq').filter(q => q.status === 'new').map(q => ['aq:' + q.id, q.mrn, (q.urgent ? 'عاجل — ' : '') + 'طلب تنويم: ' + q.note, 'wards.html']),
     or: d => L(d, 'surgreq').filter(q => q.status === 'new').map(q => ['sq:' + q.id, q.mrn, (q.urgent ? 'عاجل — ' : '') + 'طلب عملية: ' + q.note, 'surgery.html']),
-    pharm: d => L(d, 'rx').filter(r => r.status === 'new').map(r => ['rx:' + r.id, r.mrn, 'وصفة للصرف', 'pharmacy.html']),
+    pharm: d => L(d, 'rx').filter(r => r.status === 'new').map(r => ['rx:' + r.id, r.mrn, 'وصفة للصرف', 'pharmacy.html']).concat(L(d, 'drugreq').filter(r => r.status === 'new').map(r => ['dr:' + r.id, r.mrn, (r.urgent ? 'عاجل — ' : '') + 'طلب أدوية للغرفة: ' + r.items.map(i => i.drug).join('، '), 'pharmacy.html'])),
     director: d => L(d, 'approvals').filter(a => a.status === 'new').map(a => ['ap:' + a.id, null, 'طلب ينتظر اعتمادك: ' + (a.title || a.subject || ''), 'director.html'])
   };
+  const recv = d => L(d, 'drugreq').filter(r => r.status === 'ready' || (r.status === 'rejected' && today(r.rejAt || r.at))).map(r => ['drr:' + r.id + r.status, r.mrn, r.status === 'ready' ? 'أدويتك جاهزة، استلمها من الصيدلية وأكّد التسليم' : 'الصيدلية اعتذرت: ' + (r.rejectWhy || ''), 'nursing.html']);
+  const NT = { call: 'نداء من الغرفة', pain: 'مريض عنده ألم', help: 'يحتاج مساعدة', urgent: 'عاجل!', meal: 'طلب أكل', water: 'طلب من الغرفة', visit: 'تصريح زيارة' };
+  const rooms = d => L(d, 'nurse').filter(c => c.status === 'new' && today(c.at)).map(c => ['nc:' + c.id, (d.beds[c.bed] || {}).mrn || null, HD.bedLabel(c.bed) + ' — ' + (NT[c.type] || 'طلب') + (c.note ? ': ' + c.note : ''), 'nursing.html']);
+  const recv2 = d => recv(d).concat(rooms(d));
+  ['nursing', 'icu'].forEach(u => { BY[u] = recv2; }); BY.inpatient = (f => d => f(d).concat(recv2(d)))(BY.inpatient);
   const here = location.pathname.split('/').pop();
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const KEY = () => 'hosp.cases.' + ME.username;
@@ -323,6 +330,8 @@
     const out = stock.filter(x => x.stock <= 0), low = stock.filter(x => x.stock > 0);
     if (out.length) add('pharmacy.html', 1, 'st0:' + out.length, null, 'أصناف خلصت من المخزون (' + out.length + '): ' + names(out));
     if (low.length) add('pharmacy.html', 0, 'st1:' + low.length, null, 'أصناف تحت الحد الأدنى (' + low.length + '): ' + names(low));
+    late(L(d, 'drugreq').filter(r => r.status === 'new' || r.status === 'prep'), r => r.at, MIN.rx, (r, m) => add('pharmacy.html', r.urgent ? 1 : 0, 'dr:' + r.id, r.mrn, 'طلب أدوية الغرفة ' + (window.HD ? HD.bedLabel(r.bed) : '') + ' ينتظر من ' + ago(m)));
+    late(L(d, 'drugreq').filter(r => r.status === 'ready'), r => r.readyAt || r.at, 30, (r, m) => add('nursing.html', 0, 'drr:' + r.id, r.mrn, 'أدوية جاهزة من ' + ago(m) + ' وما اتسلمتش'));
     late(L(d, 'admreq').filter(q => q.status === 'new'), q => q.at, MIN.request, (q, m) => add('wards.html', q.urgent ? 1 : 0, 'aq:' + q.id, q.mrn, 'طلب تنويم ما تنفذش من ' + ago(m)));
     late(L(d, 'surgreq').filter(q => q.status === 'new'), q => q.at, MIN.request, (q, m) => add('surgery.html', q.urgent ? 1 : 0, 'sq:' + q.id, q.mrn, 'طلب عملية ما تجدولش من ' + ago(m)));
     late(L(d, 'invoices').filter(i => i.status === 'open' && (i.items || []).length), i => i.at, MIN.invoice, (i, m) => add('billing.html', 0, 'inv:' + i.id, i.mrn, 'فاتورة ما تحصلتش من ' + ago(m)));

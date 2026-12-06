@@ -109,7 +109,11 @@
     { id: 'vip', name: 'الأجنحة الخاصة', short: 'VIP', floor: 'الدور الخامس', beds: 6, rate: 900, c: '#b08d57' },
   ];
   const bedIds = () => WARDS.flatMap(w => Array.from({ length: w.beds }, (_, i) => `${w.id}-${i + 1}`));
-  const bedLabel = id => { const [w, n] = id.split('-'); const W = WARDS.find(x => x.id === w); return W ? `${W.short} • سرير ${n}` : id; };
+  // رقم الغرفة: رقم الدور + تسلسل (ICU غرف 101–108، عناية القلب 109–114، الباطنة 201–216…) — كل غرفة سرير واحد
+  const FLOOR_N = { 'الدور الأول': 1, 'الدور الثاني': 2, 'الدور الثالث': 3, 'الدور الرابع': 4, 'الدور الخامس': 5 };
+  const ROOM_NO = (() => { const m = {}, c = {}; WARDS.forEach(w => { const fl = FLOOR_N[w.floor] || 9; for (let i = 1; i <= w.beds; i++) { c[fl] = (c[fl] || 0) + 1; m[`${w.id}-${i}`] = fl * 100 + c[fl]; } }); return m; })();
+  const roomNo = id => ROOM_NO[id] || id;
+  const bedLabel = id => { const [w] = id.split('-'); const W = WARDS.find(x => x.id === w); return W ? `${W.short} • غرفة ${roomNo(id)}` : id; };
 
   /* سيارات الإسعاف ومناطق بنغازي (إحداثيات على خريطة مبسطة 800×500) */
   const AREAS = [
@@ -249,5 +253,5 @@
   const partner = id => PARTNERS.find(p => p.id === id) || { id, type: 'lab', name: 'جهة محذوفة من القائمة', area: '', disc: 0, wait: '', rating: 0 };
 
   window.HOSP = HOSP;
-  window.HD = { HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
+  window.HD = { roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
 })();

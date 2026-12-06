@@ -74,7 +74,7 @@ function edit(id) {
     ${f('bank', 'المصرف', s.bank, 'placeholder="مثلاً: مصرف الجمهورية"')}${f('iban', 'رقم الحساب / IBAN', s.iban, 'dir="ltr"')}
     ${f('licExp', 'انتهاء رخصة المزاولة', s.licExp, 'type="date"')}${f('hired', 'سنة التعيين', s.hired || new Date().getFullYear(), 'inputmode="numeric"')}</div>
     <div class="docbox" id="docb" style="${s.role === 'doctor' ? '' : 'display:none'}"><b style="font-size:13.5px">عيادة الطبيب (تظهر في الحجز والاستقبال وتطبيق المريض)</b>
-      <div class="grid2" style="gap:10px;margin-top:8px"><div class="field"><label>العيادة</label><select class="input" id="f_clinic"><option value="">بدون عيادة (طبيب أقسام)</option>${opt(S.clinics, s.clinic)}</select></div>${f('fee', 'سعر الكشف (د.ل)', s.fee, 'inputmode="decimal"')}
+      <div class="grid2" style="gap:10px;margin-top:8px"><div class="field"><label>العيادة</label><select class="input" id="f_clinic"><option value="">بدون عيادة (طبيب أقسام)</option>${opt(S.clinics, s.clinic)}</select></div>${f('fee', 'سعر الكشف (د.ل)', s.fee, 'inputmode="decimal"')}<div class="field"><label>طبيب إيواء؟</label><select class="input" id="f_ward"><option value="0">لا</option><option value="1" ${s.ward ? 'selected' : ''}>نعم — الإيواء يختار له مرضاه</option></select></div>
       ${f('room', 'رقم الغرفة', s.room)}${f('pct', 'نسبة الطبيب من الكشف %', s.pct, 'inputmode="decimal"')}
       ${f('h1', 'يبدا الساعة', (s.hours || [9])[0], 'inputmode="numeric"')}${f('h2', 'يكمّل الساعة', (s.hours || [, 14])[1], 'inputmode="numeric"')}</div>
       <div class="flt" style="margin-top:8px" id="f_days">${DAYS.map((n, i) => `<button type="button" class="${(s.days || []).includes(i) ? 'on' : ''}" data-day="${i}">${n}</button>`).join('')}</div></div>`,
@@ -86,7 +86,7 @@ async function post(u, b) { const r = await fetch(u, { method: 'POST', headers: 
 async function saveOne(id) {
   const g = k => ($('f_' + k) || {}).value, b = { id: id || undefined };
   ['name', 'dept', 'role', 'title', 'base', 'risk', 'shift', 'phone', 'nid', 'bank', 'iban', 'licExp', 'hired', 'clinic', 'fee', 'room', 'pct'].forEach(k => b[k] = g(k));
-  b.female = g('female') === '1'; b.hours = [+g('h1') || 9, +g('h2') || 14]; b.days = [...document.querySelectorAll('#f_days .on')].map(x => +x.dataset.day);
+  b.female = g('female') === '1'; b.ward = g('ward') === '1'; b.hours = [+g('h1') || 9, +g('h2') || 14]; b.days = [...document.querySelectorAll('#f_days .on')].map(x => +x.dataset.day);
   const j = await post('/api/staff/save', b); if (!j) return; UI.close ? UI.close() : $('modal').classList.remove('open'); UI.toast('✓ انحفظ ' + j.id + (S.real ? ' — الشاشات تتحدث لما تنفتح من جديد' : '')); load();
 }
 /* ===== الاستيراد: لصق من إكسل (Tab) أو ملف CSV ===== */

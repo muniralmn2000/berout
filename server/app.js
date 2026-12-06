@@ -37,10 +37,10 @@ const EXTRA = {
   reception: ['certs.html', 'patients.html', 'access.html', 'messages.html', 'care.html', 'checkups.html', 'queue.html', 'records.html'],
   visitors: ['access.html'], maint: ['devices.html'],
   treasury: ['billing.html', 'payroll.html', 'reports.html'], accounts: ['reports.html', 'billing.html', 'payroll.html'], journal: ['accounting.html'], corp: ['billing.html'], bank: ['accounting.html'], diff: ['billing.html'],
-  stores: ['stock.html', 'expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
+  stores: ['stock.html', 'expiry.html', 'pharmacy.html'], or: ['records.html', 'housekeeping.html'], nursing: ['nurse.html', 'nurseapp.html', 'medrec.html', 'wards.html', 'education.html', 'room.html'],
   medaff: ['records.html', 'certs.html'], supervisor: ['records.html'],
-  archive: ['certs.html', 'records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'records.html'], cssd: ['surgery.html'],
-  icu: ['records.html', 'medrec.html', 'nursing.html'], ipc: ['lab.html', 'icu.html', 'wards.html'], lab: ['records.html', 'bloodbank.html', 'lab.html?t=rad'], rad: ['lab.html?t=rad'],
+  archive: ['certs.html', 'records.html', 'patients.html'], contract: ['doctors.html', 'payroll.html'], inpatient: ['education.html', 'nursing.html', 'nurseapp.html', 'records.html'], cssd: ['surgery.html'],
+  icu: ['records.html', 'medrec.html', 'nursing.html', 'nurseapp.html'], ipc: ['lab.html', 'icu.html', 'wards.html'], lab: ['records.html', 'bloodbank.html', 'lab.html?t=rad'], rad: ['lab.html?t=rad'],
   opd: ['certs.html', 'records.html', 'telemed.html', 'followup.html', 'chronic.html', 'physio.html', 'vaccines.html', 'dialysis.html', 'doctors.html'],
   pharm: ['stock.html', 'medrec.html?t=ph', 'chronic.html', 'expiry.html', 'stores.html'], amb: ['ambulance.html', 'er.html'],
 };
@@ -109,7 +109,7 @@ function userOf(req) {
   if (u.staff_id && !u.pagesArr.includes('*')) {
     const S = (HDATA.STAFF || []).find(s => s.id === u.staff_id) || {}, add = p => { if (!u.pagesArr.includes(p)) u.pagesArr.push(p); };
     if (S.role === 'doctor') { if (!u.doctor_id && S.doc && (HDATA.DOCTORS || []).some(D => D.id === S.doc)) u.doctor_id = S.doc; add('clinic.html'); add('certs.html'); }
-    if (S.role === 'nurse') add('triage.html');
+    if (S.role === 'nurse') { add('triage.html'); add('nurseapp.html'); }
     u.pages = JSON.stringify(u.pagesArr);
   }
   if (!u.pagesArr.includes('*') && u.unit === 'opd') { if (!u.pagesArr.includes('triage.html')) u.pagesArr.push('triage.html'); u.pages = JSON.stringify(u.pagesArr); } // قسم العيادات يشوف تمريض العيادات
@@ -121,7 +121,7 @@ function userOf(req) {
 const testingOn = () => { const r = db.prepare("SELECT v FROM meta WHERE k='testing'").get(); return !!r && r.v === 'on'; };
 const isMgr = u => !!u && (u.admin || (u.pagesArr || []).includes('*')); // يشوف كل شي (المدير العام، التقنية، الحساب الأعلى)
 const BACK_BTN = '<div id="as-back" style="position:fixed;top:10px;left:10px;z-index:99999;display:flex;gap:6px;align-items:center;background:#7c2d12;color:#fff;border-radius:14px;padding:6px 6px 6px 12px;font:600 13px \'IBM Plex Sans Arabic\',Tahoma,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)">🧪 تجربة: __NAME__<button onclick="fetch(\'/api/as-back\',{method:\'POST\'}).then(r=>r.json()).then(j=>location.replace(j.go||\'/\'))" style="border:0;border-radius:10px;background:#fff;color:#7c2d12;font:700 12.5px inherit;font-family:inherit;padding:6px 10px;cursor:pointer">↩ رجوع للوحة التجارب</button></div>';
-const pub = u => ({ id: u.id, patient_mrn: u.patient_mrn || null, staff_id: u.staff_id || null, doctor_id: u.doctor_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, super: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
+const pub = u => ({ id: u.id, patient_mrn: u.patient_mrn || null, room_bed: u.room_bed || null, staff_id: u.staff_id || null, doctor_id: u.doctor_id || null, username: u.username, name: u.name, unit: u.unit, grp: u.grp, home: u.home, admin: !!u.admin, super: !!u.admin, pages: u.pagesArr, must_change: !!u.must_change });
 const TABBED = { 'finance.html': 'tr', 'director.html': 'dash', 'security.html': 'sec', 'support.html': 'it', 'lab.html': 'lab', 'medrec.html': 'rec' };
 function canPage(u, file, t) {
   if (u.admin || u.pagesArr.includes('*')) return true;
@@ -305,7 +305,7 @@ const clients = new Set();
 function broadcast(msg) { // كل جهاز يوصله بس اللي من صلاحية حسابه
   for (const c of clients) {
     let m = msg;
-    if (msg.ops && c.pm) { const ops = PAT.filterOps(c.pm, msg.ops); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); } else if (msg.ops && c.keys) { const ops = msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); }
+    if (msg.ops && c.rm) { const ops = ROOM.filterOps(c.rm, msg.ops); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); } else if (msg.ops && c.pm) { const ops = PAT.filterOps(c.pm, msg.ops); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); } else if (msg.ops && c.keys) { const ops = msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); }
     try { c.res.write('data: ' + JSON.stringify(m) + '\n\n'); } catch (e) {}
   }
 }
@@ -356,6 +356,31 @@ const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
 const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
+const ROOM = require('./rooms.js')({ db, kv: k => kvOf(k), HD: HDATA });
+/* حساب لكل غرفة (رقم الغرفة = اسم المستخدم): يشوف غرفته بس. كلمات المرور في ملف حسابات-الغرف.txt (مرة وحدة، ما تتعاد) */
+function ensureRoomAccounts() {
+  const NL = String.fromCharCode(10);
+  try { db.exec('ALTER TABLE users ADD COLUMN room_bed TEXT'); } catch (e) {}
+  // الحساب العام القديم rooms (كان يشوف بيانات أكثر) يتشال
+  db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='rooms' AND room_bed IS NULL)").run();
+  db.prepare("DELETE FROM users WHERE username='rooms' AND room_bed IS NULL").run();
+  const ins = db.prepare("INSERT INTO users(username,name,unit,grp,pages,home,admin,salt,pass,must_change,active,created,room_bed) VALUES(?,?,'rooms','تابلتات الغرف',?,'room.html',0,?,?,0,1,?,?)");
+  const made = [];
+  for (const b of (HDATA.bedIds ? HDATA.bedIds() : [])) {
+    const no = HDATA.roomNo(b), un = 'room-' + no;
+    if (db.prepare('SELECT 1 FROM users WHERE username=?').get(un)) { db.prepare("UPDATE users SET pages=?, home='room.html', room_bed=? WHERE username=? AND unit='rooms'").run('["room.html"]', b, un); continue; }
+    const pw = genPw(), salt = crypto.randomBytes(16).toString('hex'), W = (HDATA.WARDS || []).find(w => b.startsWith(w.id + '-'));
+    ins.run(un, 'غرفة ' + no + (W ? ' — ' + W.name : ''), '["room.html"]', salt, hashPw(pw, salt), Date.now(), b);
+    made.push([un, pw, no, W ? W.name : '']);
+  }
+  if (made.length) {
+    const f = path.join(process.env.DATA_DIR ? DATA : ROOT, 'حسابات-الغرف.txt');
+    const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : String.fromCharCode(0xfeff) + 'حسابات تابلتات الغرف — كل غرفة بحسابها، وتشوف غرفتها بس' + NL + 'سجّل الدخول على التابلت بالحساب، وهو يفتح شاشة الغرفة مباشرة. احتفظ بالملف في مكان آمن.' + NL;
+    fs.writeFileSync(f, old + NL + '[' + new Date().toLocaleString('en-GB') + ']' + NL + made.map(([u, p, n, w]) => 'غرفة ' + n + '  (' + w + ')' + NL + '   اسم المستخدم: ' + u + NL + '   كلمة المرور:   ' + p + NL).join(NL));
+    console.log('  ✓ تم إنشاء ' + made.length + ' حساب غرفة — كلمات المرور في ملف: حسابات-الغرف.txt');
+  }
+}
+ensureRoomAccounts();
 const PAT = require('./patients.js')({ db, hashPw, meta, audit: (u, a, c, r) => audit(u, a, c, r), HD: HDATA, kv: k => kvOf(k) });
 /* الأرشفة الرقمية: الملفات الورقية الممسوحة */
 const SCN = require('./scans.js')({ db, DATA, audit: (u, a, c, r) => audit(u, a, c, r) });
@@ -522,6 +547,7 @@ const handler = async (req, res) => {
     /* ---------- كل الـ API بعدها تحتاج دخول ---------- */
     if (!me) return send(res, 401, { error: 'لازم تسجّل دخول' });
     if (me.patient_mrn && !PAT.API_OK.has(p)) return send(res, 403, { error: 'مش متاح من تطبيق المريض' });
+    if (me.room_bed && !ROOM.API_OK.has(p)) return send(res, 403, { error: 'مش متاح من تابلت الغرفة' });
     if (p === '/api/me') return send(res, 200, Object.assign(pub(me), { as_by: me.as_by || null }));
     /* ---------- لوحة التجارب ---------- */
     if (p === '/api/as-back' && req.method === 'POST') {
@@ -698,7 +724,7 @@ const handler = async (req, res) => {
       if (p === '/api/dm/n') return send(res, 200, DM.count(me));
       if (p === '/api/dm/read' && req.method === 'POST') { const b = await body(req); return send(res, 200, DM.read(me, b.with)); }
       if (p === '/api/dm' && req.method === 'POST') { const b = await body(req, 1e5), r = DM.send(me, b);
-        if (!r.error) { const to = String(b.to || ''), ids = to === 'all' ? PUSH.usersWhere("(staff_id IS NULL OR staff_id='') AND (patient_mrn IS NULL OR patient_mrn='') AND username<>'screens' AND username<>?", me.username) : PUSH.usersWhere('username=?', to); PUSH.toUsers(ids, { title: '📨 ' + (me.name || me.username), body: String(b.text || '').slice(0, 200), url: '/#dm', tag: 'dm-' + me.username }); }
+        if (!r.error) { const to = String(b.to || ''), ids = to === 'all' ? PUSH.usersWhere("(staff_id IS NULL OR staff_id='') AND (patient_mrn IS NULL OR patient_mrn='') AND username<>'screens' AND unit<>'rooms' AND username<>?", me.username) : PUSH.usersWhere('username=?', to); PUSH.toUsers(ids, { title: '📨 ' + (me.name || me.username), body: String(b.text || '').slice(0, 200), url: '/#dm', tag: 'dm-' + me.username }); }
         return send(res, r.error ? 400 : 200, r); }
       return send(res, 200, DM.list(me));
     }
@@ -729,7 +755,7 @@ const handler = async (req, res) => {
       if (sub === 'settings') { if (req.method === 'POST') PRES.saveCfg(await body(req), me); return send(res, 200, Object.assign({ myIp: PRES.clientIp(req) }, PRES.cfg())); }
       if (sub === 'accounts') { if (req.method === 'POST') { const b = await body(req); return send(res, 200, b.reset ? { reset: PRES.resetEmp(String(b.reset), me) } : { created: PRES.makeAccounts(Array.isArray(b.ids) ? b.ids : null, me) }); } return send(res, 200, PRES.accounts()); }
     }
-    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: me.patient_mrn ? PAT.state(me.patient_mrn) : state(keysOf(me)), hot: { days: HOT_DAYS, final: FINAL } }); }
+    if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: me.patient_mrn ? PAT.state(me.patient_mrn) : me.room_bed ? ROOM.state(me.room_bed) : state(keysOf(me)), hot: { days: HOT_DAYS, final: FINAL } }); }
     if (p === '/api/hist') { const r = hist(keysOf(me), url.searchParams); return send(res, r.error ? (r.status || 400) : 200, r); }
     if (p === '/api/ai/status') return send(res, 200, me.patient_mrn || me.as_by ? { on: false } : AI.status(me));
     if (p === '/api/ai/ask' && req.method === 'POST') { if (me.patient_mrn || me.as_by) return send(res, 403, { error: 'مش مسموح' }); const r = await AI.ask(me, await body(req)); return send(res, r.status || 200, r); }
@@ -737,7 +763,7 @@ const handler = async (req, res) => {
       const { cid, ops, ifVer, seed } = await body(req);
       if (!Array.isArray(ops) || !ops.length) return send(res, 200, { ver: VER });
       if (ifVer !== undefined && ifVer !== VER) return send(res, 409, { error: 'البيانات اتغيرت', ver: VER });
-      const PG = me.patient_mrn ? PAT.guard(me, ops) : null; // المريض: إضافات لملفه هو بس
+      const PG = me.patient_mrn ? PAT.guard(me, ops) : me.room_bed ? ROOM.guard(me, ops) : null; // المريض: إضافات لملفه هو بس
       const keys = keysOf(me), allowed = PG ? PG.ok : ops.filter(o => ACCESS.allowed(keys, o.c)), noPerm = ops.length - allowed.length;
       const demoSeed = seed && isMgr(me) && !me.as_by && (kvOf('seeded') || '') !== 'live'; // تجديد بيانات العرض اليومي: يستبدل كل شي، ما يمشيش على قواعد العمل اليومي
       const G = demoSeed ? { ok: allowed, why: [] } : guard(me, allowed), okOps = G.ok, dropped = ops.length - okOps.length, why = G.why.slice();
@@ -757,7 +783,7 @@ const handler = async (req, res) => {
     }
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      res.write('retry: 3000\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me), pm: me.patient_mrn || null }; clients.add(c); req.on('close', () => clients.delete(c)); return;
+      res.write('retry: 3000\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me), pm: me.patient_mrn || null, rm: me.room_bed || null }; clients.add(c); req.on('close', () => clients.delete(c)); return;
     }
     if (p === '/api/online') return send(res, 200, [...clients].map(c => c.user));
 
