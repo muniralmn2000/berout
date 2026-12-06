@@ -93,7 +93,7 @@ function visit(d, b) {
       ${V.rx.map((r, i) => `<div class="rxl"><b style="font-size:13.5px;font-weight:600">${r.drug}</b><input class="input" data-dose="${i}" value="${UI.esc(r.dose)}"><input class="input" data-days="${i}" value="${r.days}"><button class="btn icon sm" data-rm="${i}"><i data-lucide="x"></i></button></div>`).join('')}
       <div style="display:flex;gap:8px"><select class="input" id="drug">${HD.DRUGS.map(x => `<option ${x.stock < x.min ? 'style="color:#c2410c"' : ''}>${x.name}</option>`).join('')}</select><button class="btn" id="addRx"><i data-lucide="plus"></i>زيد</button></div>
       <small class="muted">الوصفة تروح للصيدلية مباشرة، وتطلع في تطبيق المريض مع تذكير مواعيد الدواء</small></div>
-    <div class="foot"><button class="btn primary" id="finish"><i data-lucide="check-check"></i>إنهاء الكشف</button><button class="btn" id="follow"><i data-lucide="calendar-plus"></i>موعد متابعة</button><button class="btn" id="leave"><i data-lucide="file-text"></i>إجازة مرضية</button><button class="btn" id="report"><i data-lucide="file-heart"></i>تقرير طبي</button><button class="btn" id="refer"><i data-lucide="send"></i>تحويل لطبيب آخر</button></div>`;
+    <div class="foot"><button class="btn primary" id="finish"><i data-lucide="check-check"></i>إنهاء الكشف</button><button class="btn" id="follow"><i data-lucide="calendar-plus"></i>موعد متابعة</button><button class="btn" id="leave"><i data-lucide="file-text"></i>إجازة مرضية</button><button class="btn" id="report"><i data-lucide="file-heart"></i>تقرير طبي</button><button class="btn" id="refer"><i data-lucide="send"></i>تحويل لطبيب آخر</button><button class="btn" id="toWard"><i data-lucide="bed-double"></i>تحويل للإيواء</button><button class="btn" id="toOr"><i data-lucide="scissors"></i>تحويل للعمليات</button></div>`;
 }
 function curB() { return AB.read().bookings.find(b => b.id === V.id); }
 function liveHint(d, p, b) {
@@ -125,8 +125,15 @@ function vitalsBox(v) {
 document.addEventListener('input', e => { if (e.target.id === 'notes') V.notes = e.target.value; if (e.target.dataset.dose) V.rx[e.target.dataset.dose].dose = e.target.value; if (e.target.dataset.days) V.rx[e.target.dataset.days].days = +e.target.value || 0; });
 document.addEventListener('change', e => { if (e.target.id === 'dsel') { if (MYDOC) return; doctor = e.target.value; UI.save('hosp.clinic.doc', doctor); V = {}; render(); } });
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-dx],[data-lab],[data-rm],[data-file],#addRx,#scanQR,#next,#finish,#follow,#followgo,#leave,#report,#refer,#refgo'); if (!t) return;
+  const t = e.target.closest('[data-dx],[data-lab],[data-rm],[data-file],#addRx,#scanQR,#next,#finish,#follow,#followgo,#leave,#report,#refer,#refgo,#toWard,#toOr,#xfergo'); if (!t) return;
   const ds = t.dataset;
+  if (t.id === 'toWard' || t.id === 'toOr') { const b = curB(); if (!b) return; const or = t.id === 'toOr';
+    return UI.modal(or ? 'scissors' : 'bed-double', 't-violet', or ? 'تحويل للعمليات' : 'تحويل للإيواء', AB.patName(AB.read(), b.mrn), `<div class="field"><label>${or ? 'العملية المطلوبة' : 'سبب التنويم / التشخيص'}</label><input class="input" id="xfW" value="${or ? '' : UI.esc(V.dx || '')}" placeholder="${or ? 'مثلاً: استئصال الزائدة' : 'مثلاً: متابعة وعلاج'}"></div><div class="field"><label>الاستعجال</label><select class="input" id="xfU"><option value="">عادي</option><option value="1">عاجل</option></select></div>`, `<button class="btn primary" id="xfergo" data-to="${or ? 'or' : 'ward'}"><i data-lucide="check"></i>حوّل</button>`); }
+  if (t.id === 'xfergo') { const b = curB(); if (!b) return UI.close(); const or = ds.to === 'or', note = $('xfW').value.trim().slice(0, 200), urgent = !!$('xfU').value; if (!note) return UI.toast(or ? '⚠ اكتب العملية المطلوبة' : '⚠ اكتب سبب التنويم');
+    const d0 = AB.read(); if ((or ? d0.surgreq : d0.admreq || []).some(q => q.mrn === b.mrn && q.status === 'new')) { UI.close(); return UI.toast('⚠ المريض متحوّل من قبل وطلبه ينتظر'); }
+    const doc = HD.doc(b.doctor) || {};
+    AB.update(d => { const q = { id: AB.uid(or ? 'SQ' : 'AQ'), mrn: b.mrn, name: AB.patName(d, b.mrn), from: doc.full || 'العيادة', doctor: b.doctor, note, urgent, at: Date.now(), status: 'new' }; if (or) d.surgreq.push(q); else d.admreq.push(q); AB.log(d, or ? 'scissors' : 'bed-double', `${doc.name || 'الطبيب'} حوّل ${q.name} ${or ? 'للعمليات' : 'للإيواء'}: ${note}`, 'clinic'); });
+    UI.close(); return UI.toast(or ? '✓ وصل الطلب لقسم العمليات' : '✓ وصل الطلب لقسم الإيواء'); }
   if (ds.dx) { V.dx = V.dx === ds.dx ? '' : ds.dx; return render(); }
   if (ds.lab) { V.labs = V.labs.includes(ds.lab) ? V.labs.filter(x => x !== ds.lab) : V.labs.concat(ds.lab); return render(); }
   if (ds.rm) { V.rx.splice(+ds.rm, 1); return render(); }

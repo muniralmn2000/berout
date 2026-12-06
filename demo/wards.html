@@ -39,6 +39,7 @@
   <main class="page" style="max-width:none">
     <header class="ph"><div><h1>الأقسام والأسرّة</h1><p>كل سرير في المستشفى لحظياً: مشغول، فاضي، يتنظف، أو محجوز — والتنويم والخروج والتحويل من هنا</p></div>
       <div class="end"><div class="lg"><span><i style="background:#fff;box-shadow:0 0 0 1px #cbd5e1"></i>مشغول</span><span><i style="background:#a7f3d0"></i>فاضي</span><span><i style="background:#fed7aa"></i>يتنظف</span><span><i style="background:#bfdbfe"></i>محجوز</span></div></div></header>
+    <div id="areq"></div>
     <section class="kpis" id="kpis"></section>
     <section class="wards" id="wards"></section>
     <section class="g-21">
@@ -52,7 +53,10 @@ const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 let ward = 'med', sel = null;
 const days = t => Math.max(1, Math.ceil((Date.now() - t) / 864e5));
+function admReqs() { const d = AB.read(), Q = (d.admreq || []).filter(q => q.status === 'new');
+  $('areq').innerHTML = Q.map(q => `<div class="card" style="border:2px solid var(--${q.urgent ? 'red' : 'accent'});margin-bottom:12px;display:flex;gap:12px;align-items:center;padding:12px 16px;flex-wrap:wrap"><i data-lucide="bed-double"></i><div style="flex:1"><b>${q.urgent ? 'عاجل — ' : ''}طلب تنويم: ${UI.esc(q.name)}</b><small style="display:block;color:var(--text3)">${UI.esc(q.note)} • من ${UI.esc(q.from)} • ${AB.ago(q.at)}</small></div><button class="btn primary sm" data-aq="${q.id}"><i data-lucide="user-plus"></i>نوّم</button><button class="btn sm" data-aqx="${q.id}">إلغاء الطلب</button></div>`).join(''); }
 function render() {
+  admReqs();
   const d = AB.read(), all = HD.bedIds(), occ = all.filter(b => d.beds[b] && d.beds[b].status === 'occ');
   UI.kpis($('kpis'), [['bed-double', 't-accent', 'الإشغال', Math.round(occ.length / all.length * 100) + '%', `${occ.length} من ${all.length} سرير`], ['log-in', 't-blue', 'تنويم اليوم', occ.filter(b => AB.todayKey(d.beds[b].since) === AB.todayKey()).length + AB.pad(5), 'من الطوارئ والعيادات'], ['log-out', 't-green', 'خروج اليوم', (d.adm || []).filter(a => a.status === 'discharged' && AB.todayKey(a.out) === AB.todayKey()).length, 'سجلاتهم في الأرشيف'], ['sparkles', 't-amber', 'يتنظفوا', all.filter(b => d.beds[b] && d.beds[b].status === 'clean').length, 'فريق التنظيف تبلّغ']]);
   $('wards').innerHTML = HD.WARDS.map(w => { const ids = all.filter(b => b.startsWith(w.id + '-')), o = ids.filter(b => d.beds[b] && d.beds[b].status === 'occ').length, pct = Math.round(o / ids.length * 100);
@@ -78,7 +82,7 @@ function detail(d) {
       <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn sm" data-file="${x.mrn}"><i data-lucide="folder-heart"></i>الملف</button><button class="btn sm" data-move><i data-lucide="arrow-left-right"></i>تحويل سرير</button><button class="btn sm ok" data-dis><i data-lucide="log-out"></i>خروج</button><button class="btn sm" data-sum><i data-lucide="file-text"></i>ملخص الخروج</button></div></div>`;
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-w],[data-b],[data-clean],[data-dis],[data-file],[data-sum],[data-move],[data-adm],[data-admgo],[data-mvgo],[data-disgo],[data-sumgo]'); if (!t) return;
+  const t = e.target.closest('[data-w],[data-b],[data-clean],[data-dis],[data-file],[data-sum],[data-move],[data-adm],[data-admgo],[data-mvgo],[data-disgo],[data-sumgo],[data-aq],[data-aqx]'); if (!t) return;
   const ds = t.dataset;
   if (ds.w) { ward = ds.w; sel = null; return render(); }
   if (ds.b) { sel = ds.b; return render(); }
@@ -91,8 +95,11 @@ document.addEventListener('click', e => {
     if ('disgo' in ds) AB.update(d => { AB.charge(d, x.mrn, `إقامة ${W.name} — ${n} ليالي`, n * W.rate, 'stay'); const a = AB.discharge(d, bed, { outcome, dx }); if (a) a.instructions = ins.slice(0, 2000); });
     UI.close(); PDF.doc({ file: 'ملخص-خروج-' + p.mrn + '.pdf', title: 'ملخص الخروج من المستشفى', no: 'DS-' + p.mrn, party: [['المريض', p.name], ['القسم', HD.bedLabel(bed)], ['تاريخ الدخول', PDF.date(x.since)], ['تاريخ الخروج', PDF.date()], ['الطبيب', doc], ['التشخيص', dx]], html: `<h3>الحالة عند الخروج</h3><p>${UI.esc(outcome)}</p><h3>التعليمات</h3><p>${UI.esc(ins || '—').replace(/\n/g, '<br>')}</p>`, sigs: [{ label: 'الطبيب المعالج', name: doc }, { label: 'رئيسة التمريض', name: '' }] });
     return UI.toast('disgo' in ds ? 'الخروج تسجل — الفاتورة للخزينة والسرير راح للتنظيف' : '✓ الملخص جاهز'); }
+  if (ds.aqx) { if (!confirm('تلغي طلب التنويم؟')) return; AB.update(d => { const q = d.admreq.find(x => x.id === ds.aqx); if (q) { q.status = 'cancel'; AB.log(d, 'x', 'إلغاء طلب تنويم ' + q.name, 'ward'); } }); return render(); }
+  if (ds.aq) { const d = AB.read(), q = d.admreq.find(x => x.id === ds.aq); if (!q) return; if (!sel || d.beds[sel]) return UI.toast('⚠ اختار سرير فاضي الأول، وبعدها اضغط «نوّم»');
+    UI.modal('user-plus', 't-violet', 'تنويم في ' + HD.bedLabel(sel), 'طلب من ' + UI.esc(q.from), `<select class="input" id="ap"><option value="${UI.esc(q.mrn)}">${UI.esc(q.name)} — ${UI.esc(q.mrn)}</option></select><input class="input" id="adx" data-must value="${UI.esc(q.note)}"><select class="input" id="adoc">${HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}" ${x.id === q.doctor ? 'selected' : ''}>${x.full}</option>`).join('')}</select>`, '<button class="btn primary" data-admgo><i data-lucide="check"></i>نوّم</button>'); return; }
   if ('adm' in ds) return UI.modal('user-plus', 't-violet', 'تنويم في ' + HD.bedLabel(sel), 'من المرضى المسجلين', `<select class="input" id="ap">${AB.allPatients().map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select><input class="input" id="adx" data-must placeholder="مثلاً: متابعة وعلاج"><select class="input" id="adoc">${HD.DOCTORS.filter(x => x.dept !== 'er').map(x => `<option value="${x.id}">${x.full}</option>`).join('')}</select>`, '<button class="btn primary" data-admgo><i data-lucide="check"></i>نوّم</button>');
-  if ('admgo' in ds) { const d0 = AB.read(), m = $('ap').value, at = HD.bedIds().find(b => d0.beds[b] && d0.beds[b].status === 'occ' && d0.beds[b].mrn === m); if (!m) return UI.toast('⚠ اختار المريض'); if (at) return UI.toast('⚠ المريض منوّم من قبل في ' + HD.bedLabel(at)); if (!$('adx').value.trim()) return UI.toast('⚠ اكتب التشخيص'); if (d0.beds[sel] && d0.beds[sel].status === 'occ') return UI.toast('⚠ السرير انشغل'); AB.update(d => AB.admit(d, $('ap').value, sel, { dx: $('adx').value, doctor: $('adoc').value })); UI.close(); return UI.toast('تنوّم — التمريض والتغذية وصلهم'); }
+  if ('admgo' in ds) { const d0 = AB.read(), m = $('ap').value, at = HD.bedIds().find(b => d0.beds[b] && d0.beds[b].status === 'occ' && d0.beds[b].mrn === m); if (!m) return UI.toast('⚠ اختار المريض'); if (at) return UI.toast('⚠ المريض منوّم من قبل في ' + HD.bedLabel(at)); if (!$('adx').value.trim()) return UI.toast('⚠ اكتب التشخيص'); if (d0.beds[sel] && d0.beds[sel].status === 'occ') return UI.toast('⚠ السرير انشغل'); AB.update(d => { const m = $('ap').value; AB.admit(d, m, sel, { dx: $('adx').value, doctor: $('adoc').value }); (d.admreq || []).forEach(q => { if (q.mrn === m && q.status === 'new') q.status = 'done'; }); }); UI.close(); return UI.toast('تنوّم — التمريض والتغذية وصلهم'); }
   if ('move' in ds) { const d = AB.read(), free = HD.bedIds().filter(b => !d.beds[b]); return UI.modal('arrow-left-right', 't-blue', 'تحويل لسرير آخر', HD.bedLabel(sel), `<select class="input" id="mv">${free.map(b => `<option value="${b}">${HD.bedLabel(b)}</option>`).join('')}</select>`, '<button class="btn primary" data-mvgo><i data-lucide="check"></i>حوّل</button>'); }
   if ('mvgo' in ds) { const to = $('mv').value; AB.update(d => { AB.transfer(d, sel, to); AB.log(d, 'arrow-left-right', `تحويل ${AB.patName(d, d.beds[to].mrn)} من ${HD.bedLabel(sel)} إلى ${HD.bedLabel(to)}`, 'ward'); }); sel = to; ward = to.split('-')[0]; UI.close(); return render(); }
 });

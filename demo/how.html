@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كيف يشتغل نظام مستشفى بيروت</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",Tahoma,sans-serif;background:#0d1b24;color:#eef6f8;min-height:100vh;padding:12px}
+.stage{max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px 18px;background:#132733;border:1px solid #26475a;border-radius:18px;padding:16px}
+.map,.bar,.ctl{grid-column:1/-1}
+.map{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.map button{font:inherit;font-size:13px;background:#1b3545;color:#9fbac7;border:1px solid #2c5166;border-radius:20px;padding:3px 11px;cursor:pointer}
+.map button.done{color:#7fe0c4;border-color:#2f7a67}
+.map button.on{background:#2ec4a0;border-color:#2ec4a0;color:#06241d;font-weight:700}
+svg{width:100%;height:auto;max-height:calc(100vh - 150px);align-self:start}
+.nd rect{fill:#1b3545;stroke:#2c5166;stroke-width:2}
+.nd text{fill:#eef6f8;text-anchor:middle}
+.nd{opacity:.45;transition:opacity .4s}
+.nd.seen{opacity:1}
+.nd.live rect{stroke:#2ec4a0;stroke-width:4;fill:#1f4a4a}
+.path{fill:none;stroke:#3a6a82;stroke-width:3;stroke-dasharray:8 8}
+.path.on{stroke:#ffd166;stroke-width:4;animation:dash .8s linear infinite}
+#token circle{fill:#ffd166}
+#token text{text-anchor:middle;font-size:26px}
+.side{display:flex;flex-direction:column;gap:10px;justify-content:center}
+h1{font-size:clamp(19px,2.6vw,27px)}
+.who{color:#7fd8ff;font-size:15px}
+ol{list-style:none;display:flex;flex-direction:column;gap:8px}
+li{background:#18303e;border-right:4px solid #2c5166;padding:9px 12px;line-height:1.6;font-size:15px;opacity:.35;transition:.4s}
+li.on{opacity:1;border-right-color:#ffd166;background:#21404f}
+li.done{opacity:.8;border-right-color:#2ec4a0}
+li small{display:block;color:#7fe0c4}
+.bar{height:6px;background:#1b3545;border-radius:6px;overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:#2ec4a0}
+.ctl{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.ctl button{font:inherit;font-size:15px;background:#1b3545;color:#eef6f8;border:1px solid #3a6a82;border-radius:10px;padding:7px 16px;cursor:pointer}
+.ctl button.play{background:#2ec4a0;color:#06241d;border-color:#2ec4a0;font-weight:700;min-width:120px}
+#num{color:#9fbac7;font-size:14px}
+.paused .path.on{animation-play-state:paused}
+@keyframes dash{to{stroke-dashoffset:-16}}
+@media(max-width:700px){.stage{grid-template-columns:1fr;padding:10px}svg{max-height:none}}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="map" id="map"></div>
+  <svg viewBox="0 0 600 660" direction="rtl" role="img" aria-label="رسمة أقسام المستشفى"><g id="lines"></g><g id="nodes"></g><g id="token"><circle r="23"/><text id="icon" y="9"></text></g></svg>
+  <div class="side"><h1 id="title"></h1><p class="who" id="who"></p><ol id="steps"></ol></div>
+  <div class="bar"><span id="prog"></span></div>
+  <div class="ctl">
+    <button id="prev">السابق</button>
+    <button id="play" class="play">إيقاف مؤقت</button>
+    <button id="next">التالي</button>
+    <button id="again">من البداية</button>
+    <span id="num"></span>
+  </div>
+</div>
+<script>
+// الأقسام: [أيقونة, اسم, x, y]
+const N={pt:['🧑','المريض',500,60],rc:['🛎️','الاستقبال',300,60],ca:['💵','الخزينة',100,60],
+tr:['🩺','تمريض الفرز',100,195],dr:['👨‍⚕️','الطبيب',300,195],lb:['🔬','المختبر والأشعة',500,195],
+ph:['💊','الصيدلية',500,330],wd:['🛏️','الإيواء والتمريض',300,330],sg:['🔪','العمليات',100,330],
+ac:['📚','الحسابات',100,465],in:['🏢','التأمين',300,465],mg:['👔','المدير',500,465],
+su:['🧩','الأقسام المساندة',500,600],sv:['🖥️','السيرفر',300,600],db:['🗄️','قاعدة البيانات',100,600]};
+// المشاهد: [اسم, عنوان, ملاحظة, الانتقالات [من, إلى, اللي ينتقل, الشرح]]
+const S=[
+['الدخول','المريض يوصل المستشفى','الاستقبال ثم الخزينة',[
+['pt','rc','🪪','المريض يجي للاستقبال، يتفتحله ملف برقم (أو يحجز بالـ QR)'],
+['rc','ca','📄','المبلغ المطلوب يطلع عند الخزينة'],
+['ca','tr','🧑','بعد الدفع يمشي المريض لتمريض الفرز']]],
+['الكشف','الفرز ثم الطبيب','العيادة',[
+['tr','dr','🌡️','الممرضة تسجّل الضغط والحرارة، وتوصل للطبيب جاهزة'],
+['dr','lb','🧪','الطبيب يطلب تحليل أو أشعة'],
+['lb','dr','📊','النتيجة ترجع لملف المريض عند الطبيب'],
+['dr','ph','📝','الطبيب يكتب الوصفة وتمشي للصيدلية'],
+['ph','pt','💊','الصيدلي يصرف الدواء، والمخزون ينقص تلقائياً']]],
+['الإيواء','لو المريض يحتاج تنويم أو عملية','الإيواء والعمليات',[
+['dr','wd','🛏️','الطبيب يحوّله، ويتحجزله سرير'],
+['wd','sg','🗓️','تنحجز له العملية، وكل مرحلة تتسجل بالاسم والوقت'],
+['sg','pt','🔑','الأهل يتابعوا الحالة بكود خاص'],
+['sg','wd','🚶','يرجع للقسم، والتمريض يسجّل كل جرعة'],
+['wd','ca','🧾','عند الخروج: ملخص خروج، والإقامة تنحسب على الفاتورة']]],
+['الفلوس','وين تمشي الفلوس','الخزينة والحسابات والتأمين والمدير',[
+['lb','ca','💲','رسوم التحاليل والأشعة تنزل على الفاتورة'],
+['ph','ca','💲','وثمن الدواء كذلك'],
+['ca','ac','📒','كل تحصيل يتسجل قيد في الحسابات (كاش أو مصرف)'],
+['ac','in','📨','المريض المؤمَّن: مطالبة لشركة التأمين'],
+['ac','mg','📈','المدير يشوف الدخل والأرقام']]],
+['الإدارة','المدير والأقسام المساندة','الأرشيف، الموارد البشرية، المتعاقدين، الشؤون الطبية، السوبرفايزر',[
+['mg','ca','✍️','المدير يعتمد، ويطلع إذن صرف للخزينة'],
+['su','mg','📋','طلبات الأقسام تترفع للمدير باش يعتمدها'],
+['su','dr','📁','الأرشيف يجيب الملف الورقي، والشؤون الطبية تتابع الأطباء'],
+['su','wd','👩‍⚕️','السوبرفايزر يوزّع التمريض ويسلّم الوردية']]],
+['الربط','كيف المعلومة تنتقل فعلياً','هذا اللي يصير ورا كل سهم',[
+['dr','sv','📱','القسم يضغط حفظ، والمعلومة تمشي بالنت للسيرفر (على كمبيوترك)'],
+['sv','db','💾','السيرفر يحفظها في قاعدة البيانات، ونسخة احتياطية كل يوم'],
+['sv','lb','🔄','وتطلع طول على شاشة القسم المعني'],
+['sv','mg','🔐','كل حساب يشوف المسموح له بس']]]
+];
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg',HOP=4200,MOVE=2600;
+$('nodes').innerHTML=Object.entries(N).map(([k,[ic,n,x,y]])=>`<g class="nd" id="n-${k}"><rect x="${x-80}" y="${y-45}" width="160" height="90" rx="16"/><text x="${x}" y="${y-2}" font-size="32">${ic}</text><text x="${x}" y="${y+30}" font-size="18" font-weight="600">${n}</text></g>`).join('');
+let i=0,t=0,last=0,hop=-1,playing=true,path;
+const len=()=>S[i][3].length*HOP+800;
+function curve(a,b){const [,,x1,y1]=N[a],[,,x2,y2]=N[b],dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy),k=(Math.abs(dx)>210||Math.abs(dy)>150)?55:18;
+  return `M${x1} ${y1}Q${(x1+x2)/2-dy/d*k} ${(y1+y2)/2+dx/d*k} ${x2} ${y2}`;}
+function show(n){i=n;t=0;hop=-1;const [,title,who,H]=S[i];
+  $('title').textContent=title;$('who').textContent=who;
+  $('steps').innerHTML=H.map(([a,b,,x])=>`<li><small>${N[a][1]} ← ${N[b][1]}</small>${x}</li>`).join('');
+  [...$('map').children].forEach((el,k)=>el.className=k===i?'on':k<i?'done':'');
+  $('num').textContent=`${i+1} / ${S.length}`;draw();}
+function setHop(h){hop=h;const H=S[i][3],[a,b,ic]=H[h];
+  $('lines').innerHTML='';H.slice(0,h+1).forEach(([x,y],k)=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',curve(x,y));p.setAttribute('class','path'+(k===h?' on':''));$('lines').appendChild(p);if(k===h)path=p;});
+  const seen=new Set(H.flatMap(x=>[x[0],x[1]]));
+  Object.keys(N).forEach(k=>$('n-'+k).setAttribute('class','nd'+(seen.has(k)?' seen':'')+(k===a||k===b?' live':'')));
+  $('icon').textContent=ic;
+  [...$('steps').children].forEach((el,k)=>el.className=k===h?'on':k<h?'done':'');}
+function draw(){const h=Math.min(S[i][3].length-1,Math.floor(t/HOP));if(h!==hop)setHop(h);
+  let u=Math.min(1,Math.max(0,(t-h*HOP-300)/MOVE));u=u*u*(3-2*u);
+  const p=path.getPointAtLength(path.getTotalLength()*u);$('token').setAttribute('transform',`translate(${p.x} ${p.y})`);
+  $('prog').style.width=Math.min(100,t/len()*100)+'%';}
+function setPlay(v){playing=v;$('stage').classList.toggle('paused',!v);$('play').textContent=v?'إيقاف مؤقت':'تشغيل';}
+function tick(now){if(playing&&last)t+=Math.min(now-last,100);last=now;
+  if(playing&&t>=len()){if(i<S.length-1)show(i+1);else setPlay(false);}
+  draw();requestAnimationFrame(tick);}
+S.forEach((s,k)=>{const b=document.createElement('button');b.textContent=s[0];b.onclick=()=>{show(k);setPlay(true);};$('map').appendChild(b);});
+$('play').onclick=()=>{if(!playing&&i===S.length-1&&t>=len())show(0);setPlay(!playing);};
+$('next').onclick=()=>{show(Math.min(i+1,S.length-1));setPlay(true);};
+$('prev').onclick=()=>{show(Math.max(i-1,0));setPlay(true);};
+$('again').onclick=()=>{show(0);setPlay(true);};
+document.onkeydown=e=>{if(e.key==='ArrowLeft')$('next').click();if(e.key==='ArrowRight')$('prev').click();if(e.key===' '){e.preventDefault();$('play').click();}};
+show(0);requestAnimationFrame(tick);
+</script>
+</body>
+</html>

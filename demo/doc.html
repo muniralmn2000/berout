@@ -94,11 +94,27 @@ function sheet(mrn) {
     ${(p.allergies || []).length ? `<div class="chip2 c-bad" style="display:inline-block;margin-bottom:6px">⚠ حساسية: ${esc(p.allergies.join('، '))}</div>` : ''}${(p.chronic || []).length ? `<div class="chip2 c-no" style="display:inline-block;margin:0 0 6px 6px">أمراض مزمنة: ${esc(p.chronic.join('، '))}</div>` : ''}
     <div class="cd" style="box-shadow:none;border:1px solid #eef2f7"><h3><i data-lucide="flask-conical"></i>النتائج</h3>${O.map(o => `<div class="ln"><span>${esc((HD.test(o.test) || { name: o.test }).name)}<small style="display:block;color:#6b7d99">${esc(o.result.text)}</small></span><span class="chip2 ${o.result.flag === 'high' || o.result.flag === 'low' ? 'c-bad' : 'c-ok'}">${{ high: 'مرتفع', low: 'منخفض', warn: 'حدّي' }[o.result.flag] || 'طبيعي'}</span></div>`).join('') || '<div class="empty2">ما فيش نتائج</div>'}</div>
     <div class="cd" style="box-shadow:none;border:1px solid #eef2f7"><h3><i data-lucide="pill"></i>آخر الوصفات</h3>${X.map(r => `<div class="ln"><span>${r.status === 'rejected' ? '<small style="display:block;color:#b42318">ردتها الصيدلية: ' + esc(r.rejectWhy || '') + '</small>' : ''}${esc((r.items || []).map(i => i.drug + (i.dose ? ' (' + i.dose + ')' : '')).join('، '))}</span><small style="color:#6b7d99">${new Date(r.at).toLocaleDateString('en-GB')}</small></div>`).join('') || '<div class="empty2">ما فيش وصفات</div>'}</div>
+    <div style="display:flex;gap:8px;margin-bottom:8px"><button class="bt sec" style="flex:1" data-ref="ward" data-m="${esc(mrn)}"><i data-lucide="bed-double"></i>تحويل للإيواء</button><button class="bt sec" style="flex:1" data-ref="or" data-m="${esc(mrn)}"><i data-lucide="scissors"></i>تحويل للعمليات</button></div>
     <div style="display:flex;gap:8px">${p.phone ? `<a class="bt sec" href="tel:${esc(p.phone)}"><i data-lucide="phone"></i>اتصل</a>` : ''}<a class="bt" href="clinic.html"><i data-lucide="stethoscope"></i>العيادة</a></div><button class="bt sec" data-x style="width:100%;margin-top:8px">إغلاق</button>`;
   $('sh').classList.add('open'); UI.icons();
 }
+// تحويل المريض للإيواء أو العمليات من الموبايل (نفس طلبات شاشة العيادة)
+function refForm(mrn, to) {
+  const or = to === 'or', d = AB.read(), css = 'width:100%;min-height:48px;border:1.5px solid #dbe4f0;border-radius:12px;padding:0 12px;font:inherit;font-size:16px;margin:4px 0 10px;background:#fff';
+  $('shIn').innerHTML = `<b style="font-size:16px">${or ? 'تحويل للعمليات' : 'تحويل للإيواء'} — ${esc(AB.patName(d, mrn))}</b><label style="display:block;margin-top:10px">${or ? 'العملية المطلوبة' : 'سبب التنويم / التشخيص'}</label><input id="xfW" style="${css}" placeholder="${or ? 'مثلاً: استئصال الزائدة' : 'مثلاً: متابعة وعلاج'}"><label>الاستعجال</label><select id="xfU" style="${css}"><option value="">عادي</option><option value="1">عاجل</option></select><button class="bt" style="width:100%" data-refgo="${to}" data-m="${esc(mrn)}"><i data-lucide="check"></i>حوّل</button><button class="bt sec" data-x style="width:100%;margin-top:8px">إلغاء</button>`;
+  UI.icons();
+}
+function refSend(mrn, to) {
+  const or = to === 'or', note = $('xfW').value.trim().slice(0, 200), urgent = !!$('xfU').value, d0 = AB.read(), D = HD.doc(doctor) || {};
+  if (!note) return UI.toast(or ? '⚠ اكتب العملية المطلوبة' : '⚠ اكتب سبب التنويم');
+  if (((or ? d0.surgreq : d0.admreq) || []).some(q => q.mrn === mrn && q.status === 'new')) { $('sh').classList.remove('open'); return UI.toast('⚠ المريض متحوّل من قبل وطلبه ينتظر'); }
+  AB.update(d => { const q = { id: AB.uid(or ? 'SQ' : 'AQ'), mrn, name: AB.patName(d, mrn), from: D.full || 'الطبيب', doctor, note, urgent, at: Date.now(), status: 'new' }; if (or) d.surgreq.push(q); else d.admreq.push(q); AB.log(d, or ? 'scissors' : 'bed-double', `${D.name || 'الطبيب'} حوّل ${q.name} ${or ? 'للعمليات' : 'للإيواء'}: ${note}`, 'clinic'); });
+  $('sh').classList.remove('open'); UI.toast(or ? '✓ وصل الطلب لقسم العمليات' : '✓ وصل الطلب لقسم الإيواء');
+}
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-v],[data-p],[data-x],[data-push],[data-out]'); if (!b) { if (e.target.id === 'sh') $('sh').classList.remove('open'); return; }
+  const b = e.target.closest('[data-v],[data-p],[data-x],[data-push],[data-out],[data-ref],[data-refgo]'); if (!b) { if (e.target.id === 'sh') $('sh').classList.remove('open'); return; }
+  if (b.dataset.ref) return refForm(b.dataset.m, b.dataset.ref);
+  if (b.dataset.refgo) return refSend(b.dataset.m, b.dataset.refgo);
   if (b.dataset.v) { V = b.dataset.v; window.scrollTo(0, 0); return render(); }
   if (b.dataset.p) return sheet(b.dataset.p);
   if ('x' in b.dataset) return $('sh').classList.remove('open');

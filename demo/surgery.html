@@ -76,7 +76,7 @@ const esc = s => UI.esc(s == null ? '' : s);
 const docName = id => (HD.doc(id) || {}).name || '';
 // طلبات العمليات العاجلة (من الطوارئ) — تطلع فوق لين تتجدول
 function reqs() { const Q = (AB.read().surgreq || []).filter(q => q.status === 'new');
-  $('sreq').innerHTML = Q.map(q => `<div class="card" style="border:2px solid var(--red);margin-bottom:12px;display:flex;gap:12px;align-items:center;padding:12px 16px"><i data-lucide="siren" style="color:var(--red)"></i><div style="flex:1"><b>طلب عاجل من ${esc(q.from)}: ${esc(q.name)}</b><small style="display:block;color:var(--text3)">${esc(q.note)} • ${AB.ago(q.at)}</small></div><button class="btn primary sm" data-sq="${q.id}"><i data-lucide="calendar-plus"></i>جدولها</button></div>`).join(''); }
+  $('sreq').innerHTML = Q.map(q => `<div class="card" style="border:2px solid var(--red);margin-bottom:12px;display:flex;gap:12px;align-items:center;padding:12px 16px"><i data-lucide="siren" style="color:var(--red)"></i><div style="flex:1"><b>${q.urgent ? 'طلب عاجل' : 'طلب عملية'} من ${esc(q.from)}: ${esc(q.name)}</b><small style="display:block;color:var(--text3)">${esc(q.note)} • ${AB.ago(q.at)}</small></div><button class="btn primary sm" data-sq="${q.id}"><i data-lucide="calendar-plus"></i>جدولها</button></div>`).join(''); }
 function render() { reqs();
   const all = dayList(viewOff); OPS = all.filter(o => !o.off);
   const offs = all.filter(o => o.off);
@@ -123,7 +123,7 @@ function book() {
   const when = `${dayName(off)} الساعة ${fm(op.s)}`, phone = mrn ? AB.person(AB.read(), mrn).phone : '';
   AB.update(d => { AB.log(d, 'calendar-plus', `${pre.from ? 'تأجيل' : 'جدولة'} عملية: ${op.name} — ${op.pat} • ${when} غرفة ${room.split('-')[1]} • ${(HD.doc(doc) || {}).full || ''}`, 'or');
     if (phone) AB.wa(d, { to: phone, name: pat, kind: 'surgery', text: `مستشفى بيروت: موعد العملية ${when}. كود متابعة الأهل في صالة الانتظار: ${code}` });
-    if (pre.sq) { const q = (d.surgreq || []).find(x => x.id === pre.sq); if (q) { q.status = 'scheduled'; q.op = op.id; } } });
+    (d.surgreq || []).forEach(q => { if (q.id === pre.sq || (mrn && q.mrn === mrn && q.status === 'new')) { q.status = 'scheduled'; q.op = op.id; } }); });
   pending = null; viewOff = off; $('vday').value = off; selId = op.id; UI.close(); render();
   UI.toast('✓ العملية اتجدولت — كود الأهل ' + code + (phone ? '' : ' (ما فيش رقم هاتف، سلّمه للأهل)'));
 }
@@ -131,7 +131,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-op],[data-c],[data-opgo],[data-sq],[data-next],[data-post],[data-cancel],[data-cancelgo],[data-bill],[data-billgo],#add'); if (!t) return;
   const ds = t.dataset, sel = OPS.find(o => o.id === selId);
   if (t.id === 'add') { pending = null; return addModal(); }
-  if (ds.sq) { const q = AB.read().surgreq.find(x => x.id === ds.sq); if (!q) return; pending = { sq: q.id }; addModal({ mrn: q.mrn, pat: q.name, urgent: true }); if (q.note) $('on').value = 'عاجل: ' + q.note; return; }
+  if (ds.sq) { const q = AB.read().surgreq.find(x => x.id === ds.sq); if (!q) return; pending = { sq: q.id }; addModal({ mrn: q.mrn, pat: q.name, urgent: !!q.urgent }); if (q.note) $('on').value = (q.urgent ? 'عاجل: ' : '') + q.note; return; }
   if (ds.op) { selId = ds.op; return render(); }
   if ('opgo' in ds) return book();
   if (!sel) return;

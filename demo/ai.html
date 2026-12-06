@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إعدادات المساعد الذكي</title>
+<style>
+body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;background:#f1f5fa;color:#0b1a33;margin:0;padding:16px;line-height:1.8}
+main{max-width:620px;margin:auto;background:#fff;border-radius:18px;padding:20px;box-shadow:0 10px 30px rgba(10,31,68,.08)}
+h1{font-size:21px;margin:0 0 8px}
+input[type=password]{width:100%;box-sizing:border-box;height:46px;border:1.5px solid #dbe4f0;border-radius:12px;padding:0 12px;direction:ltr}
+button{font:inherit;border:0;border-radius:10px;padding:8px 18px;background:#0a1f44;color:#fff;cursor:pointer;margin:6px 0 0 6px}
+button.sec{background:#e9f0fa;color:#0a1f44}
+.box{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:10px 14px;font-size:14px;margin:12px 0}
+#msg{font-weight:700;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+  <h1>المساعد الذكي (Claude)</h1>
+  <p id="st">…</p>
+  <div class="box">لما يتفعّل، سؤال الموظف وبيانات المريض الطبية (بدون اسمه ورقم ملفه وهاتفه) تطلع لخدمة Anthropic خارج المستشفى. إخفاء الأسماء من النص الحر مش مضمون ١٠٠٪. الخدمة مدفوعة على حساب صاحب المفتاح.</div>
+  <label for="key">مفتاح الـ API (يبدا بـ sk-ant-)</label>
+  <input id="key" type="password" autocomplete="off">
+  <button id="saveKey">احفظ المفتاح</button><button id="del" class="sec">امسح المفتاح</button>
+  <p><label><input type="checkbox" id="ok"> أقر إن إدارة المستشفى موافقة على إرسال البيانات لخدمة خارجية</label></p>
+  <button id="on">فعّل المساعد</button><button id="off" class="sec">طفّيه</button>
+  <div id="msg" role="status"></div>
+  <p><a href="index.html">رجوع</a></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function call(b) {
+  const r = await fetch('/api/admin/ai', b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}), j = await r.json();
+  if (!r.ok || j.error) { $('msg').textContent = '⚠ ' + (j.error || 'خطأ'); return; }
+  $('st').textContent = `الحالة: ${j.on ? 'مفعّل' : 'مطفي'} • المفتاح: ${j.hasKey ? 'محفوظ (آخره ' + j.tail + ')' : 'ما فيش'} • أسئلة اليوم: ${j.today} من ${j.perDay}${j.on && j.approvedBy ? ' • أقرّ بالموافقة: ' + j.approvedBy : ''}`;
+  if (b) $('msg').textContent = '✓ تم';
+}
+$('saveKey').onclick = () => { const k = $('key').value.trim(); if (!k) { $('msg').textContent = '⚠ الصق المفتاح الأول'; return; } call({ key: k }); $('key').value = ''; };
+$('del').onclick = () => { if (confirm('تمسح المفتاح؟')) call({ removeKey: true }); };
+$('on').onclick = () => call({ on: true, approved: $('ok').checked });
+$('off').onclick = () => call({ on: false });
+call();
+</script>
+</body>
+</html>

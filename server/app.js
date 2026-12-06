@@ -315,6 +315,12 @@ setInterval(() => { for (const c of clients) { try { c.res.write(': ping\n\n'); 
 // تعديل من السيرفر نفسه (رد واتساب، بصمة من الجهاز) يتحفظ ويوصل للشاشات لحظياً
 const serverOps = ops => { applyOps(ops); broadcast({ ver: VER, cid: 'server', by: 'system', ops }); };
 const HDATA = (() => { const w = {}; try { new Function('window', fs.readFileSync(path.join(WEB, 'js', 'data.js'), 'utf8'))(w); } catch (e) { console.error('data.js', e.message); } return w.HD || { STAFF: [] }; })();
+/* المساعد الذكي — إعداداته في جدول settings والمفتاح في ملف ai.key */
+const AI = require('./ai.js')({
+  dir: DATA, HD: HDATA, ACCESS, state: k => state(k), keysOf: u => keysOf(u), audit: (u, a, c, r) => audit(u, a, c, r),
+  getS: (k, def) => { const r = db.prepare('SELECT v FROM settings WHERE k=?').get(k); return r ? JSON.parse(r.v) : def; },
+  setS: (k, v) => db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, JSON.stringify(v)),
+});
 const INT = require('./integrations.js')({
   db, WEB, HD: HDATA,
   put: (c, v) => serverOps([{ c, op: 'put', id: String(v.id), v }]),
@@ -499,7 +505,7 @@ const handler = async (req, res) => {
       if (rel.endsWith('.html') && !PUBLIC.has(rel) && !(rel === 'report-day.html' && REP.tokenDay(url.searchParams.get('rt')))) {
         if (!me) { res.writeHead(302, { Location: '/login.html?next=' + encodeURIComponent(req.url) }); return res.end(); }
         if (me.must_change && rel !== 'account.html') { res.writeHead(302, { Location: '/account.html' }); return res.end(); }
-        if (rel !== 'account.html' && !canPage(me, rel, url.searchParams.get('t'))) { audit(me, 'denied', '', rel, req); res.writeHead(302, { Location: '/denied.html?p=' + encodeURIComponent(rel) }); return res.end(); }
+        if (rel !== 'account.html' && rel !== 'how.html' && !canPage(me, rel, url.searchParams.get('t'))) { audit(me, 'denied', '', rel, req); res.writeHead(302, { Location: '/denied.html?p=' + encodeURIComponent(rel) }); return res.end(); }
       }
       return fs.readFile(file, (err, data) => {
         if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('غير موجود'); }
@@ -725,6 +731,8 @@ const handler = async (req, res) => {
     }
     if (p === '/api/state') { const c = PRES.cfg(); return send(res, 200, { ver: VER, me: Object.assign(pub(me), { hosp: c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null }), state: me.patient_mrn ? PAT.state(me.patient_mrn) : state(keysOf(me)), hot: { days: HOT_DAYS, final: FINAL } }); }
     if (p === '/api/hist') { const r = hist(keysOf(me), url.searchParams); return send(res, r.error ? (r.status || 400) : 200, r); }
+    if (p === '/api/ai/status') return send(res, 200, me.patient_mrn || me.as_by ? { on: false } : AI.status(me));
+    if (p === '/api/ai/ask' && req.method === 'POST') { if (me.patient_mrn || me.as_by) return send(res, 403, { error: 'مش مسموح' }); const r = await AI.ask(me, await body(req)); return send(res, r.status || 200, r); }
     if (p === '/api/patch' && req.method === 'POST') {
       const { cid, ops, ifVer, seed } = await body(req);
       if (!Array.isArray(ops) || !ops.length) return send(res, 200, { ver: VER });
@@ -804,6 +812,7 @@ const handler = async (req, res) => {
         audit(me, 'user-new', 'users', un + (superU ? ' (حساب أعلى)' : ''), req); return send(res, 200, { ok: true, pw });
       }
       if (p === '/api/admin/video' && req.method === 'POST') { const b = await body(req), srv = String(b.server || 'https://meet.jit.si').trim().replace(/\/+$/, ''); if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(srv)) return send(res, 400, { error: 'رابط سيرفر الفيديو لازم يكون https' }); meta('video', JSON.stringify({ on: !!b.on, server: srv })); audit(me, 'video-' + (b.on ? 'on' : 'off'), 'integrations', srv, req); return send(res, 200, { ok: true }); }
+      if (p === '/api/admin/ai') { const r = req.method === 'POST' ? AI.save(await body(req), me) : AI.info(); return send(res, r.error ? 400 : 200, r); }
       if (p === '/api/admin/integrations') { if (req.method === 'POST') INT.save(await body(req), me); return send(res, 200, INT.info()); }
       if (p === '/api/admin/wa-test' && req.method === 'POST') { const b = await body(req); return send(res, 200, await INT.testSend(String(b.phone || ''), String(b.text || ''), me)); }
       if (p === '/api/admin/att-import' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'الملف فاضي' }); return send(res, 200, INT.importRows(b.rows.slice(0, 50000), me)); }
