@@ -47,11 +47,30 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-let shift = 2; // في العرض نبدوا بالوردية اللي فيها أجهزة شغالة
+let shift = AB.read().seeded === 'live' ? ((h => h < 12 ? 1 : h < 17 ? 2 : 3)(new Date().getHours())) : 2; // في العرض نبدوا بالوردية اللي فيها أجهزة شغالة
 const MACH = Array.from({ length: 8 }, (_, i) => 'HD-0' + (i + 1));
 const jit = (s, k, a) => Math.round(s + Math.sin(Date.now() / 7000 + k) * a);
 function vit(s) { const [sy, di] = s.bp.split('/').map(Number), drop = s.alarm ? 38 : 0; return { sys: jit(sy - drop, s.preW, 4), dia: jit(di - drop / 2, s.uf, 3), hr: jit(78 + (s.alarm ? 22 : 0), s.preW, 3), qb: 300 + Math.round(s.uf * 10) }; }
+/* التشغيل الفعلي: ما فيش أجهزة غسيل مربوطة بالمنظومة — القياسات يسجلها التمريض، والجلسة 4 ساعات، والجلسات حسب اليوم.
+   (العرض التجريبي يبقى زي ما هو: قراءات وإنذار محاكاة) */
+const LIVE = () => AB.read().seeded === 'live', TODAY = () => AB.todayKey(), H4 = 4 * 36e5;
+const todayS = d => d.dialysis.filter(x => !LIVE() || x.day === TODAY() || x.status === 'on');
+const lowBp = v => v && +String(v.bp || '').split('/')[0] > 0 && +String(v.bp).split('/')[0] < 100;
+function cardLive(d, m) {
+  const s = todayS(d).find(x => x.machine === m && x.shift === shift);
+  if (!s) return `<div class="mc"><div class="h"><i data-lucide="activity" class="sm"></i>${m}</div><div class="idle"><i data-lucide="circle-dashed"></i>الجهاز فاضي<button class="btn sm" data-add="${m}"><i data-lucide="user-plus"></i>حجز مريض</button></div></div>`;
+  const p = AB.person(d, s.mrn), v = s.vit;
+  if (s.status === 'sched') return `<div class="mc"><div class="h"><i data-lucide="activity" class="sm"></i>${m}<span class="chip" style="margin-inline-start:auto">ينتظر</span></div><div style="display:flex;gap:10px;align-items:center">${UI.av(p.name)}<div><b>${UI.esc(p.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${UI.esc(s.access || '—')} • وزن قبل ${s.preW || '—'} كجم</small></div></div><div class="mini"><div>الهدف<b>${s.uf || '—'} لتر</b></div><div>الضغط<b>${UI.esc(s.bp || '—')}</b></div><div>المدة<b>4 س</b></div></div><button class="btn primary" style="margin-top:auto" data-start="${s.id}"><i data-lucide="play"></i>ابدأ الجلسة</button></div>`;
+  if (s.status === 'done') return `<div class="mc"><div class="h"><i data-lucide="activity" class="sm"></i>${m}<span class="chip green" style="margin-inline-start:auto">خلصت</span></div><div style="display:flex;gap:10px;align-items:center">${UI.av(p.name)}<div><b>${UI.esc(p.name)}</b><small style="display:block;color:var(--text3);font-size:12px">${AB.fmt(s.end)}</small></div></div><div class="mini"><div>قبل<b>${s.preW || '—'}</b></div><div>بعد<b>${s.postW || '—'}</b></div><div>سحب<b>${s.preW && s.postW ? (s.preW - s.postW).toFixed(1) : '—'} ك</b></div></div></div>`;
+  const left = Math.max(0, Math.round((s.start + (s.dur || H4) - Date.now()) / 6e4)), bad = lowBp(v);
+  return `<div class="mc ${bad ? 'alarm' : 'on'}"><div class="h"><i data-lucide="activity" class="sm"></i>${m}<span class="live" style="margin-inline-start:auto">في الجلسة</span></div>
+    <div style="display:flex;gap:10px;align-items:center">${UI.av(p.name, 32)}<b style="font-size:13.5px">${UI.esc(p.name)}</b></div>
+    <div class="mini"><div>بدت<b>${AB.fmt(s.start)}</b></div><div>باقي<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b></div><div>الهدف<b>${s.uf || '—'} ل</b></div></div>
+    <div class="mini"><div class="${bad ? 'bad' : ''}">الضغط<b>${UI.esc((v && v.bp) || '—')}</b></div><div>النبض<b>${(v && v.hr) || '—'}</b></div><div>آخر قياس<b style="font-size:12px">${v ? AB.ago(v.at) : '—'}</b></div></div>
+    <div style="display:flex;gap:6px"><button class="btn sm" data-hv="${s.id}"><i data-lucide="heart-pulse"></i>قياس</button><button class="btn sm primary" data-end="${s.id}"><i data-lucide="square"></i>إنهاء الجلسة</button></div></div>`;
+}
 function card(d, m) {
+  if (LIVE()) return cardLive(d, m);
   const s = d.dialysis.find(x => x.machine === m && x.shift === shift);
   if (!s) return `<div class="mc"><div class="h"><i data-lucide="activity" class="sm"></i>${m}</div><div class="idle"><i data-lucide="${m === 'HD-06' && shift === 3 ? 'wrench' : 'circle-dashed'}"></i>${m === 'HD-06' && shift === 3 ? 'صيانة دورية' : 'الجهاز فاضي'}<button class="btn sm" data-add="${m}"><i data-lucide="user-plus"></i>حجز مريض</button></div></div>`;
   const p = AB.person(d, s.mrn);
@@ -64,7 +83,21 @@ function card(d, m) {
     <div class="mini"><div class="${V.sys < 100 ? 'bad' : ''}">الضغط<b>${V.sys}/${V.dia}</b></div><div>النبض<b>${V.hr}</b></div><div>السحب<b>${(s.uf * p01).toFixed(1)}/${s.uf}</b></div></div>
     ${s.alarm ? `<button class="btn sm danger" data-fix="${s.id}"><i data-lucide="droplet"></i>هبوط ضغط — اعطي محلول وقلل السحب</button>` : `<button class="btn sm" data-end="${s.id}"><i data-lucide="square"></i>إنهاء مبكر</button>`}</div>`;
 }
+function renderLive(d) {
+  const S = todayS(d), on = S.filter(x => x.status === 'on'), done = S.filter(x => x.status === 'done');
+  document.querySelectorAll('#sh button').forEach(b => b.classList.toggle('on', +b.dataset.s === shift));
+  document.querySelector('.ph p').textContent = MACH.length + ' أجهزة • 3 ورديات — القياسات يسجلها التمريض، والجلسة تنحسب في فاتورة المريض عند الإنهاء';
+  UI.kpis($('kpis'), [['activity', 't-accent', 'جلسات اليوم', `${S.length}`, `${on.length} في الجلسة توا`], ['circle-check', 't-green', 'خلصت اليوم', done.length, 'انحسبت في الفواتير'], ['cpu', 't-blue', 'الأجهزة', MACH.length, 'HD-01 … HD-0' + MACH.length], ['banknote', 't-gold', 'دخل الوحدة اليوم', UI.money(done.reduce((t, x) => t + (+x.fee || 0), 0)), 'من الجلسات اللي خلصت']]);
+  $('mx').innerHTML = MACH.map(m => cardLive(d, m)).join('');
+  const all = d.dialysis, pts = [...new Set(all.map(x => x.mrn))];
+  $('pts').innerHTML = pts.map(m => { const p = AB.person(d, m), L = all.filter(x => x.mrn === m), last = L.filter(x => x.status === 'done').sort((a, b) => (b.end || 0) - (a.end || 0))[0], cur = L.find(x => x.day === TODAY() || x.status === 'on');
+    return `<tr><td><a href="records.html?mrn=${m}" style="font-weight:600">${UI.esc(p.name)}</a></td><td>${L.filter(x => x.status === 'done').length} جلسة</td><td>${UI.esc((cur || last || {}).access || '—')}</td><td>${last && last.postW ? last.postW + ' كجم' : '—'}</td><td>—</td><td>—</td><td>${cur ? `<span class="chip ${cur.status === 'on' ? 'accent' : cur.status === 'done' ? 'green' : ''}">${({ on: 'في الجلسة', done: 'خلص اليوم', sched: 'الوردية ' + cur.shift })[cur.status]}</span>` : (last ? 'آخر جلسة ' + AB.fmt(last.end) : '')}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted" style="text-align:center">ما فيش مرضى مسجلين في الوحدة</td></tr>';
+  const al = on.filter(x => lowBp(x.vit)).map(x => [`ضغط منخفض ${x.vit.bp} — ${AB.patName(d, x.mrn)} (${x.machine})`, 'red', 'arrow-down']).concat(on.filter(x => !x.vit || Date.now() - x.vit.at > 36e5).map(x => [`ما اتقاسش من ساعة — ${AB.patName(d, x.mrn)} (${x.machine})`, 'amber', 'clock']));
+  $('al').innerHTML = al.map(([t, c, ic]) => `<div class="row"><span class="ico t-${c}"><i data-lucide="${ic}" class="sm"></i></span><div><b style="font-weight:500;font-size:13.5px">${UI.esc(t)}</b></div></div>`).join('') || '<div class="empty">ما فيش تنبيهات</div>';
+  UI.icons();
+}
 function render() {
+  if (LIVE()) return renderLive(AB.read());
   const d = AB.read(), S = d.dialysis, today = S.filter(s => s.status !== 'sched');
   document.querySelectorAll('#sh button').forEach(b => b.classList.toggle('on', +b.dataset.s === shift));
   UI.kpis($('kpis'), [['activity', 't-accent', 'جلسات اليوم', `${today.length}<small>/ ${S.length}</small>`, `${S.filter(s => s.status === 'on').length} شغالة توا`], ['users', 't-blue', 'مرضى الوحدة', S.length + AB.pad(31), 'ثابتين على جدول أسبوعي'], ['cpu', 't-green', 'الأجهزة', '7<small>/ 8</small>', 'HD-06 صيانة الوردية 3'], ['banknote', 't-gold', 'دخل الوحدة اليوم', UI.money(S.filter(s => s.status === 'done').length * 450), '450 د.ل للجلسة — أغلبها تأمين']]);
@@ -76,13 +109,20 @@ function render() {
   UI.icons();
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-s],[data-start],[data-end],[data-fix],[data-add],[data-addgo]'); if (!t) return; const ds = t.dataset;
+  const t = e.target.closest('[data-s],[data-start],[data-end],[data-endgo],[data-hv],[data-hvgo],[data-fix],[data-add],[data-addgo]'); if (!t) return; const ds = t.dataset;
   if (ds.s) { shift = +ds.s; return render(); }
+  if (LIVE() && ds.start) { AB.update(d => { const s = d.dialysis.find(x => x.id === ds.start); if (!s || s.status !== 'sched') return; AB.dialysisStart(d, s); s.dur = H4; s.startBy = (window.ME && ME.name) || ''; }); return UI.toast('الجلسة بدت — سجّل القياسات كل ساعة'); }
+  if (ds.hv) { const s = AB.read().dialysis.find(x => x.id === ds.hv); return UI.modal('heart-pulse', 't-accent', 'قياس أثناء الجلسة', UI.esc(AB.patName(AB.read(), s.mrn)) + ' • ' + s.machine, '<div class="grid2" style="gap:10px"><div class="field"><label>الضغط</label><input class="input" id="hb" placeholder="120/80"></div><div class="field"><label>النبض</label><input class="input" id="hh" inputmode="numeric"></div></div>', `<button class="btn primary" data-hvgo="${s.id}"><i data-lucide="check"></i>سجّل</button>`); }
+  if (ds.hvgo) { const bp = $('hb').value.trim(), hr = parseInt($('hh').value, 10) || null; if (!bp && !hr) return UI.toast('⚠ اكتب الضغط أو النبض'); if (bp && !/^\d{2,3}\/\d{2,3}$/.test(bp)) return UI.toast('⚠ الضغط يتكتب هكي: 120/80');
+    const v = { bp: bp || null, hr, at: Date.now(), by: (window.ME && ME.name) || '' }; AB.update(d => { const s = d.dialysis.find(x => x.id === ds.hvgo); if (!s) return; s.vit = v; (s.vitLog = s.vitLog || []).push(v); if (lowBp(v)) AB.log(d, 'droplet', `غسيل الكلى: ضغط منخفض ${bp} — ${AB.patName(d, s.mrn)} (${s.machine})`, 'dialysis'); }); UI.close(); return UI.toast(lowBp(v) ? '⚠ ضغط منخفض — تابع المريض وبلّغ الطبيب' : 'القياس اتسجل'); }
+  if (LIVE() && ds.end) { const s = AB.read().dialysis.find(x => x.id === ds.end); return UI.modal('square', 't-accent', 'إنهاء الجلسة', UI.esc(AB.patName(AB.read(), s.mrn)) + ' • ' + s.machine, '<div class="grid2" style="gap:10px"><div class="field"><label>الوزن بعد الجلسة (كجم)</label><input class="input" id="ew" inputmode="decimal"></div><div class="field"><label>رسوم الجلسة (د.ل)</label><input class="input" id="ef" inputmode="decimal" value="450"></div></div>', `<button class="btn primary" data-endgo="${s.id}"><i data-lucide="check"></i>أنهِ وسجّل في الفاتورة</button>`); }
+  if (ds.endgo) { const w = parseFloat($('ew').value), fee = Math.round(+$('ef').value || 0); if (!(w > 0)) return UI.toast('⚠ اكتب الوزن بعد الجلسة'); if (!(fee >= 0)) return UI.toast('⚠ اكتب الرسوم');
+    AB.update(d => { const s = d.dialysis.find(x => x.id === ds.endgo); if (!s || s.status !== 'on') return; s.status = 'done'; s.end = Date.now(); s.postW = w; s.fee = fee; s.endBy = (window.ME && ME.name) || ''; if (fee > 0) AB.charge(d, s.mrn, 'جلسة غسيل كلى', fee, 'dialysis'); AB.log(d, 'circle-check', `جلسة الكلى خلصت — ${AB.patName(d, s.mrn)}: وزن ${s.preW || '—'} ← ${w}`, 'dialysis'); }); UI.close(); return UI.toast('الجلسة خلصت' + (fee > 0 ? ' — الرسوم في فاتورة المريض' : '')); }
   if (ds.start) { AB.update(d => { const s = d.dialysis.find(x => x.id === ds.start); AB.dialysisStart(d, s); if (!d.dialysis.some(x => x.alarmed)) { s.alarmAt = Date.now() + 25e3; s.alarmed = true; } }); return UI.toast('الجلسة بدت — الجهاز يبعت القراءات للمنظومة كل دقيقة'); }
   if (ds.end) { AB.update(d => AB.dialysisEnd(d, d.dialysis.find(x => x.id === ds.end))); return UI.toast('الجلسة خلصت — الوزن تسجل والجلسة في الفاتورة'); }
   if (ds.fix) { AB.update(d => { const s = d.dialysis.find(x => x.id === ds.fix); s.alarm = false; s.uf = +(s.uf - .4).toFixed(1); AB.log(d, 'droplet', `غسيل الكلى: ${AB.patName(d, s.mrn)} — هبوط ضغط اتعالج (محلول 200 مل وتقليل السحب)`, 'dialysis'); }); return UI.toast('تسجل في ملف المريض — الضغط يرجع خلال دقايق'); }
-  if (ds.add) { const d = AB.read(), busy = d.dialysis.map(s => s.mrn); return UI.modal('user-plus', 't-accent', 'حجز جلسة — ' + ds.add, 'الوردية ' + shift, `<div class="field"><label>المريض</label><select class="input" id="ap">${AB.allPatients().filter(p => !busy.includes(p.mrn)).map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="grid2" style="gap:10px"><div class="field"><label>الوزن قبل الجلسة</label><input class="input" id="aw" value="74.5"></div><div class="field"><label>هدف السحب (لتر)</label><input class="input" id="au" value="2.5"></div></div>`, `<button class="btn primary" data-addgo="${ds.add}"><i data-lucide="check"></i>احجز</button>`); }
-  if (ds.addgo) { AB.update(d => { d.dialysis.push({ id: AB.uid('HD'), mrn: $('ap').value, machine: ds.addgo, shift, status: 'sched', preW: +$('aw').value, uf: +$('au').value, bp: '135/82', access: 'فستيولا' }); AB.log(d, 'calendar-plus', `حجز جلسة غسيل كلى — ${AB.patName(d, $('ap').value)} على ${ds.addgo}`, 'dialysis'); }); UI.close(); return UI.toast('انحجز — المريض وصلته رسالة بالموعد'); }
+  if (ds.add) { const d = AB.read(), busy = (LIVE() ? todayS(d) : d.dialysis).map(s => s.mrn), L = LIVE(); return UI.modal('user-plus', 't-accent', 'حجز جلسة — ' + ds.add, 'الوردية ' + shift, `<div class="field"><label>المريض</label><select class="input" id="ap">${AB.allPatients().filter(p => !busy.includes(p.mrn)).map(p => `<option value="${p.mrn}">${p.name} — ${p.mrn}</option>`).join('')}</select></div><div class="grid2" style="gap:10px"><div class="field"><label>الوزن قبل الجلسة</label><input class="input" id="aw" inputmode="decimal" value="${L ? '' : 74.5}"></div><div class="field"><label>هدف السحب (لتر)</label><input class="input" id="au" inputmode="decimal" value="${L ? '' : 2.5}"></div></div>${L ? '<div class="grid2" style="gap:10px"><div class="field"><label>الضغط قبل الجلسة</label><input class="input" id="abp" placeholder="120/80"></div><div class="field"><label>الوصلة</label><select class="input" id="aac"><option>فستيولا</option><option>قسطرة دائمة</option><option>قسطرة مؤقتة</option><option>جرافت</option></select></div></div>' : ''}`, `<button class="btn primary" data-addgo="${ds.add}"><i data-lucide="check"></i>احجز</button>`); }
+  if (ds.addgo) { const L = LIVE(), bp = L ? $('abp').value.trim() : '135/82'; if (!$('ap').value) return UI.toast('⚠ اختار المريض'); if (L && bp && !/^\d{2,3}\/\d{2,3}$/.test(bp)) return UI.toast('⚠ الضغط يتكتب هكي: 120/80'); AB.update(d => { d.dialysis.push({ id: AB.uid('HD'), mrn: $('ap').value, machine: ds.addgo, shift, status: 'sched', day: AB.todayKey(), preW: parseFloat($('aw').value) || null, uf: parseFloat($('au').value) || null, bp: bp || null, access: L ? $('aac').value : 'فستيولا', by: (window.ME && ME.name) || '' }); AB.log(d, 'calendar-plus', `حجز جلسة غسيل كلى — ${AB.patName(d, $('ap').value)} على ${ds.addgo}`, 'dialysis'); }); UI.close(); return UI.toast(LIVE() ? 'انحجز — ' + ds.addgo + ' الوردية ' + shift : 'انحجز — المريض وصلته رسالة بالموعد'); }
 });
 // إنذار هبوط ضغط تجريبي يطلع بعد شوية من بداية جلسة (باش العرض يبين التنبيهات)
 setInterval(() => { const d = AB.read(), w = d.dialysis.find(s => s.status === 'on' && s.alarmAt && Date.now() > s.alarmAt); if (w) AB.update(x => { const s = x.dialysis.find(y => y.id === w.id); s.alarm = true; s.alarmAt = null; AB.log(x, 'triangle-alert', `إنذار جهاز ${s.machine}: هبوط ضغط — ${AB.patName(x, s.mrn)}`, 'dialysis'); }); else render(); }, 2000);

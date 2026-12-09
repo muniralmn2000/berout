@@ -172,8 +172,9 @@
   const tri = n => `<span class="tri tri${n}" title="${TRI[n]}">${n}</span>`;
   function vitals(v) {
     if (!v) return '';
-    const bad = { hr: v.hr > 110 || v.hr < 50, spo2: v.spo2 < 92, bp: +String(v.bp).split('/')[0] > 160, temp: v.temp >= 38.5, rr: v.rr > 24 };
-    return `<div class="vit"><div class="${bad.hr ? 'bad' : ''}">النبض<b>${v.hr}</b></div><div class="${bad.bp ? 'bad' : ''}">الضغط<b>${v.bp}</b></div><div class="${bad.spo2 ? 'bad' : ''}">الأكسجين<b>${v.spo2}%</b></div><div class="${bad.temp ? 'bad' : ''}">الحرارة<b>${v.temp}°</b></div></div>`;
+    const bad = { hr: v.hr != null && (v.hr > 110 || v.hr < 50), spo2: v.spo2 < 92, bp: +String(v.bp).split('/')[0] > 160, temp: v.temp >= 38.5, rr: v.rr > 24 };
+    const z = (x, u) => x == null || x === '' ? '—' : esc(x) + (u || ''); // القياس اللي ما اتقاستش يطلع «—» مش null
+    return `<div class="vit"><div class="${bad.hr ? 'bad' : ''}">النبض<b>${z(v.hr)}</b></div><div class="${bad.bp ? 'bad' : ''}">الضغط<b>${z(v.bp)}</b></div><div class="${bad.spo2 && v.spo2 != null ? 'bad' : ''}">الأكسجين<b>${z(v.spo2, '%')}</b></div><div class="${bad.temp ? 'bad' : ''}">الحرارة<b>${z(v.temp, '°')}</b></div></div>`;
   }
   const flagChip = f => f === 'high' ? '<span class="chip red">مرتفع</span>' : f === 'low' ? '<span class="chip blue">منخفض</span>' : f === 'warn' ? '<span class="chip amber">حدّي</span>' : '<span class="chip green">طبيعي</span>';
   const initials = n => String(n || '').replace('د. ', '').split(' ').map(x => x[0]).slice(0, 2).join(' ');

@@ -46,7 +46,27 @@ const base = i => ({ hr: 78 + i * 6, sys: 118 + (i % 3) * 9, dia: 72 + i % 4 * 3
 let tick = 0;
 function vit(i) { const b = base(i), s = Math.sin(Date.now() / 1800 + i), crit = i === 1; return { hr: Math.round(b.hr + s * 3 + (crit ? 42 : 0)), sys: Math.round(b.sys + s * 2 - (crit ? 30 : 0)), dia: Math.round(b.dia + s - (crit ? 14 : 0)), spo2: Math.round(b.spo2 - (crit ? 9 : 0) + (s > .8 ? 1 : 0)), rr: b.rr + (crit ? 10 : 0), t: (b.t + (crit ? 1.4 : 0)).toFixed(1) }; }
 function draw(cv, i) { const g = cv.getContext('2d'), w = cv.width = cv.offsetWidth * 2, h = cv.height = 112; g.strokeStyle = i === 1 ? '#f87171' : '#4ade80'; g.lineWidth = 3; g.beginPath(); for (let x = 0; x < w; x++) { const p = ((x + tick * 6 + i * 40) % 160) / 160, y = p > .42 && p < .46 ? h * .1 : p > .46 && p < .5 ? h * .9 : p > .6 && p < .7 ? h * .45 : h * .55; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+/* التشغيل الفعلي: ما فيش أجهزة مونيتور مربوطة — الشاشة تعرض القياسات اللي يسجلها التمريض بس (بدون أرقام أو تخطيط قلب وهمي)،
+   والإنذار يطلع من القياسة نفسها لو خارج الحدود */
+const LIVE = () => AB.read().seeded === 'live';
+const OLD = 4 * 36e5; // قياس أقدم من 4 ساعات = يحتاج قياس جديد
+const sysOf = v => +String((v && v.bp) || '').split('/')[0] || null;
+function danger(v) { if (!v) return []; const w = [], sy = sysOf(v); if (v.spo2 != null && v.spo2 < 92) w.push('أكسجين ' + v.spo2 + '%'); if (v.hr != null && (v.hr > 130 || v.hr < 45)) w.push('نبض ' + v.hr); if (sy && sy < 90) w.push('ضغط ' + v.bp); if (v.rr != null && (v.rr > 28 || v.rr < 8)) w.push('تنفس ' + v.rr); if (v.temp != null && v.temp >= 39) w.push('حرارة ' + v.temp); return w; }
+const z = (x, u) => x == null || x === '' ? '—' : UI.esc(x) + (u || '');
+function renderLive(d) {
+  const occ = BEDS.filter(b => d.beds[b] && d.beds[b].status === 'occ'), al = occ.filter(b => danger(d.beds[b].vit).length), old = occ.filter(b => !d.beds[b].vit || Date.now() - (d.beds[b].vit.at || 0) > OLD);
+  document.querySelector('.ph p').textContent = 'القياسات اللي يسجلها التمريض لكل سرير — أي قياس خارج الحدود يطلع إنذار (ما فيش أجهزة مونيتور مربوطة بالمنظومة)';
+  document.querySelector('.ph .live').textContent = BEDS.length + ' أسرّة';
+  UI.kpis($('kpis'), [['bed', 't-red', 'الأسرّة المشغولة', occ.length + '<small>/ ' + BEDS.length + '</small>', 'العناية الفائقة العامة'], ['siren', 't-amber', 'قياسات خطيرة', al.length, al.length ? al.map(b => HD.bedLabel(b)).join('، ') : 'لا يوجد'], ['clock', 't-blue', 'تحتاج قياس جديد', old.length, 'ما اتقاسوش من 4 ساعات'], ['bed-single', 't-green', 'أسرّة فاضية', BEDS.length - occ.length, 'جاهزة للاستقبال']]);
+  $('mons').innerHTML = BEDS.map((b, i) => { const x = d.beds[b]; if (!x || x.status !== 'occ') return `<div class="mon"><div class="h"><b>ICU-${i + 1}</b><span style="margin-inline-start:auto;color:#475569">${x && x.status === 'clean' ? 'يتنظف' : 'فاضي'}</span></div><div class="empty-b">— لا يوجد مريض —</div></div>`;
+    const p = AB.person(d, x.mrn), v = x.vit, w = danger(v), stale = !v || Date.now() - (v.at || 0) > OLD, sy = sysOf(v);
+    return `<div class="mon ${w.length ? 'al' : ''}"><div class="h"><b>ICU-${i + 1}</b><span style="color:#94a3b8">${UI.esc(p.name)} • ${UI.esc(x.dx || '')}</span>${w.length ? '<span class="chip red" style="margin-inline-start:auto">' + UI.esc(w.join('، ')) + '</span>' : ''}</div>
+      ${v ? `<div class="vv"><div>HR نبض<b class="${v.hr != null && (v.hr > 130 || v.hr < 45) ? 'r' : 'g'}">${z(v.hr)}</b></div><div>SpO₂<b class="${v.spo2 != null && v.spo2 < 92 ? 'r' : 'c'}">${z(v.spo2, '%')}</b></div><div>ضغط<b class="${sy && sy < 90 ? 'r' : 'w'}">${z(v.bp)}</b></div><div>تنفس<b class="y">${z(v.rr)}</b></div><div>حرارة<b class="w">${z(v.temp, '°')}</b></div></div><small style="color:${stale ? '#facc15' : '#94a3b8'}">آخر قياس ${AB.ago(v.at)}${v.by ? ' — ' + UI.esc(v.by) : ''}${stale ? ' • يحتاج قياس جديد' : ''}</small>` : '<div class="empty-b" style="color:#facc15">ما فيش قياسات مسجلة</div>'}
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-vit="${b}"><i data-lucide="heart-pulse"></i>سجّل قياس</button>${w.length ? `<button class="btn sm danger" data-call="${b}"><i data-lucide="siren"></i>بلّغ الطبيب</button>` : ''}</div></div>`; }).join('');
+  UI.icons();
+}
 function render() {
+  if (LIVE()) return renderLive(AB.read());
   const d = AB.read(), occ = BEDS.filter(b => d.beds[b] && d.beds[b].status === 'occ');
   UI.kpis($('kpis'), [['bed', 't-red', 'الأسرّة المشغولة', occ.length + '<small>/ 8</small>', 'العناية الفائقة العامة'], ['siren', 't-amber', 'إنذارات نشطة', occ.includes('icu-2') ? 1 : 0, 'تبلّغ الطبيب المناوب'], ['wind', 't-blue', 'على التنفس الصناعي', 3, 'VEN-03، VEN-04 + جهاز احتياطي'], ['user-round', 't-green', 'التمريض', '1 : 2', 'ممرضة لكل سريرين']]);
   $('mons').innerHTML = BEDS.map((b, i) => { const x = d.beds[b]; if (!x || x.status !== 'occ') return `<div class="mon"><div class="h"><b>ICU-${i + 1}</b><span style="margin-inline-start:auto;color:#475569">${x && x.status === 'clean' ? 'يتنظف' : 'فاضي'}</span></div><div class="empty-b">— لا يوجد مريض —</div></div>`;
@@ -55,8 +75,17 @@ function render() {
   document.querySelectorAll('[data-ecg]').forEach(c => draw(c, +c.dataset.ecg));
   UI.icons();
 }
-document.addEventListener('click', e => { const t = e.target.closest('[data-call]'); if (!t) return; AB.update(d => AB.log(d, 'siren', `إنذار العناية الفائقة ${HD.bedLabel(t.dataset.call)}: تسرع نبض وانخفاض أكسجين — الطبيب المناوب تبلّغ`, 'icu')); UI.beep(440); UI.toast('الطبيب المناوب ورئيسة التمريض وصلهم الإنذار'); });
-setInterval(() => { tick++; document.querySelectorAll('[data-ecg]').forEach(c => draw(c, +c.dataset.ecg)); if (tick % 4 === 0) BEDS.forEach((b, i) => { const v = vit(i), h = document.querySelector(`[data-v=hr${i}]`); if (h) { h.textContent = v.hr; document.querySelector(`[data-v=sp${i}]`).textContent = v.spo2 + '%'; document.querySelector(`[data-v=bp${i}]`).textContent = v.sys + '/' + v.dia; } }); }, 120);
+document.addEventListener('click', e => { const t = e.target.closest('[data-call],[data-vit],[data-vitgo]'); if (!t) return; const ds = t.dataset;
+  if (ds.vit) { const x = AB.read().beds[ds.vit] || {}, v = x.vit || {}; return UI.modal('heart-pulse', 't-red', 'قياسات ' + HD.bedLabel(ds.vit), UI.esc(AB.patName(AB.read(), x.mrn)) + ' — تتسجل باسمك ووقتها', '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">' + [['iHr', 'النبض'], ['iBp', 'الضغط 120/80'], ['iSp', 'الأكسجين %'], ['iRr', 'التنفس'], ['iT', 'الحرارة']].map(([id, n]) => `<input class="input" id="${id}" placeholder="${n}">`).join('') + '</div>', `<button class="btn primary" data-vitgo="${ds.vit}"><i data-lucide="check"></i>سجّل</button>`); }
+  if (ds.vitgo) { const g = id => document.getElementById(id).value.trim(), n = id => { const x = parseFloat(g(id)); return isNaN(x) ? null : x; }, bp = g('iBp');
+    if (bp && !/^\d{2,3}\/\d{2,3}$/.test(bp)) return UI.toast('⚠ الضغط يتكتب هكي: 120/80');
+    const vv = { hr: n('iHr'), bp: bp || null, spo2: n('iSp'), rr: n('iRr'), temp: n('iT'), at: Date.now(), by: (window.ME && ME.name) || '' };
+    if ([vv.hr, vv.bp, vv.spo2, vv.rr, vv.temp].every(x => x == null)) return UI.toast('⚠ اكتب قياس واحد على الأقل');
+    const w = danger(vv); AB.update(d => { const x = d.beds[ds.vitgo]; if (!x) return; x.vit = vv; (x.vitLog = x.vitLog || []).push(vv); x.vitLog = x.vitLog.slice(-30); if (w.length) d.nurse.push({ id: AB.uid('NC'), bed: ds.vitgo, type: 'urgent', note: 'العناية: ' + w.join('، ') + ' — يحتاج تقييم الطبيب', at: Date.now(), status: 'new' }); AB.log(d, 'activity', `العناية ${HD.bedLabel(ds.vitgo)} — ${AB.patName(d, x.mrn)}: نبض ${vv.hr ?? '—'}، ضغط ${vv.bp || '—'}، أكسجين ${vv.spo2 ?? '—'}%${w.length ? ' ⚠ ' + w.join('، ') : ''}`, 'icu'); });
+    UI.close(); return UI.toast(w.length ? '⚠ قياس خطير: ' + w.join('، ') + ' — التمريض وصلهم إشعار، كلّم الطبيب المناوب' : 'القياس اتسجل'); }
+  const b = ds.call, x = AB.read().beds[b] || {}, w = danger(x.vit);
+  AB.update(d => { if (LIVE()) d.nurse.push({ id: AB.uid('NC'), bed: b, type: 'urgent', note: 'إنذار العناية: ' + (w.join('، ') || 'طلب تقييم') + ' — يحتاج الطبيب', at: Date.now(), status: 'new' }); AB.log(d, 'siren', `إنذار العناية الفائقة ${HD.bedLabel(b)} — ${AB.patName(d, x.mrn)}: ${LIVE() ? (w.join('، ') || 'طلب تقييم') : 'تسرع نبض وانخفاض أكسجين'}`, 'icu'); }); UI.beep(440); UI.toast(LIVE() ? 'الإنذار وصل التمريض بإشعار — كلّم الطبيب المناوب' : 'الطبيب المناوب ورئيسة التمريض وصلهم الإنذار'); });
+setInterval(() => { if (LIVE()) return; tick++; document.querySelectorAll('[data-ecg]').forEach(c => draw(c, +c.dataset.ecg)); if (tick % 4 === 0) BEDS.forEach((b, i) => { const v = vit(i), h = document.querySelector(`[data-v=hr${i}]`); if (h) { h.textContent = v.hr; document.querySelector(`[data-v=sp${i}]`).textContent = v.spo2 + '%'; document.querySelector(`[data-v=bp${i}]`).textContent = v.sys + '/' + v.dia; } }); }, 120);
 AB.on(render); render();
 </script>
 </body>
