@@ -277,6 +277,11 @@ function guard(me, ops) {
         const lim = +((kvOf('ls:hosp.fin.lim') || {}).amt) || 5000, amt = +o.v.amt || 0;
         if (amt > lim) { const ap = o.v.appr && db.prepare("SELECT v FROM items WHERE coll='approvals'").all().map(r => JSON.parse(r.v)).find(a => a.no === o.v.appr && a.status === 'approved' && (+a.amt || 0) >= amt && (a.pv ? a.pv === o.v.id : a.po ? a.po === o.v.po : String(o.v.desc || '').includes(a.no)));
           if (!ap) bad = 'إذن الصرف ' + (o.v.no || '') + ' فوق حد الاعتماد (' + lim + ' د.ل) — يحتاج اعتماد المدير العام'; }
+        if (!bad && kvOf('seeded') === 'live') { // الرصيد: ما ينصرفش أكثر من اللي في الخزينة أو المصرف (من القيود + رصيد الافتتاح)
+          const cash = o.v.method === 'نقدي', acc = cash ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', open = +(((kvOf('ls:hosp.fin.open') || {})[cash ? 'cash' : 'bank']) || 0);
+          const bal = open + db.prepare("SELECT v FROM items WHERE coll='je'").all().reduce((t, r) => { const j = JSON.parse(r.v); return t + (j.dr === acc ? +j.amt || 0 : 0) - (j.cr === acc ? +j.amt || 0 : 0); }, 0);
+          if (amt > bal) bad = 'رصيد ' + (cash ? 'الخزينة' : 'المصرف') + ' (' + Math.round(bal) + ' د.ل) ما يكفيش لإذن الصرف ' + (o.v.no || '') + ' (' + amt + ' د.ل)';
+        }
       }
     } else if (o.c === 'payroll' && (o.op === 'set' || o.op === 'merge')) {
       const old = kvOf('payroll') || {}, nw = o.op === 'set' ? (o.v || {}) : mergeInto(JSON.parse(JSON.stringify(old)), o.v);

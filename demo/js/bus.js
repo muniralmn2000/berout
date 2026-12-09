@@ -208,8 +208,11 @@
   }
   // فاتورة أدوية طلبات الغرف: تتحسب مرة وحدة عند استلام الممرض، بالكمية اللي وصلت فعلاً
   function chargeDrugReq(d, q) { if (!q || q.billed || !q.mrn) return; let n = 0; (q.items || []).forEach(i => { const qty = i.sent != null ? i.sent : i.qty, dr = (HD.DRUGS || []).find(x => x.name === i.drug); if (qty > 0 && dr && dr.price > 0) { charge(d, q.mrn, 'دواء: ' + i.drug + (qty > 1 ? ' × ' + qty : ''), dr.price * qty, 'pharmacy'); n++; } }); q.billed = Date.now(); if (n) log(d, 'receipt', 'أدوية الغرفة اتحسبت على فاتورة ' + patName(d, q.mrn), 'ward'); }
-  const invTotal = i => i.items.reduce((s, x) => s + x.amt, 0);
-  const invSplit = i => { const I = HD.ins(i.insurer), t = invTotal(i), c = Math.round(t * I.cover / 100); return { total: t, insurer: c, patient: t - c, I }; };
+  // المرتجع ينقص حصة المريض بس (حصة التأمين تبقى زي ما هي، والمطالبات ما تتغيرش)
+  const refunded = i => (i.refunds || []).reduce((s, r) => s + (+r.amt || 0), 0);
+  const gross = i => i.items.reduce((s, x) => s + x.amt, 0);
+  const invTotal = i => gross(i) - refunded(i);
+  const invSplit = i => { const I = HD.ins(i.insurer), g = gross(i), c = Math.round(g * I.cover / 100), r = refunded(i); return { total: g - r, insurer: c, patient: g - c - r, refunded: r, I }; };
   /* ===== الدفع: مكان واحد لكل الشاشات — الخزينة بس تأكد الدفع (السيرفر يرفض غيرها)، والقيود المحاسبية تتسجل وحدها =====
      حصة المريض ← الخزينة أو المصرف • حصة التأمين ← ذمم شركات التأمين (فلوس للمستشفى عند الشركة) • المقابل ← إيرادات الخدمات الطبية */
   function pay(d, id, via, by) {
