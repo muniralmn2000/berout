@@ -295,15 +295,15 @@ function bookStep(step) {
     <div style="font-size:13px;color:var(--text2)">الموعد لمين؟</div>
     ${FAMILY.map(p => `<div class="opt ${B.for === p.mrn ? 'on' : ''}" data-for="${p.mrn}">${UI.av(p.name)}<div><b>${p.name}</b><small>${p.mrn === ME ? 'انا' : p.age + ' سنة'}</small></div></div>`).join('')}
     <div style="font-size:13px;color:var(--text2)">الدفع</div>
-    <div class="opt ${B.pay === 'online' ? 'on' : ''}" data-pay-opt="online"><i data-lucide="smartphone"></i><div><b>ادفع توا بسداد أو البطاقة</b><small>وادخل على طول بدون طابور الخزينة</small></div></div>
+    <div class="opt ${B.pay === 'online' ? 'on' : ''}" data-pay-opt="online"><i data-lucide="smartphone"></i><div><b>ادفع بسداد أو البطاقة</b><small>الخزينة تأكد استلام المبلغ وبعدها تدخل للطبيب</small></div></div>
     <div class="opt ${B.pay === 'desk' ? 'on' : ''}" data-pay-opt="desk"><i data-lucide="wallet"></i><div><b>ادفع في المستشفى</b><small>كاش أو بطاقة عند الاستقبال</small></div></div>
     <div class="m-card" style="padding:12px 14px;font-size:13px"><div style="display:flex;justify-content:space-between"><span>سعر الكشف</span><span>${UI.money(D.fee)}</span></div><div style="display:flex;justify-content:space-between;color:var(--green)"><span>${s.I.name} (${s.I.cover}%)</span><span>− ${UI.money(s.insurer)}</span></div><div style="display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-top:4px"><span>عليك</span><span>${UI.money(s.patient)}</span></div></div>
     <button class="btn primary" data-confirm><i data-lucide="check"></i>أكّد الحجز</button>`); }
 }
 function confirmBook() {
   const D = HD.doc(B.doctor), [h, m] = B.slot.split(':').map(Number), t = new Date(B.day); t.setHours(h, m, 0, 0);
-  const b = AB.update(d => AB.book(d, { mrn: B.for, doctor: D.id, at: t.getTime(), slot: B.slot, source: 'app', paid: B.pay === 'online' }));
-  if (B.pay === 'online') AB.update(d => { const inv = AB.charge(d, B.for, `كشف ${HD.dept(D.dept).name} — ${D.name} (حجز أونلاين)`, D.fee, 'visit'); inv.status = 'paid'; inv.paidVia = 'سداد'; inv.paidAt = Date.now(); });
+  // الدفع من التطبيق طلب بس (ما فيش جهاز دفع مربوط): الحجز يطلع غير مدفوع، والفاتورة تتفتح عند الوصول وفيها طلب الدفع — الخزينة تأكده
+  const b = AB.update(d => { const k = AB.book(d, { mrn: B.for, doctor: D.id, at: t.getTime(), slot: B.slot, source: 'app' }); if (B.pay === 'online') k.payReq = { via: 'سداد', src: 'تطبيق المريض', at: Date.now() }; return k; });
   showFlow(`<div class="ok-big" style="margin-top:20px"><span class="c"><i data-lucide="calendar-check"></i></span><b style="font-size:20px">تم الحجز</b><span style="color:var(--text2);font-size:14px">${D.full} • ${AB.dateLabel(t)} الساعة ${B.slot}</span></div>
     <div style="display:flex;justify-content:center"><div class="qr" id="bqr"></div></div>
     <div style="text-align:center;font-size:13px;color:var(--text2)">كود الحجز <b style="font-size:20px;letter-spacing:.15em;color:var(--text)">${b.code}</b><br>وري الكود في الكشك أو الاستقبال، أو سجّل وصولك من التطبيق</div>

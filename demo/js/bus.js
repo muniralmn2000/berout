@@ -186,6 +186,11 @@
   const fmt = t => { const x = new Date(t); return `${pad(x.getHours())}:${pad(x.getMinutes())}`; };
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'توا' : m < 60 ? `من ${m} د` : m < 1440 ? `من ${Math.floor(m / 60)} س` : `من ${Math.floor(m / 1440)} يوم`; };
   const todayKey = (t = Date.now()) => { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
+  /* اليوم المالي: أي حركة بعد إقفال الخزينة تتحسب على اليوم اللي بعده (الإقفالات محفوظة في ls:hosp.fin.closed: اليوم الأخير + log)
+     finDayOf(d)(t) ← مفتاح اليوم المالي للحركة • finToday(d)(t) ← الحركة من اليوم المالي الحالي؟ */
+  const finCloses = d => { const c = (d || {})['ls:hosp.fin.closed']; if (!c) return {}; const L = Object.assign({}, c.log || {}); if (c.day && c.at) L[c.day] = c.at; return L; };
+  const finDayOf = d => { const L = finCloses(d); return (t = Date.now()) => { const k = todayKey(t); return L[k] && t > L[k] ? todayKey(t + 864e5) : k; }; };
+  const finToday = d => { const f = finDayOf(d), now = f(Date.now()); return t => f(t) === now; };
   const dayName = t => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date(t).getDay()];
   const dateLabel = t => { const k = todayKey(t); if (k === todayKey()) return 'اليوم'; if (k === todayKey(Date.now() + 864e5)) return 'بكرة'; const x = new Date(t); return `${dayName(t)} ${x.getDate()}/${x.getMonth() + 1}`; };
   const patName = (d, mrn) => person(d, mrn).name;
@@ -245,7 +250,7 @@
     const b = d.bookings.find(x => x.id === id); if (!b || b.status !== 'booked') return b;
     b.status = 'waiting'; b.ticket = ticket(d, b.dept); b.arrived = Date.now();
     const D = HD.doc(b.doctor);
-    if (!b.paid) b.inv = charge(d, b.mrn, `كشف ${HD.dept(b.dept).name} — ${D.name}`, D.fee, 'visit').id; // الزيارة مربوطة بفاتورتها: الخزينة تدفعها بالـ QR، والطبيب يشوف إنها اندفعت
+    if (!b.paid) { const inv = charge(d, b.mrn, `كشف ${HD.dept(b.dept).name} — ${D.name}`, D.fee, 'visit'); b.inv = inv.id; if (b.payReq && !inv.payReq) inv.payReq = b.payReq; } // الزيارة مربوطة بفاتورتها: الخزينة تدفعها بالـ QR، والطبيب يشوف إنها اندفعت (وطلب الدفع من التطبيق يوصل للخزينة)
     log(d, 'log-in', `${patName(d, b.mrn)} وصل (${via || 'الاستقبال'}) — رقمه ${b.ticket} لعيادة ${D.name}`, 'booking');
     return b;
   }
@@ -880,7 +885,7 @@
     // ===== الإدارة المالية: المدفوعات، القيود، المصارف، الفروقات =====
     [['مستودع الأدوية الوطني', 'فاتورة توريد أدوية — أكتوبر', 18400, 'paid'], ['شركة الكهرباء العامة', 'فاتورة كهرباء نوفمبر', 6200, 'paid'], ['شركة النظافة المتحدة', 'عقد النظافة الشهري', 9500, 'pending'], ['شركة الأكسجين الطبي', 'تعبئة خزانات الأكسجين', 4300, 'pending'], ['د. فرج العبيدي', 'مستحقات طبيب زائر — 14 عملية', 11200, 'pending']].forEach(([to, desc, amt, st], i) => d.payv.push({ id: uid('PV'), no: 'PV-' + (780 + i), to, desc, amt, status: st, at: now - (i * 90 + 30) * M, method: i % 2 ? 'شيك' : 'تحويل مصرفي' }));
     d.invoices.filter(i => i.status === 'paid').forEach(i => jentry(d, { at: i.paidAt || i.at, desc: 'تحصيل فاتورة ' + invNo(i) + ' — ' + patName(d, i.mrn), dr: i.paidVia === 'كاش' ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', cr: 'إيرادات الخدمات الطبية', amt: invTotal(i), src: invNo(i) }));
-    d.payv.filter(p => p.status === 'paid').forEach(p => jentry(d, { at: p.at, desc: p.desc + ' — ' + p.to, dr: p.to.includes('الأدوية') ? 'مخزون الأدوية' : 'مصروفات تشغيلية', cr: 'المصرف التجاري الوطني', amt: p.amt, src: p.no }));
+    d.payv.filter(p => p.status === 'paid').forEach(p => jentry(d, { at: p.at, desc: p.desc + ' — ' + p.to, dr: p.to.includes('الأدوية') ? 'مخزون الأدوية والمستلزمات' : 'مصروفات تشغيلية', cr: 'المصرف التجاري الوطني', amt: p.amt, src: p.no }));
     [['إيداع نقدي — خزينة المقبوضات', 14600, true], ['حوالة التأمين الوطني — مطالبات سبتمبر', 48200, true], ['شيك رقم 22104 — شركة الكهرباء', -6200, true], ['رسوم مصرفية', -45, false], ['حوالة واردة بدون بيان', 3300, false], ['تحويل مستودع الأدوية', -18400, true]].forEach(([desc, amt, match], i) => d.bank.push({ id: uid('BK'), desc, amt, match, at: now - (i * 5 + 1) * 36e5 }));
     [['فرق نقدي — خزينة المقبوضات وردية الصبح', -120, 'open', 'الخزينة الرئيسية'], ['حوالة 3,300 د.ل في المصرف بدون فاتورة مقابلة', 3300, 'review', 'قسم الحسابات'], ['فاتورة INV-2611 مدفوعة مرتين (كاش + بطاقة)', 85, 'closed', 'الخزينة الرئيسية']].forEach(([t, amt, st, owner], i) => d.diffs.push({ id: uid('DF'), no: 'DF-' + (60 + i), title: t, amt, status: st, owner, at: now - (i + 1) * 5 * 36e5 }));
     // ===== المشتريات والمخازن =====
@@ -899,7 +904,7 @@
 
   // أرقام العرض التجريبي: في التشغيل الفعلي (seeded = live) تصير صفر، والشاشات تعرض الأرقام الحقيقية بس
   const pad0 = n => (read().seeded === 'live' ? 0 : n);
-  window.AB = { chargeDrugReq, visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
+  window.AB = { finDayOf, finToday, chargeDrugReq, visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
   seed();
   addEventListener('DOMContentLoaded', () => renderAlert(read()));
   if (document.readyState !== 'loading') renderAlert(read());

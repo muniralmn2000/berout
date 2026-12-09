@@ -9,7 +9,7 @@ const UNIVERSAL = ['alert', 'seeded'];
 // تبويبات حساسة داخل نفس الصفحة: كل تبويب ياخذ بياناته بس (الباقي من الصفحة ما ينبعتش)
 const TAB_KEYS = {
   'director.html': { sec: ['corr', 'events'], media: ['posts', 'feedback', 'events'] },
-  'finance.html': { tr: ['payv', 'invoices', 'je', 'diffs', 'events', 'payroll', 'att', 'guests', 'pedit', 'approvals', 'ls:hosp.fin.open', 'ls:hosp.fin.lim', 'ls:hosp.fin.closed'], acc: ['je', 'invoices', 'payv', 'diffs', 'bank', 'events', 'ls:hosp.fin.open'], je: ['je', 'events'], bank: ['bank', 'je', 'diffs', 'events', 'ls:hosp.fin.open'], diff: ['diffs', 'je', 'bank', 'events'] },
+  'finance.html': { tr: ['payv', 'invoices', 'je', 'diffs', 'events', 'payroll', 'att', 'guests', 'pedit', 'approvals', 'ls:hosp.fin.open', 'ls:hosp.fin.lim', 'ls:hosp.fin.closed'], acc: ['je', 'invoices', 'payv', 'diffs', 'bank', 'events', 'ls:hosp.fin.open', 'ls:hosp.fin.closed'], je: ['je', 'events'], bank: ['bank', 'je', 'diffs', 'events', 'ls:hosp.fin.open'], diff: ['diffs', 'je', 'bank', 'events'] },
   'security.html': { sec: ['gate', 'incidents', 'events'], vis: ['visitors', 'gate', 'events'] },
   'support.html': { it: ['tix', 'events'], maint: ['tix', 'faults', 'events'] },
   'lab.html': { rad: ['orders', 'bookings', 'guests', 'pedit', 'events'] },
@@ -55,6 +55,7 @@ function build(WEB) {
     if (/src="js\/hr\.js"/.test(html) && /\bHR\.\w+\(/.test(inline)) ['payroll', 'att', 'attReal'].forEach(k => ks.add(k)); // حسابات الرواتب بس لو الشاشة تستخدمها فعلاً
     for (const m of inline.matchAll(/UI\.(?:load|save)\(\s*'([^']+)'(\s*\+)?/g)) ks.add('ls:' + m[1] + (m[2] ? '*' : ''));
     if (/AB\.read\(\)\s*\)/.test(inline) || /\bperson\(|patName\(/.test(inline)) ['guests', 'pedit'].forEach(k => ks.add(k));
+    if (/\bAB\.fin(?:Today|DayOf)\b/.test(inline)) ks.add('ls:hosp.fin.closed'); // اليوم المالي يحتاج أوقات إقفال الخزينة (الكتابة للخزينة بس — السيرفر)
     pages[f] = ks;
   }
   // كل البيانات اللي الواجهة تقدر تكتبها (للمدير)

@@ -259,30 +259,69 @@ const PAY_ROLE = { reviewed: ['accounts'], approved: ['director'], paid: ['treas
 const monthKey = (t = Date.now()) => { const x = new Date(t); return x.getFullYear() + '-' + (x.getMonth() + 1); };
 const payEff = p => (!isObj(p) || (p.month && p.month !== monthKey())) ? 'draft' : (p.status || 'draft'); // شهر جديد = مسودة جديدة
 const STAGE_NAME = { reviewed: 'المراجعة (قسم الحسابات)', approved: 'الاعتماد (المدير العام)', paid: 'التحويل (الخزينة)', sent: 'إرسال القسائم (شؤون العاملين)' };
+const FIN_COLLS = new Set(['invoices', 'je', 'payv', 'approvals', 'claims']);
+const dayKey = (t = Date.now()) => { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; }; // نفس AB.todayKey
+// رصيد حساب من القيود + رصيد الافتتاح (الخزينة / المصرف)
+const ledgerBal = (acc, k) => +(((kvOf('ls:hosp.fin.open') || {})[k]) || 0) + db.prepare("SELECT v FROM items WHERE coll='je'").all().reduce((t, r) => { const j = JSON.parse(r.v); return t + (j.dr === acc ? +j.amt || 0 : 0) - (j.cr === acc ? +j.amt || 0 : 0); }, 0);
+/* إقفال الخزينة: مرة وحدة في اليوم، من الخزينة بس، والوقت من السيرفر. كل إقفال يتحفظ في log (اليوم ← وقت الإقفال)
+   عشان أي حركة بعد الإقفال تتحسب على اليوم اللي بعده (AB.finDay) */
+function closeRule(me, o) {
+  if (!(me.admin || me.unit === 'treasury')) return 'إقفال الخزينة من الخزينة بس';
+  const old = kvOf('ls:hosp.fin.closed') || {}, nw = o.op === 'set' ? o.v : o.op === 'merge' ? mergeInto(JSON.parse(JSON.stringify(old)), o.v) : null;
+  if (!isObj(nw)) return 'الإقفال ما يتمسحش';
+  const day = dayKey(); if (old.day === day && !me.admin) return 'الخزينة اتقفلت اليوم من قبل — ' + (old.by || '');
+  const log = Object.assign({}, old.log || {}); if (old.day && old.at) log[old.day] = old.at;
+  o.op = 'set'; o.v = Object.assign({}, nw, { day, at: Date.now(), by: me.name || me.username, log }); return null;
+}
 function guard(me, ops) {
   const ok = [], why = [];
   const canBill = me.admin || me.unit === 'treasury'; // تأكيد الدفع والمرتجع على الفواتير المدفوعة: الخزينة بس (التأمين والحسابات يشوفوا الفواتير وما يقبضوش)
+  const spent = {}; // الصرف داخل نفس التغيير (رواتب فيها أكثر من إذن) ينحسب على الرصيد مع بعض
+  const money = v => typeof v === 'number' && Number.isFinite(v) && v > 0;
   for (const o of ops) {
     let bad = null;
-    if ((o.c === 'invoices' || o.c === 'je') && (o.op === 'del' || o.op === 'list') && !isMgr(me)) bad = 'حذف الفواتير والقيود ممنوع';
+    // السجلات المالية ما تنمسحش وما تتبدلش كقائمة كاملة (القائمة الكاملة كانت تعدّي من غير ما تتفحص قواعدها)
+    if (FIN_COLLS.has(o.c) && (o.op === 'del' || o.op === 'list') && !me.admin) bad = 'حذف أو استبدال السجلات المالية ممنوع';
+    else if (o.c === 'seeded') { // وضع المنظومة: لو اتغير من «تشغيل فعلي» يطفّي فحص الرصيد ويخلّي جهاز المدير يمسح البيانات
+      if (!me.admin) bad = 'وضع المنظومة يغيّره مدير المنظومة بس';
+      else if (kvOf('seeded') === 'live' && o.v !== 'live') bad = 'المنظومة في التشغيل الفعلي — ما ترجعش لبيانات العرض';
+    }
+    else if (o.c === 'ls:hosp.fin.open' && !(me.admin || me.unit === 'director')) bad = 'أرصدة الافتتاح يحددها المدير العام بس';
+    else if (o.c === 'ls:hosp.fin.closed') bad = closeRule(me, o);
     else if (o.c === 'invoices' && o.op === 'put' && isObj(o.v)) {
       const ex = itemOf('invoices', o.id), was = !!ex && ex.status === 'paid', now = o.v.status === 'paid';
       if ((was !== now || (was && JSON.stringify(ex) !== JSON.stringify(o.v))) && !canBill) bad = 'الدفع وتعديل الفواتير المدفوعة من الخزينة بس — الكشك وتطبيق المريض يبعتوا طلب دفع';
+      else if (was && !me.admin && (!now || ex.paidAt !== o.v.paidAt || JSON.stringify(ex.items) !== JSON.stringify(o.v.items))) bad = 'الفاتورة ' + (ex.no || '') + ' مدفوعة من قبل — حدّث الشاشة'; // جهاز ثاني (أو ضغطة قديمة) يدفعها مرة ثانية ← القيد يتكرر
     } else if (o.c === 'je' && o.op === 'put' && itemOf('je', o.id) && !me.admin) bad = 'القيد بعد ما يتسجل ما يتعدلش — دير قيد تسوية';
-    else if (o.c === 'je' && o.op === 'put' && isObj(o.v)) o.v.user = me.name || me.username; // القيد الجديد: اسم الحساب اللي سجّله من السيرفر (ما يتزوّرش من الجهاز)
+    else if (o.c === 'je' && o.op === 'put' && isObj(o.v)) {
+      if (!money(o.v.amt) || !o.v.dr || !o.v.cr || typeof o.v.dr !== 'string' || typeof o.v.cr !== 'string' || o.v.dr === o.v.cr) bad = 'القيد لازم فيه مبلغ موجب وحسابين مختلفين';
+      else { o.v.user = me.name || me.username; if (!me.admin) o.v.at = Date.now(); } // اسم الحساب ووقت القيد من السيرفر (ما يتزوّرش ولا يرجع لتاريخ قديم)
+    }
     else if (o.c === 'payv' && o.op === 'put' && isObj(o.v)) {
-      const ex = itemOf('payv', o.id);
-      if (o.v.status === 'paid' && (!ex || ex.status !== 'paid') && !(me.admin || me.unit === 'treasury')) bad = 'صرف المدفوعات من الخزينة بس';
-      else if (o.v.status === 'paid' && (!ex || ex.status !== 'paid') && o.v.kind !== 'payroll') { // فوق حد الاعتماد: لازم اعتماد المدير العام لنفس الإذن (أو أمر الشراء)
-        const lim = +((kvOf('ls:hosp.fin.lim') || {}).amt) || 5000, amt = +o.v.amt || 0;
-        if (amt > lim) { const ap = o.v.appr && db.prepare("SELECT v FROM items WHERE coll='approvals'").all().map(r => JSON.parse(r.v)).find(a => a.no === o.v.appr && a.status === 'approved' && (+a.amt || 0) >= amt && (a.pv ? a.pv === o.v.id : a.po ? a.po === o.v.po : String(o.v.desc || '').includes(a.no)));
-          if (!ap) bad = 'إذن الصرف ' + (o.v.no || '') + ' فوق حد الاعتماد (' + lim + ' د.ل) — يحتاج اعتماد المدير العام'; }
-        if (!bad && kvOf('seeded') === 'live') { // الرصيد: ما ينصرفش أكثر من اللي في الخزينة أو المصرف (من القيود + رصيد الافتتاح)
-          const cash = o.v.method === 'نقدي', acc = cash ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', open = +(((kvOf('ls:hosp.fin.open') || {})[cash ? 'cash' : 'bank']) || 0);
-          const bal = open + db.prepare("SELECT v FROM items WHERE coll='je'").all().reduce((t, r) => { const j = JSON.parse(r.v); return t + (j.dr === acc ? +j.amt || 0 : 0) - (j.cr === acc ? +j.amt || 0 : 0); }, 0);
+      const ex = itemOf('payv', o.id), toPaid = o.v.status === 'paid' && (!ex || ex.status !== 'paid');
+      if (!money(o.v.amt)) bad = 'مبلغ إذن الصرف لازم يكون رقم موجب';
+      else if (ex && ex.status === 'paid' && !me.admin && JSON.stringify(ex) !== JSON.stringify(o.v)) bad = 'إذن الصرف ' + (ex.no || '') + ' انصرف من قبل — ما يتعدلش ولا ينصرف مرة ثانية';
+      else if (ex && !me.admin && (ex.kind || '') !== (o.v.kind || '')) bad = 'نوع إذن الصرف ما يتغيرش';
+      else if (ex && ex.appr && !me.admin && (+ex.amt !== +o.v.amt || ex.to !== o.v.to || ex.appr !== o.v.appr)) bad = 'إذن الصرف ' + (ex.no || '') + ' معتمد — المبلغ والجهة ما يتغيروش (اطلب اعتماد جديد)';
+      else if (!ex && o.v.po && db.prepare("SELECT v FROM items WHERE coll='payv'").all().map(r => JSON.parse(r.v)).some(p => p.po === o.v.po && p.status !== 'rejected')) bad = 'أمر الشراء هذا عنده إذن صرف من قبل — حدّث الشاشة';
+      else if (toPaid && !(me.admin || me.unit === 'treasury')) bad = 'صرف المدفوعات من الخزينة بس';
+      else if (toPaid && o.v.kind === 'payroll' && payEff(kvOf('payroll')) !== 'approved' && !me.admin) bad = 'الرواتب تنصرف مرة وحدة بعد اعتماد المدير العام';
+      else if (toPaid) {
+        const amt = +o.v.amt;
+        if (o.v.kind !== 'payroll') { // فوق حد الاعتماد: لازم اعتماد المدير العام لنفس الإذن (أو أمر الشراء)، والاعتماد يستعمل مرة وحدة
+          const lim = +((kvOf('ls:hosp.fin.lim') || {}).amt) || 5000;
+          if (amt > lim) { const PV = db.prepare("SELECT v FROM items WHERE coll='payv'").all().map(r => JSON.parse(r.v));
+            const ap = o.v.appr && db.prepare("SELECT v FROM items WHERE coll='approvals'").all().map(r => JSON.parse(r.v)).find(a => a.no === o.v.appr && a.status === 'approved' && (+a.amt || 0) >= amt && (a.pv ? a.pv === o.v.id : a.po ? a.po === o.v.po : String(o.v.desc || '').includes(a.no)) && !PV.some(p => p.id !== o.v.id && p.appr === a.no && p.status === 'paid'));
+            if (!ap) bad = 'إذن الصرف ' + (o.v.no || '') + ' فوق حد الاعتماد (' + lim + ' د.ل) — يحتاج اعتماد المدير العام'; }
+        }
+        if (!bad && kvOf('seeded') === 'live') { // الرصيد: ما ينصرفش أكثر من اللي في الخزينة أو المصرف (من القيود + رصيد الافتتاح) — الرواتب كمان
+          const cash = o.v.method === 'نقدي', acc = cash ? 'الخزينة الرئيسية' : 'المصرف التجاري الوطني', bal = ledgerBal(acc, cash ? 'cash' : 'bank') - (spent[acc] || 0);
           if (amt > bal) bad = 'رصيد ' + (cash ? 'الخزينة' : 'المصرف') + ' (' + Math.round(bal) + ' د.ل) ما يكفيش لإذن الصرف ' + (o.v.no || '') + ' (' + amt + ' د.ل)';
+          else spent[acc] = (spent[acc] || 0) + amt;
         }
       }
+    } else if (o.c === 'bookings' && o.op === 'put' && isObj(o.v) && o.v.paid && !canBill) { // الزيارة «مدفوعة» تتعلم من الخزينة بس (لما الفاتورة تندفع)
+      const ex = itemOf('bookings', o.id); if (!(ex && ex.paid)) bad = 'الزيارة تتعلم مدفوعة من الخزينة بس';
     } else if (o.c === 'payroll' && (o.op === 'set' || o.op === 'merge')) {
       const old = kvOf('payroll') || {}, nw = o.op === 'set' ? (o.v || {}) : mergeInto(JSON.parse(JSON.stringify(old)), o.v);
       const a = payEff(old), b = (isObj(nw) && nw.status) || 'draft', ai = PAY_STEPS.indexOf(a), bi = PAY_STEPS.indexOf(b);
@@ -292,10 +331,12 @@ function guard(me, ops) {
         else if (!(PAY_ROLE[b] || []).includes(me.unit)) bad = 'مرحلة ' + (STAGE_NAME[b] || b) + ' مش من صلاحية حسابك';
       }
       if (!bad && !me.admin && ai >= 2 && JSON.stringify((isObj(nw) && nw.adj) || {}) !== JSON.stringify(old.adj || {})) bad = 'الرواتب معتمدة — ما يتعدلش الغياب والخصم بعد الاعتماد';
+      if (!bad && !me.admin && ai >= 2 && JSON.stringify((isObj(nw) && nw.snap) || null) !== JSON.stringify(old.snap || null)) bad = 'الرواتب معتمدة — المبالغ المعتمدة ما تتغيرش';
     } else if (o.c === 'approvals' && o.op === 'put' && isObj(o.v)) { // قرار الاعتماد: المدير العام بس
       const ex = itemOf('approvals', o.id), dir = me.admin || me.unit === 'director';
       if (!dir && (ex ? ex.status !== o.v.status : (o.v.status || 'new') !== 'new')) bad = 'الاعتماد والرفض من المدير العام بس';
       else if (ex && ex.status !== 'new' && ex.status !== o.v.status && !me.admin) bad = 'الطلب هذا انقرر من قبل';
+      else if (ex && !me.admin && ['amt', 'pv', 'po', 'k', 'no'].some(f => JSON.stringify(ex[f]) !== JSON.stringify(o.v[f]))) bad = 'طلب الاعتماد ما يتعدلش بعد ما يتبعت (المبلغ والإذن المربوط)';
     } else if (o.c === 'ls:hosp.fin.lim' && !(me.admin || me.unit === 'director')) bad = 'حد اعتماد المدير يغيّره المدير العام بس';
     else if (o.c === 'claims' && o.op === 'put' && isObj(o.v)) {
       const ex = itemOf('claims', o.id);

@@ -46,7 +46,7 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side')); AB.need(['invoices', 'je', 'claims']); // المستحقات على الشركات من سنين — تحتاج التاريخ كامل
-const AR = 'ذمم شركات التأمين', BANK = 'المصرف التجاري الوطني';
+const AR = 'ذمم شركات التأمين', BANK = 'المصرف التجاري الوطني', REJ = 'رفض وخصومات التأمين'; // REJ: نفس اسم الحساب في قائمة الدخل (ينقص الإيراد)
 const MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const WHY = ['الخدمة غير مشمولة في الوثيقة', 'ما فيش موافقة مسبقة', 'بيانات المريض ناقصة', 'تجاوز الحد السنوي', 'تكرار المطالبة', 'يحتاج تقرير طبي إضافي'];
 // الطلبات التجريبية تظهر في العرض بس — في التشغيل الفعلي القائمة تبدا فاضية
@@ -59,11 +59,12 @@ const nextNo = (L, p, base) => p + (L.reduce((m, x) => Math.max(m, +String(x.no 
 // الحساب كله من المخزن: حصة الشركة من كل فاتورة مدفوعة = دين على الشركة • قيد دائن على «ذمم شركات التأمين» = تسوية
 function book(d) {
   const claimed = new Set(); CL.forEach(c => (c.inv || []).forEach(id => claimed.add(id)));
-  const B = {}; INS().forEach(I => { B[I.id] = { I, inv: [], due: 0, paid: 0, open: [], openAmt: 0, sent: 0, nSent: 0 }; });
+  const B = {}; INS().forEach(I => { B[I.id] = { I, inv: [], due: 0, paid: 0, rej: 0, open: [], openAmt: 0, sent: 0, nSent: 0 }; });
   d.invoices.forEach(i => { const b = B[i.insurer]; if (!b || i.status !== 'paid') return; const s = AB.invSplit(i).insurer; if (!s) return; b.inv.push(i); b.due += s; if (!claimed.has(i.id)) { b.open.push(i); b.openAmt += s; } });
-  d.je.forEach(j => { if (j.cr !== AR) return; const b = j.insurer ? B[j.insurer] : Object.values(B).find(x => String(j.desc || '').includes(x.I.name)); if (b) b.paid += +j.amt || 0; });
+  // المحصّل = حوالات وصلت المصرف بس • المرفوض/المخصوم من الشركة ينشطب من الذمم (ما يتحسبش محصّل)
+  d.je.forEach(j => { if (j.cr !== AR) return; const b = j.insurer ? B[j.insurer] : Object.values(B).find(x => String(j.desc || '').includes(x.I.name)); if (b) { if (j.dr === REJ) b.rej += +j.amt || 0; else b.paid += +j.amt || 0; } });
   CL.forEach(c => { const b = B[c.ins]; if (b && c.status === 'sent') { b.sent += c.amt; b.nSent++; } });
-  Object.values(B).forEach(b => { b.bal = Math.max(0, b.due - b.paid); });
+  Object.values(B).forEach(b => { b.bal = Math.max(0, b.due - b.paid - b.rej); });
   return B;
 }
 function render() {
@@ -121,11 +122,17 @@ document.addEventListener('click', e => {
     return UI.modal('send', 't-accent', ds.claim ? 'مطالبة — ' + HD.ins(ds.claim).name : 'مطالبات ' + MN[new Date().getMonth()], `${all.length} فاتورة • ${UI.money(amt)}${ks.length > 1 ? ' • ' + ks.length + ' جهات' : ''}`, invTable(d, all), `<button class="btn primary" data-clgo="${ks.join(',')}"><i data-lucide="send"></i>أرسل المطالبة</button>`);
   }
   if (ds.clgo) { const made = AB.update(d => ds.clgo.split(',').map(k => makeClaim(d, k)).filter(Boolean)); UI.close(); return UI.toast(made.length ? `انعملت ${made.length} مطالبة (${made.map(c => c.no).join('، ')}) — تنتظر السداد` : 'الفواتير دخلت في مطالبة قبل'); }
-  if (ds.st) { const c = CL.find(x => x.id === ds.st); return UI.modal('landmark', 't-green', 'تسوية المطالبة ' + c.no, HD.ins(c.ins).name + ' • ' + (c.inv || []).length + ' فاتورة', `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:0"><div class="kpi"><div class="t">المبلغ المحوّل</div><b>${UI.money(c.amt)}</b></div><div class="kpi"><div class="t">القيد</div><b style="font-size:13px">من حـ/ ${BANK}<br>إلى حـ/ ${AR}</b></div></div>`, `<button class="btn ok" data-stgo="${c.id}"><i data-lucide="check"></i>تأكيد وصول الحوالة</button>`); }
-  if (ds.stgo) { const r = AB.update(d => { const c = d.claims.find(x => x.id === ds.stgo); if (!c || c.status === 'settled') return null; const I = HD.ins(c.ins);
-      const j = AB.jentry(d, { desc: 'تسوية مطالبة ' + c.no + ' — حوالة ' + I.name, dr: BANK, cr: AR, amt: c.amt, src: c.no, insurer: c.ins }); j.insurer = c.ins;
-      c.status = 'settled'; c.settledAt = Date.now(); c.je = j.no; c.settledBy = me(); AB.log(d, 'landmark', `${I.name} سددت المطالبة ${c.no}: ${UI.money(c.amt)} — القيد ${j.no} اتسجل`, 'insurance'); return c; });
-    UI.close(); return UI.toast(r ? `السداد اتسجل والقيد اتعمل — ${UI.money(r.amt)}` : 'المطالبة متسددة قبل'); }
+  if (ds.st) { const c = CL.find(x => x.id === ds.st); return UI.modal('landmark', 't-green', 'تسوية المطالبة ' + c.no, HD.ins(c.ins).name + ' • ' + (c.inv || []).length + ' فاتورة', `<div class="kpis" style="grid-template-columns:1fr 1fr;margin:0"><div class="kpi"><div class="t">المبلغ المحوّل</div><b>${UI.money(c.amt)}</b></div><div class="kpi"><div class="t">القيد</div><b style="font-size:13px">من حـ/ ${BANK}<br>إلى حـ/ ${AR}</b></div></div>
+      <div class="grid2" style="gap:10px;margin-top:12px"><div class="field"><label>المبلغ اللي وصل فعلاً (د.ل)</label><input class="input" id="stA" inputmode="decimal" value="${c.amt}"></div><div class="field"><label>سبب الفرق (لو الشركة رفضت أو خصمت)</label><input class="input" id="stW" list="stWL" placeholder="مثلاً: خدمة مش مغطاة"><datalist id="stWL">${WHY.map(w => `<option value="${UI.esc(w)}">`).join('')}</datalist></div></div>
+      <p class="hint">لو وصل أقل من المطالبة، الفرق ينشطب من ذمم الشركة على حساب «${REJ}» — اكتب 0 لو الشركة رفضت المطالبة كاملة.</p>`, `<button class="btn ok" data-stgo="${c.id}"><i data-lucide="check"></i>سجّل التسوية</button>`); }
+  if (ds.stgo) { const got = Math.round(+String(($('stA') || {}).value || '').replace(/[^\d.]/g, '')), why = (($('stW') || {}).value || '').trim(), c0 = CL.find(x => x.id === ds.stgo);
+    if (!c0 || !Number.isFinite(got) || got < 0 || got > c0.amt) return UI.toast('⚠ المبلغ لازم يكون بين 0 و ' + (c0 ? c0.amt : ''));
+    if (got < c0.amt && !why) return UI.toast('⚠ اكتب سبب الرفض أو الخصم');
+    const r = AB.update(d => { const c = d.claims.find(x => x.id === ds.stgo); if (!c || c.status === 'settled') return null; const I = HD.ins(c.ins), rej = c.amt - got;
+      const j = got > 0 ? AB.jentry(d, { desc: 'تسوية مطالبة ' + c.no + ' — حوالة ' + I.name, dr: BANK, cr: AR, amt: got, src: c.no, insurer: c.ins }) : null; if (j) j.insurer = c.ins;
+      const jr = rej > 0 ? AB.jentry(d, { desc: 'رفض/خصم ' + I.name + ' على المطالبة ' + c.no + ' — ' + why, dr: REJ, cr: AR, amt: rej, src: c.no, insurer: c.ins }) : null; if (jr) jr.insurer = c.ins;
+      c.status = 'settled'; c.settledAt = Date.now(); c.paid = got; c.rej = rej; if (rej) c.rejWhy = why; c.je = [j && j.no, jr && jr.no].filter(Boolean).join(' + '); c.settledBy = me(); AB.log(d, 'landmark', `${I.name} — المطالبة ${c.no}: وصل ${UI.money(got)}${rej ? ' • مرفوض/مخصوم ' + UI.money(rej) + ' (' + why + ')' : ''} — القيد ${c.je}`, 'insurance'); return c; });
+    UI.close(); return UI.toast(r ? `التسوية اتسجلت — وصل ${UI.money(r.paid)}${r.rej ? " • مرفوض " + UI.money(r.rej) : ""}` : 'المطالبة متسددة قبل'); }
   if (ds.stmt) { const k = ds.stmt, d = AB.read(), b = book(d)[k], I = b.I; return PDF.doc({ file: 'كشف-حساب-' + I.name + '.pdf', title: 'كشف حساب — ' + I.name, subtitle: 'لحد ' + new Date().toLocaleDateString('en-GB'), no: 'ST-' + k.toUpperCase() + '-' + (new Date().getMonth() + 1), party: [['الجهة', I.name], ['نسبة التغطية', I.cover + '%'], ['عدد الفواتير', b.inv.length], ['المستحق', UI.money(b.due)], ['المحصّل', UI.money(b.paid)], ['الرصيد', UI.money(b.bal)]], table: { head: ['الفاتورة', 'المريض', 'التاريخ', 'الخدمات', 'على الشركة'], rows: invRows(d, b.inv) }, sigs: [{ label: 'قسم التأمين', name: me() }, { label: 'المدير المالي', name: '' }] }); }
   if (ds.clpdf) { const c = CL.find(x => x.id === ds.clpdf), d = AB.read(), I = HD.ins(c.ins), L = d.invoices.filter(i => (c.inv || []).includes(i.id)); return PDF.doc({ file: 'مطالبة-' + c.no + '.pdf', title: 'مطالبة — ' + I.name, subtitle: 'بتاريخ ' + new Date(c.at).toLocaleDateString('en-GB'), no: c.no, party: [['الجهة', I.name], ['نسبة التغطية', I.cover + '%'], ['عدد الفواتير', L.length], ['القيمة', UI.money(c.amt)], ['الحالة', c.status === 'settled' ? 'مسددة' : 'تنتظر السداد']], table: { head: ['الفاتورة', 'المريض', 'التاريخ', 'الخدمات', 'على الشركة'], rows: invRows(d, L) }, sigs: [{ label: 'قسم التأمين', name: me() }, { label: 'المدير المالي', name: '' }] }); }
   if (t.id === 'xls') { const d = AB.read(), B = book(d); return PDF.xlsx('مطالبات-التأمين.xlsx', [{ name: 'الشركات', rows: [['الجهة', 'الفواتير', 'المستحق', 'المحصل', 'الرصيد', 'ما انطالبش']].concat(Object.values(B).map(b => [b.I.name, b.inv.length, b.due, b.paid, b.bal, b.openAmt])) }, { name: 'المطالبات', rows: [['الرقم', 'الجهة', 'الفواتير', 'القيمة', 'الحالة', 'التاريخ']].concat(CL.map(c => [c.no, HD.ins(c.ins).name, (c.inv || []).map(id => { const i = d.invoices.find(x => x.id === id); return i ? invNo(i) : id; }).join(' '), c.amt, c.status === 'settled' ? 'مسددة' : 'تنتظر السداد', new Date(c.at).toLocaleDateString('en-GB')])) }, { name: 'الموافقات', rows: [['الرقم', 'المريض', 'الخدمة', 'المبلغ', 'الحالة', 'السبب']].concat(PA.map(p => [p.id, AB.patName(d, p.mrn), p.svc, p.amt, p.st, p.why || ''])) }]); }

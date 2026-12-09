@@ -67,28 +67,31 @@ function agg(d, from, to) {
     const k = KIND[x.kind] ? x.kind : 'other', a = +x.amt || 0; rev[k] = (rev[k] || 0) + a;
     if (x.kind === 'visit') { const D = HD.DOCTORS.find(D => D.pct && (String(x.name).endsWith('— ' + D.name) || String(x.name).includes('— ' + D.name + ' ('))); if (D) { const o = doc[D.id] = doc[D.id] || { n: 0, r: 0 }; o.n++; o.r += a; } }
   }));
+  // المرتجعات (حسب يوم الرد) ورفض/خصومات التأمين تنقص الإيراد — كانت ما تنقصش والإيراد يطلع أكبر من الدفاتر
+  let ref = 0, rej = 0; d.invoices.forEach(i => (i.refunds || []).forEach(r => { if (inR(r.at)) ref += +r.amt || 0; }));
   const J = d.je.filter(j => inR(j.at));
-  J.forEach(j => { const a = +j.amt || 0; if (j.cr === 'إيرادات أخرى') oth += a; const c = expCat(j.dr || ''); if (c >= 0) exp[c] += a; });
+  J.forEach(j => { const a = +j.amt || 0; if (j.cr === 'إيرادات أخرى') oth += a; if (j.dr === INS_REJ) rej += a; const c = expCat(j.dr || ''); if (c >= 0) exp[c] += a; });
   const posted = new Set(d.je.map(j => j.src).filter(Boolean)), salJe = J.some(j => expCat(j.dr || '') === 0);
-  d.payv.filter(p => p.status === 'paid' && inR(p.paidAt || p.at) && !posted.has(p.no) && !(p.kind === 'payroll' && salJe)).forEach(p => { const c = p.kind === 'payroll' ? 0 : expCat((p.to || '') + ' ' + (p.desc || '')); exp[c < 0 ? 3 : c] += +p.amt || 0; });
-  return { rev, oth, exp, doc };
+  d.payv.filter(p => p.status === 'paid' && inR(p.paidAt || p.at) && !posted.has(p.no) && !(p.kind === 'payroll' && salJe) && p.kind !== 'loan').forEach(p => { const c = p.kind === 'payroll' ? 0 : expCat((p.to || '') + ' ' + (p.desc || '')); exp[c < 0 ? 3 : c] += +p.amt || 0; });
+  return { rev, oth, exp, doc, ref, rej };
 }
+const INS_REJ = 'رفض وخصومات التأمين';
 function calc(d, p) {
   const [from, to, back, label] = PER[p](), A = agg(d, from, to), fR = back.reduce((s, b) => s + DEMO_R12[11 - b], 0) / DEMO_R12[11], sum = o => Object.values(o).reduce((s, v) => s + v, 0);
   const kR = back.reduce((s, b) => s + DEMO_R12[11 - b], 0) * 1000 / sum(DEMO_REV), kE = back.reduce((s, b) => s + DEMO_E12[11 - b], 0) * 1000 / sum(DEMO_EXP);
-  const REV = Object.keys(KIND).map(k => [KIND[k], (A.rev[k] || 0) + AB.pad(Math.round((DEMO_REV[k] || 0) * kR))]).concat([['إيرادات أخرى', A.oth]]).filter(r => r[1] > 0);
+  const REV = Object.keys(KIND).map(k => [KIND[k], (A.rev[k] || 0) + AB.pad(Math.round((DEMO_REV[k] || 0) * kR))]).concat([['إيرادات أخرى', A.oth], ['المرتجعات للمرضى', -A.ref], [INS_REJ, -A.rej]]).filter(r => r[1] !== 0); // الخصم والمرتجع بالسالب يبانوا وينقصوا المجموع
   const EXP = EXPC.map((n, i) => [n, A.exp[i] + AB.pad(Math.round(DEMO_EXP[i] * kE))]);
   const rev = REV.reduce((s, r) => s + r[1], 0), exp = EXP.reduce((s, r) => s + r[1], 0);
   return { REV, EXP, rev, exp, net: rev - exp, doc: A.doc, fR, label };
 }
 function series(d) {
-  return Array.from({ length: 12 }, (_, i) => { const b = 11 - i, A = agg(d, mStart(-b), mStart(-b + 1)), r = Object.values(A.rev).reduce((s, v) => s + v, 0) + A.oth, e = A.exp.reduce((s, v) => s + v, 0);
+  return Array.from({ length: 12 }, (_, i) => { const b = 11 - i, A = agg(d, mStart(-b), mStart(-b + 1)), r = Object.values(A.rev).reduce((s, v) => s + v, 0) + A.oth - A.ref - A.rej, e = A.exp.reduce((s, v) => s + v, 0);
     return { m: mName(-b), r: r + AB.pad(DEMO_R12[i] * 1000), e: e + AB.pad(DEMO_E12[i] * 1000) }; });
 }
 const k1 = v => (v / 1000).toLocaleString('en-US', { maximumFractionDigits: v && v < 10000 ? 1 : 0 });
 function render() {
-  const d = AB.read(), paidToday = d.invoices.filter(i => i.status === 'paid' && AB.todayKey(i.paidAt || i.at) === AB.todayKey());
-  const live = paidToday.reduce((s, i) => s + AB.invTotal(i), 0);
+  const d = AB.read(), FT = AB.finToday(d), paidToday = d.invoices.filter(i => i.status === 'paid' && FT(i.paidAt || i.at)); // اليوم المالي: بعد إقفال الخزينة يتحسب على بكرة
+  const live = paidToday.reduce((s, i) => s + (i.items || []).reduce((t, x) => t + (+x.amt || 0), 0), 0) - d.invoices.reduce((s, i) => s + (i.refunds || []).filter(r => FT(r.at)).reduce((t, r) => t + (+r.amt || 0), 0), 0); // إيراد الفواتير المدفوعة ناقص مرتجعات اليوم
   C = calc(d, per); const { REV, EXP, rev, exp, net } = C, prv = per === 'y' ? null : calc(d, per === 'm' ? 'pm' : 'pm2');
   const cmp = prv && prv.rev ? `${rev >= prv.rev ? '+' : ''}${(Math.round((rev - prv.rev) / prv.rev * 1000) / 10)}% عن ${prv.label}` : per === 'y' ? 'من أول السنة' : 'ما فيش شهر سابق للمقارنة';
   $('per').innerHTML = [['m', mName(0)], ['pm', mName(-1)], ['y', 'السنة']].map(([k, n]) => `<button data-per="${k}" class="${k === per ? 'on' : ''}">${n}</button>`).join('');

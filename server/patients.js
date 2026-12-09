@@ -108,6 +108,10 @@ module.exports = function (ctx) {
       if (!WRITE.includes(o.c)) { why.add('مش مسموح من التطبيق: ' + o.c); continue; }
       const e = ex(o.c, o.id);
       if (!mine(fam, o.v) || (e && !mine(fam, e))) { why.add('ملف مش ملفك'); continue; }
+      if (o.c === 'bookings') { // الدفع تأكده الخزينة بس: التطبيق ما يقدرش يعلّم الزيارة مدفوعة ولا يغيّر فاتورتها (كانت تطلع زيارة مجانية)
+        o.v = Object.assign({}, o.v, { paid: !!(e && e.paid), paidAt: e ? e.paidAt : undefined, inv: e ? e.inv : undefined });
+        if (o.v.paidAt === undefined) delete o.v.paidAt; if (o.v.inv === undefined) delete o.v.inv;
+      }
       ok.push(o);
     }
     return { ok, why: [...why] };
