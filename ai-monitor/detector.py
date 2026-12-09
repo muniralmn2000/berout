@@ -26,7 +26,27 @@ class PersonDetector:
         self.grids = np.concatenate(grids, 1).astype(np.float32)
         self.strides = np.concatenate(strides, 1).astype(np.float32)
 
-    def __call__(self, img):
+    def tiled(self, img, conf=0.34):
+        """للأشخاص البعاد والمتزاحمين: الصورة كاملة + نصفين مكبّرين، وبعدين ندمجوا المكرر."""
+        h, w = img.shape[:2]
+        out = self(img, conf)
+        n = 0.62
+        parts = [(0, 0, w, int(h * n)), (0, h - int(h * n), w, int(h * n))] if h >= w else [(0, 0, int(w * n), h), (w - int(w * n), 0, int(w * n), h)]
+        for x0, y0, tw, th in parts:
+            out += [[x + x0, y + y0, bw, bh, s] for x, y, bw, bh, s in self(img[y0:y0 + th, x0:x0 + tw], conf)]
+        if not out:
+            return []
+        idx = cv2.dnn.NMSBoxes([o[:4] for o in out], [o[4] for o in out], conf, self.nms)
+        keep = []
+        for i in sorted(np.array(idx).flatten(), key=lambda i: -out[i][2] * out[i][3]):
+            x, y, bw, bh, _ = out[i]
+            # نص شخص (مقصوص عند حدود الجزء) داخل مربع أكبر = نفس الشخص
+            inside = lambda k: max(0, min(x + bw, k[0] + k[2]) - max(x, k[0])) * max(0, min(y + bh, k[1] + k[3]) - max(y, k[1])) / max(1.0, bw * bh)
+            if not any(inside(k) > 0.8 for k in keep):
+                keep.append(out[i])
+        return keep
+
+    def __call__(self, img, conf=None):
         """يرجع قائمة [x, y, w, h, score] بإحداثيات الصورة الأصلية — للأشخاص بس."""
         ih, iw = img.shape[:2]
         r = min(self.h / ih, self.w / iw)
@@ -39,7 +59,8 @@ class PersonDetector:
         out[..., 2:4] = np.exp(out[..., 2:4]) * self.strides
         o = out[0]
         score = o[:, 4] * o[:, 5]  # الفئة 0 = شخص
-        m = score > self.conf
+        conf = conf or self.conf
+        m = score > conf
         o, score = o[m], score[m]
         if not len(o):
             return []
@@ -48,5 +69,5 @@ class PersonDetector:
         b[:, 1] = (o[:, 1] - o[:, 3] / 2) / r
         b[:, 2] = o[:, 2] / r
         b[:, 3] = o[:, 3] / r
-        idx = cv2.dnn.NMSBoxes(b.tolist(), score.tolist(), self.conf, self.nms)
+        idx = cv2.dnn.NMSBoxes(b.tolist(), score.tolist(), conf, self.nms)
         return [[float(v) for v in b[i]] + [float(score[i])] for i in np.array(idx).flatten()]

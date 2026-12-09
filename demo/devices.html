@@ -38,9 +38,9 @@ UI.sidebar($('side'));
 let flt = 'all';
 // آخر صيانة مسجلة: في قاعدة البيانات المشتركة (كل الأجهزة تشوفها وتدخل في النسخ الاحتياطي) — مش على المتصفح بس
 // (المفتاح القديم 'hosp.dev.pm' كان يبدا بـ hosp.dev. فيتحفظ على الجهاز بس — ننقلوا اللي فيه مرة وحدة)
-const PMK = 'hosp.devpm', ME_NAME = fb => (window.ME && ME.name) || fb;
-(() => { try { const old = JSON.parse(localStorage.getItem('hosp.dev.pm') || 'null'); if (!old || !Object.keys(old).length) return; const cur = UI.load(PMK, {}); Object.keys(old).forEach(k => { if (!cur[k] || old[k] > cur[k]) cur[k] = old[k]; }); UI.save(PMK, cur); localStorage.removeItem('hosp.dev.pm'); } catch (e) {} })();
-const PM = () => UI.load(PMK, {});
+const ME_NAME = fb => (window.ME && ME.name) || fb;
+(() => { try { const old = JSON.parse(localStorage.getItem('hosp.dev.pm') || 'null'); if (!old || !Object.keys(old).length) return; const cur = UI.load('hosp.devpm', {}); Object.keys(old).forEach(k => { if (!cur[k] || old[k] > cur[k]) cur[k] = old[k]; }); UI.save('hosp.devpm', cur); localStorage.removeItem('hosp.dev.pm'); } catch (e) {} })();
+const PM = () => UI.load('hosp.devpm', {});
 const lastDays = D => { const t = PM()[D.id]; return t ? Math.floor((Date.now() - t) / 864e5) : D.last; };
 const left = D => D.every - lastDays(D);
 const open = (d, id) => d.faults.find(f => f.device === id && f.status !== 'fixed');
@@ -59,7 +59,7 @@ function render() {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-f],[data-pm],[data-take],[data-fix],#rep,[data-repgo],#xl'); if (!t) return; const ds = t.dataset;
   if (ds.f) { flt = ds.f; document.querySelectorAll('#flt button').forEach(b => b.classList.toggle('on', b === t)); return render(); }
-  if (ds.pm) { const pm = Object.assign({}, PM()); pm[ds.pm] = Date.now(); UI.save(PMK, pm); const D = HD.DEVICES.find(x => x.id === ds.pm); AB.update(d => AB.log(d, 'calendar-check', `صيانة دورية تمت: ${D.name} (${D.dept}) — شهادة المعايرة في السجل`, 'devices')); render(); return UI.toast('الصيانة تسجلت — الموعد الجاي اتحسب وحده'); }
+  if (ds.pm) { const pm = Object.assign({}, PM()); pm[ds.pm] = Date.now(); UI.save('hosp.devpm', pm); const D = HD.DEVICES.find(x => x.id === ds.pm); AB.update(d => AB.log(d, 'calendar-check', `صيانة دورية تمت: ${D.name} (${D.dept}) — شهادة المعايرة في السجل`, 'devices')); render(); return UI.toast('الصيانة تسجلت — الموعد الجاي اتحسب وحده'); }
   if (ds.take) { AB.update(d => { const f = d.faults.find(x => x.id === ds.take); f.status = 'working'; f.tech = ME_NAME('الهندسة الطبية'); f.took = Date.now(); }); return UI.toast('استلمت البلاغ — القسم وصله إشعار إن المهندس في الطريق'); }
   if (ds.fix) { AB.update(d => { const f = d.faults.find(x => x.id === ds.fix), D = HD.DEVICES.find(x => x.id === f.device); f.status = 'fixed'; f.fixed = Date.now(); if (!f.tech) f.tech = ME_NAME('الهندسة الطبية'); AB.log(d, 'circle-check', `${f.no}: ${D.name} (${D.dept}) رجع شغال`, 'devices'); }); return UI.toast('الجهاز رجع شغال — القسم تبلّغ'); }
   if (t.id === 'rep') return UI.modal('wrench', 't-red', 'بلاغ عطل جهاز', 'يوصل الهندسة الطبية فوراً', `<div class="field"><label>الجهاز</label><select class="input" id="rd">${HD.DEVICES.map(D => `<option value="${D.id}">${D.name} — ${D.dept} (${D.id})</option>`).join('')}</select></div><div class="field"><label>شنو المشكلة؟</label><input class="input" id="rt" data-must placeholder="مثلاً: الجهاز يطفى وحده"></div><div class="field"><label>الأولوية</label><select class="input" id="rp"><option value="1">عاجل — يأثر على مريض</option><option value="2" selected>عادي</option></select></div>`, '<button class="btn danger on" data-repgo><i data-lucide="send"></i>أرسل البلاغ</button>');

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>كاميرا التلفون — مستشفى بيروت</title>
+<style>
+body{margin:0;background:#0b1a33;color:#fff;font-family:Tahoma,Arial,sans-serif;text-align:center;padding:14px}
+h2{margin:6px 0 10px;font-size:20px}
+[hidden]{display:none!important}
+img,video{max-width:100%;max-height:62vh;border-radius:14px;background:#000}
+#st{border-radius:12px;padding:11px;margin:8px auto;max-width:640px;background:#16294a;font-weight:700;line-height:1.8}
+#st.al{background:#e5484d}
+button,a.b{border:0;border-radius:12px;padding:13px 22px;font-size:15px;font-weight:700;cursor:pointer;margin:6px;background:#fff;color:#0a1f44;text-decoration:none;display:inline-block}
+button.go{background:#22c55e;color:#06210f}
+p{opacity:.85;line-height:1.9;font-size:13.5px}
+</style>
+</head>
+<body>
+<h2>كاميرا التلفون</h2>
+<div id="st">…</div>
+<video id="v" playsinline muted hidden></video>
+<div id="view"></div>
+<div>
+  <button class="go" id="start">📷 استعمل كاميرا هذا الجهاز (الخلفية)</button>
+  <button id="stop" hidden>أوقف الكاميرا</button>
+  <a class="b" href="monitor.html" id="monl">لوحة المراقبة</a>
+  <button id="out" hidden>خروج من الحساب</button>
+</div>
+<p>على التلفون: اضغط الزر الأخضر ووجّه الكاميرا على المكان، وخلّي الشاشة مفتوحة.<br>
+على الكمبيوتر: افتح نفس الصفحة بس (من غير الزر) تشوف البث.<br>
+ما يتحفظ أي فيديو — الأرقام، وصورة صغيرة لكل تنبيه، في لوحة المراقبة.</p>
+<script src="js/camview.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let stream = null, on = false, lock = null, sending = 0, sendErr = '', watchers = [], answering = false;
+const api = async (u, b) => {
+  const r = await fetch('/api/mon/' + u, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : { cache: 'no-store' });
+  if (r.status === 401) { location.replace('/login.html?next=/phonecam.html'); throw new Error('login'); }
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'خطأ'); return j;
+};
+/* صور صغيرة: مع الاتصال المباشر مرتين في الثانية للتحليل بس، وبدونه أسرع باش العرض ما يتقطعش */
+let lastSend = 0, upMs = 0, okTimes = [];
+const cv = document.createElement('canvas');
+async function send() {
+  const v = $('v'), direct = watchers.some(p => p.connectionState === 'connected');
+  if (!on || sending >= (direct ? 2 : 6) || (direct && Date.now() - lastSend < 300) || !v.videoWidth || document.hidden) return; sending++; lastSend = Date.now();
+  try {
+    const slow = upMs > 1300, fast = upMs > 0 && upMs < 500, t0 = Date.now(), k = Math.min(1, (slow ? 360 : fast ? 720 : 520) / Math.max(v.videoWidth, v.videoHeight));
+    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    await api('phone', { jpeg: cv.toDataURL('image/jpeg', slow ? 0.35 : fast ? 0.55 : 0.46), seq: Date.now() }); sendErr = '';
+    upMs = upMs ? upMs * 0.7 + (Date.now() - t0) * 0.3 : Date.now() - t0; okTimes.push(Date.now());
+  } catch (e) { sendErr = e.message; }
+  sending--;
+}
+/* التلفون يرد على أي شاشة تطلب تشوف */
+async function answer() {
+  if (!on || answering || document.hidden) return; answering = true;
+  try {
+    for (const o of (await api('rtc')).offers || []) {
+      const pc = new RTCPeerConnection({ iceServers: (await CamView.ice()).iceServers });
+      watchers.push(pc); while (watchers.length > 3) watchers.shift().close();
+      stream.getTracks().forEach(t => pc.addTrack(t, stream));
+      await pc.setRemoteDescription({ type: 'offer', sdp: o.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      // سقف للفيديو باش ما ياكلش رصيد التلفون
+      for (const s of pc.getSenders()) try { const p = s.getParameters(); if (p.encodings && p.encodings[0]) { p.encodings[0].maxBitrate = 1200000; await s.setParameters(p); } } catch (e) {}
+      await CamView.gathered(pc);
+      await api('rtc', { id: o.id, answer: pc.localDescription.sdp });
+    }
+  } catch (e) {}
+  answering = false;
+}
+const say = (j, live) => {
+  const st = $('st');
+  st.className = live && j.inZone ? 'al' : '';
+  st.textContent = sendErr ? '⚠ ' + sendErr : live ? (j.inZone ? '🚨 دخول منطقة ممنوعة' : j.people ? '✓ ' + j.people + ' شخص قدام الكاميرا' : 'ما فيش حد قدام الكاميرا') + ' — تتحفظ في لوحة المراقبة'
+    : j.rawAge < 6000 ? '⏳ الصورة وصلت للمنظومة، خدمة المراقبة تجهّز (لين نص دقيقة)…' : on ? '⏳ نبعتوا في الصورة…' : 'ما فيش تلفون يبعت توّا';
+};
+let watching = false;
+function watch() { if (watching) return; watching = true; CamView($('view'), (j, s) => { if (!on) say(j, s.fresh || s.direct); }); }
+async function status() {
+  if (!on || document.hidden) return;
+  try { const j = await api('view?lite=1'); say(j, j.age < 6000); okTimes = okTimes.filter(t => Date.now() - t < 5000); $('st').textContent += ' • ترسل ' + (okTimes.length / 5).toFixed(1) + ' صورة/ث'; } catch (e) {}
+}
+async function keepAwake() { try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function stop() { on = false; watchers.forEach(p => p.close()); watchers = []; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; if (lock) { lock.release().catch(() => {}); lock = null; } $('v').hidden = true; $('view').hidden = false; $('start').hidden = false; $('stop').hidden = true; }
+$('start').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } }, audio: false });
+    $('v').srcObject = stream; await $('v').play(); on = true; $('v').hidden = false; $('view').hidden = true; $('start').hidden = true; $('stop').hidden = false; keepAwake();
+  } catch (e) { $('st').textContent = '⚠ ما انفتحتش الكاميرا — اسمح للمتصفح بالكاميرا، وافتح الرابط اللي يبدا بـ https'; }
+};
+$('stop').onclick = stop;
+fetch('/api/me').then(r => r.json()).then(j => { const me = j.me || j; if (me.unit === 'camera') { $('monl').hidden = true; $('out').hidden = false; } else watch(); }).catch(() => watch());
+$('out').onclick = () => { stop(); fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).finally(() => location.replace('/login.html')); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && on) keepAwake(); });
+$('st').textContent = 'اضغط الزر الأخضر باش تصوّر';
+setInterval(send, 140); setInterval(answer, 1500); setInterval(status, 1000);
+</script>
+</body>
+</html>

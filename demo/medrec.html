@@ -52,7 +52,7 @@
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 const NURSES = HD.STAFF.filter(x => x.role === 'nurse').map(x => x.name);
-let tab = 'mar', bed = null, me = UI.load('hosp.mar.me', NURSES[0]), stage = 'admit';
+let tab = { rec: 'rec', ph: 'ph' }[new URLSearchParams(location.search).get('t')] || 'mar', bed = null, me = UI.load('hosp.mar.me', NURSES[0]), stage = 'admit';
 $('nurse').innerHTML = NURSES.map(n => `<option ${n === me ? 'selected' : ''}>${n}</option>`).join('');
 const SLOTS = [2, 8, 14, 20, 22], at = h => { const t = new Date(); t.setHours(h, 0, 0, 0); return t.getTime(); };
 /* أوامر الأدوية لكل مريض: حسب القسم والتشخيص والأمراض المزمنة */

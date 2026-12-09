@@ -62,6 +62,6 @@ module.exports = function ({ db, kv, HD }) {
     }
     return { ok, why: [...why] };
   }
-  const API_OK = new Set(['/api/state', '/api/patch', '/api/events', '/api/me', '/api/logout']);
+  const API_OK = new Set(['/api/state', '/api/patch', '/api/events', '/api/changes', '/api/me', '/api/logout']);
   return { state, filterOps, guard, API_OK, mrnOf };
 };

@@ -19,7 +19,7 @@
   const CID = Math.random().toString(36).slice(2) + Date.now().toString(36);
   const ser = v => JSON.stringify(v);
   const hasIds = v => Array.isArray(v) && v.every(it => it && typeof it === 'object' && it.id != null);
-  let ver = 0, snap = {}, queue = [], sending = false;
+  let ver = 0, seen = 0, snap = {}, queue = [], sending = false; // seen = آخر تغيير من غيرنا وصل للشاشة
   let HOT = { days: 60, final: [] }; const ADOPT = new Map(), NEEDED = new Set(); // البيانات الحية والتاريخ (تحت: hist / need)
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   // نسخة من آخر حالة متزامنة: القوائم عنصر عنصر، والكائنات (الأسرّة، الحضور، الرواتب…) حقل حقل لمستويين
@@ -53,7 +53,7 @@
     try { x.send(); } catch (e) { mem = norm(null); setTimeout(() => net(false), 0); return; }
     if (x.status === 401) { location.replace('/login.html?next=' + encodeURIComponent(location.pathname + location.search)); throw new Error('login'); }
     if (x.status === 403) { location.replace('/account.html'); throw new Error('password'); }
-    const r = JSON.parse(x.responseText); window.ME = r.me; ver = r.ver; if (r.hot) HOT = r.hot; mem = norm(r.state); snapAll(); liveMode();
+    const r = JSON.parse(x.responseText); window.ME = r.me; ver = seen = r.ver; if (r.hot) HOT = r.hot; mem = norm(r.state); snapAll(); liveMode();
   }
   function diff(d) {
     const ops = [];
@@ -107,15 +107,30 @@
   async function resync() {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' }); if (!r.ok) return;
-      const j = await r.json(), old = mem; ver = j.ver; window.ME = j.me; if (j.hot) HOT = j.hot; mem = norm(j.state); snapAll(); liveMode(); reAdopt(old);
+      const j = await r.json(), old = mem; ver = seen = j.ver; window.ME = j.me; if (j.hot) HOT = j.hot; mem = norm(j.state); snapAll(); liveMode(); reAdopt(old);
       queue.forEach(p => applyOps(p.ops)); emit();
     } catch (e) {}
   }
   function listen() {
     if (!SERVER || !window.EventSource) return;
-    let down = false; const es = new EventSource('/api/events');
-    es.onmessage = e => { const m = JSON.parse(e.data); if (m.reload) return location.reload(); if (m.cid === CID) return; ver = m.ver; applyOps(m.ops); emit(); };
-    es.onerror = () => { down = true; net(false); };
+    let down = false, live = false, polling = false; const es = new EventSource('/api/events');
+    // التحديث الاحتياطي: بعض الشبكات والرابط العام ما يمرروش القناة اللحظية — نسألوا عن الجديد كل ثانيتين ونص
+    async function poll() {
+      if (polling || sending || queue.length || document.hidden) return; polling = true;
+      try {
+        const r = await fetch('/api/changes?since=' + seen, { cache: 'no-store' });
+        if (r.ok) {
+          const j = await r.json(); net(true);
+          if (j.full) await resync();
+          else if (!queue.length) { const ops = j.msgs.filter(m => m.cid !== CID).flatMap(m => m.ops); seen = j.ver; ver = Math.max(ver, j.ver); if (ops.length) { applyOps(ops); emit(); } }
+        }
+      } catch (e) {}
+      polling = false;
+    }
+    setInterval(() => { if (!live) poll(); }, 2500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+    es.onmessage = e => { const m = JSON.parse(e.data); if (m.reload) return location.reload(); live = true; if (m.hello !== undefined) { if (m.hello !== seen) poll(); return; } seen = m.ver; if (m.cid === CID) return; ver = m.ver; applyOps(m.ops); emit(); };
+    es.onerror = () => { down = true; live = false; net(false); };
     es.onopen = () => { net(true); if (down) { down = false; resync(); } };
   }
   // شريط حالة الاتصال بالسيرفر

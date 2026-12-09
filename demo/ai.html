@@ -17,7 +17,9 @@ button.sec{background:#e9f0fa;color:#0a1f44}
 </head>
 <body>
 <main>
-  <h1>المساعد الذكي (Claude)</h1>
+  <h1>المساعد الذكي</h1>
+  <div class="box" style="background:#ecfdf5;border-color:#a7f3d0"><b>المجاني (محلي) — موصى به:</b> يشتغل على جهاز المستشفى بدون إنترنت وبدون مفتاح ولا فلوس، وبيانات المرضى ما تطلع برّا الجهاز. تحتاج برنامج Ollama شغّال والنموذج منزّل.</div>
+  <button id="useLocal">استخدم المجاني (محلي) وفعّله</button><button id="useClaude" class="sec">استخدم Claude (مدفوع)</button>
   <p id="st">…</p>
   <div class="box">لما يتفعّل، سؤال الموظف وبيانات المريض الطبية (بدون اسمه ورقم ملفه وهاتفه) تطلع لخدمة Anthropic خارج المستشفى. إخفاء الأسماء من النص الحر مش مضمون ١٠٠٪. الخدمة مدفوعة على حساب صاحب المفتاح.</div>
   <label for="key">مفتاح الـ API (يبدا بـ sk-ant-)</label>
@@ -33,11 +35,13 @@ const $ = id => document.getElementById(id);
 async function call(b) {
   const r = await fetch('/api/admin/ai', b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}), j = await r.json();
   if (!r.ok || j.error) { $('msg').textContent = '⚠ ' + (j.error || 'خطأ'); return; }
-  $('st').textContent = `الحالة: ${j.on ? 'مفعّل' : 'مطفي'} • المفتاح: ${j.hasKey ? 'محفوظ (آخره ' + j.tail + ')' : 'ما فيش'} • أسئلة اليوم: ${j.today} من ${j.perDay}${j.on && j.approvedBy ? ' • أقرّ بالموافقة: ' + j.approvedBy : ''}`;
+  $('st').textContent = `النوع: ${j.provider === 'local' ? 'محلي مجاني (' + j.localModel + ') — ' + (j.localReady ? 'النموذج جاهز' : '⚠ النموذج مش جاهز، شغّل Ollama') : 'Claude'} • الحالة: ${j.on ? 'مفعّل' : 'مطفي'} • المفتاح: ${j.hasKey ? 'محفوظ (آخره ' + j.tail + ')' : 'ما فيش'} • أسئلة اليوم: ${j.today} من ${j.perDay}${j.on && j.approvedBy ? ' • أقرّ بالموافقة: ' + j.approvedBy : ''}`;
   if (b) $('msg').textContent = '✓ تم';
 }
 $('saveKey').onclick = () => { const k = $('key').value.trim(); if (!k) { $('msg').textContent = '⚠ الصق المفتاح الأول'; return; } call({ key: k }); $('key').value = ''; };
 $('del').onclick = () => { if (confirm('تمسح المفتاح؟')) call({ removeKey: true }); };
+$('useLocal').onclick = () => call({ provider: 'local' }).then(() => call({ on: true }));
+$('useClaude').onclick = () => call({ provider: 'claude' });
 $('on').onclick = () => call({ on: true, approved: $('ok').checked });
 $('off').onclick = () => call({ on: false });
 call();

@@ -45,7 +45,8 @@
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-let tab = 'lab';
+let tab = new URLSearchParams(location.search).get('t') === 'rad' ? 'rad' : 'lab';
+document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
 const COLS = { lab: [['ordered', 'مطلوب', 'inbox'], ['collected', 'العينة أُخذت', 'test-tube'], ['processing', 'على الجهاز', 'loader'], ['ready', 'جاهز', 'circle-check']], rad: [['ordered', 'مطلوب', 'inbox'], ['collected', 'المريض في الغرفة', 'user-check'], ['processing', 'يكتب التقرير', 'file-pen-line'], ['ready', 'التقرير جاهز', 'circle-check']] };
 const NEXT = { ordered: 'collected', collected: 'processing', processing: 'ready' };
 // حقول كل تحليل وحدوده الطبيعية: [المفتاح، الاسم، الوحدة، أقل طبيعي، أعلى طبيعي، (حدّي لين)]

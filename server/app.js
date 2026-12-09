@@ -261,7 +261,7 @@ const payEff = p => (!isObj(p) || (p.month && p.month !== monthKey())) ? 'draft'
 const STAGE_NAME = { reviewed: 'المراجعة (قسم الحسابات)', approved: 'الاعتماد (المدير العام)', paid: 'التحويل (الخزينة)', sent: 'إرسال القسائم (شؤون العاملين)' };
 function guard(me, ops) {
   const ok = [], why = [];
-  const canBill = me.admin || canPage(me, 'billing.html');
+  const canBill = me.admin || me.unit === 'treasury'; // تأكيد الدفع والمرتجع على الفواتير المدفوعة: الخزينة بس (التأمين والحسابات يشوفوا الفواتير وما يقبضوش)
   for (const o of ops) {
     let bad = null;
     if ((o.c === 'invoices' || o.c === 'je') && (o.op === 'del' || o.op === 'list') && !isMgr(me)) bad = 'حذف الفواتير والقيود ممنوع';
@@ -269,9 +269,15 @@ function guard(me, ops) {
       const ex = itemOf('invoices', o.id), was = !!ex && ex.status === 'paid', now = o.v.status === 'paid';
       if ((was !== now || (was && JSON.stringify(ex) !== JSON.stringify(o.v))) && !canBill) bad = 'الدفع وتعديل الفواتير المدفوعة من الخزينة بس — الكشك وتطبيق المريض يبعتوا طلب دفع';
     } else if (o.c === 'je' && o.op === 'put' && itemOf('je', o.id) && !me.admin) bad = 'القيد بعد ما يتسجل ما يتعدلش — دير قيد تسوية';
+    else if (o.c === 'je' && o.op === 'put' && isObj(o.v)) o.v.user = me.name || me.username; // القيد الجديد: اسم الحساب اللي سجّله من السيرفر (ما يتزوّرش من الجهاز)
     else if (o.c === 'payv' && o.op === 'put' && isObj(o.v)) {
       const ex = itemOf('payv', o.id);
       if (o.v.status === 'paid' && (!ex || ex.status !== 'paid') && !(me.admin || me.unit === 'treasury')) bad = 'صرف المدفوعات من الخزينة بس';
+      else if (o.v.status === 'paid' && (!ex || ex.status !== 'paid') && o.v.kind !== 'payroll') { // فوق حد الاعتماد: لازم اعتماد المدير العام لنفس الإذن (أو أمر الشراء)
+        const lim = +((kvOf('ls:hosp.fin.lim') || {}).amt) || 5000, amt = +o.v.amt || 0;
+        if (amt > lim) { const ap = o.v.appr && db.prepare("SELECT v FROM items WHERE coll='approvals'").all().map(r => JSON.parse(r.v)).find(a => a.no === o.v.appr && a.status === 'approved' && (+a.amt || 0) >= amt && (a.pv ? a.pv === o.v.id : a.po ? a.po === o.v.po : String(o.v.desc || '').includes(a.no)));
+          if (!ap) bad = 'إذن الصرف ' + (o.v.no || '') + ' فوق حد الاعتماد (' + lim + ' د.ل) — يحتاج اعتماد المدير العام'; }
+      }
     } else if (o.c === 'payroll' && (o.op === 'set' || o.op === 'merge')) {
       const old = kvOf('payroll') || {}, nw = o.op === 'set' ? (o.v || {}) : mergeInto(JSON.parse(JSON.stringify(old)), o.v);
       const a = payEff(old), b = (isObj(nw) && nw.status) || 'draft', ai = PAY_STEPS.indexOf(a), bi = PAY_STEPS.indexOf(b);
@@ -281,7 +287,12 @@ function guard(me, ops) {
         else if (!(PAY_ROLE[b] || []).includes(me.unit)) bad = 'مرحلة ' + (STAGE_NAME[b] || b) + ' مش من صلاحية حسابك';
       }
       if (!bad && !me.admin && ai >= 2 && JSON.stringify((isObj(nw) && nw.adj) || {}) !== JSON.stringify(old.adj || {})) bad = 'الرواتب معتمدة — ما يتعدلش الغياب والخصم بعد الاعتماد';
-    } else if (o.c === 'claims' && o.op === 'put' && isObj(o.v)) {
+    } else if (o.c === 'approvals' && o.op === 'put' && isObj(o.v)) { // قرار الاعتماد: المدير العام بس
+      const ex = itemOf('approvals', o.id), dir = me.admin || me.unit === 'director';
+      if (!dir && (ex ? ex.status !== o.v.status : (o.v.status || 'new') !== 'new')) bad = 'الاعتماد والرفض من المدير العام بس';
+      else if (ex && ex.status !== 'new' && ex.status !== o.v.status && !me.admin) bad = 'الطلب هذا انقرر من قبل';
+    } else if (o.c === 'ls:hosp.fin.lim' && !(me.admin || me.unit === 'director')) bad = 'حد اعتماد المدير يغيّره المدير العام بس';
+    else if (o.c === 'claims' && o.op === 'put' && isObj(o.v)) {
       const ex = itemOf('claims', o.id);
       if (!ex) { // مطالبة جديدة: ولا فاتورة فيها تكون في مطالبة ثانية (موظفين في نفس اللحظة ← الثاني يترفض)
         const inv = new Set((o.v.inv || []).map(String)), taken = db.prepare("SELECT v FROM items WHERE coll='claims'").all().map(r => JSON.parse(r.v)).filter(c => c.status !== 'rejected' && (c.inv || []).some(i => inv.has(String(i))));
@@ -302,12 +313,26 @@ function guard(me, ops) {
 
 /* ===== البث اللحظي (SSE) ===== */
 const clients = new Set();
+const RECENT = []; // آخر التغييرات — للأجهزة اللي ما توصلهاش القناة اللحظية (الرابط العام) تسأل عن الجديد بس
+function viewOf(c, msg) { // الرسالة زي ما يسمح حساب الجهاز، أو null لو ما يخصهش شي
+  if (!msg.ops) return msg;
+  const ops = c.rm ? ROOM.filterOps(c.rm, msg.ops) : c.pm ? PAT.filterOps(c.pm, msg.ops) : c.keys ? msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)) : msg.ops;
+  return ops.length ? Object.assign({}, msg, { ops }) : null;
+}
 function broadcast(msg) { // كل جهاز يوصله بس اللي من صلاحية حسابه
+  if (msg.ops) { RECENT.push(msg); if (RECENT.length > 400) RECENT.shift(); }
   for (const c of clients) {
-    let m = msg;
-    if (msg.ops && c.rm) { const ops = ROOM.filterOps(c.rm, msg.ops); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); } else if (msg.ops && c.pm) { const ops = PAT.filterOps(c.pm, msg.ops); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); } else if (msg.ops && c.keys) { const ops = msg.ops.filter(o => ACCESS.allowed(c.keys, o.c)); if (!ops.length) continue; m = Object.assign({}, msg, { ops }); }
+    const m = viewOf(c, msg); if (!m) continue;
     try { c.res.write('data: ' + JSON.stringify(m) + '\n\n'); } catch (e) {}
   }
+}
+// الجديد من بعد رقم معين؛ لو فيه فجوة (مسح، استرجاع، إعادة تشغيل) الجهاز يعاود ياخذ كل البيانات
+function changesSince(who, since) {
+  if (since === VER) return { ver: VER, msgs: [] };
+  const L = RECENT.filter(m => m.ver > since), have = new Set(L.map(m => m.ver));
+  if (since > VER || VER - since > 400) return { ver: VER, full: true };
+  for (let v = since + 1; v <= VER; v++) if (!have.has(v)) return { ver: VER, full: true };
+  return { ver: VER, msgs: L.map(m => viewOf(who, m)).filter(Boolean) };
 }
 setInterval(() => { for (const c of clients) { try { c.res.write(': ping\n\n'); } catch (e) {} } }, 25000);
 
@@ -473,10 +498,12 @@ const handler = async (req, res) => {
     /* ---------- طباعة التقرير بمتصفح السيرفر (رابط مؤقت لمدة 5 دقايق) ---------- */
     if (p === '/api/report/data' && REP.tokenDay(url.searchParams.get('rt'))) return send(res, 200, REP.build(REP.tokenDay(url.searchParams.get('rt'))));
     /* ---------- خدمة ai-monitor (برمز سري، مش بحساب مستخدم) ---------- */
-    if (p === '/api/monitor/config' || p === '/api/monitor/ingest' || p === '/api/monitor/snapshot') {
+    if (p === '/api/monitor/config' || p === '/api/monitor/ingest' || p === '/api/monitor/snapshot' || p === '/api/monitor/frame' || p === '/api/monitor/view') {
       if (!MON.serviceAuth(req)) return send(res, 401, { error: 'رمز الخدمة غلط' });
       if (p === '/api/monitor/config') return send(res, 200, MON.serviceConfig());
+      if (p === '/api/monitor/frame') return send(res, 200, MON.phoneRaw());
       const b = await body(req, 8e6);
+      if (p === '/api/monitor/view') return send(res, 200, MON.phoneAnnotated(b));
       return send(res, 200, p === '/api/monitor/ingest' ? MON.ingest(b) : MON.snapshot(b));
     }
     /* ---------- Webhook واتساب من ميتا ---------- */
@@ -547,6 +574,8 @@ const handler = async (req, res) => {
     /* ---------- كل الـ API بعدها تحتاج دخول ---------- */
     if (!me) return send(res, 401, { error: 'لازم تسجّل دخول' });
     if (me.patient_mrn && !PAT.API_OK.has(p)) return send(res, 403, { error: 'مش متاح من تطبيق المريض' });
+    // حساب الكاميرا (تلفون يتحط في مكان): يبعت صورة ويشوفها بس، ولا أي بيانات ثانية
+    if (me.unit === 'camera' && p.startsWith('/api/') && !['/api/mon/phone', '/api/mon/view', '/api/mon/rtc', '/api/mon/ice', '/api/me', '/api/logout'].includes(p)) return send(res, 403, { error: 'حساب الكاميرا للتصوير بس' });
     if (me.room_bed && !ROOM.API_OK.has(p)) return send(res, 403, { error: 'مش متاح من تابلت الغرفة' });
     if (p === '/api/me') return send(res, 200, Object.assign(pub(me), { as_by: me.as_by || null }));
     /* ---------- لوحة التجارب ---------- */
@@ -593,14 +622,22 @@ const handler = async (req, res) => {
 
     /* ---------- المراقبة بالكاميرات: الأمن (عرض) + المدير ومدير المنظومة (إعدادات) ---------- */
     if (p.startsWith('/api/mon/')) {
-      if (!isMonView(me)) return send(res, 403, { error: 'هذا للأمن والمدير العام' });
+      if (!isMonView(me) && me.unit !== 'camera') return send(res, 403, { error: 'هذا للأمن والمدير العام' });
       const q = url.searchParams, sub = p.slice(9);
       const img = f => { if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }); return fs.createReadStream(f).pipe(res); };
       if (sub === 'live') return send(res, 200, MON.live());
       if (sub === 'events') return send(res, 200, MON.events(Object.fromEntries(q)));
       if (sub === 'thumb') return img(MON.thumbPath(+q.get('id')));
       if (sub === 'day') return send(res, 200, MON.day(q.get('d')));
+      if (sub === 'view') return send(res, 200, MON.phoneView(q.get('lite') === '1'));
+      if (sub === 'ice') return send(res, 200, await MON.ice());
+      if (sub === 'rtc') {
+        const cam = !me.as_by && (isMgr(me) || me.unit === 'camera'); // اللي يصوّر
+        if (req.method !== 'POST') return send(res, 200, MON.rtcGet(q.get('id'), cam));
+        const r = MON.rtcPost(await body(req, 5e4), cam, !me.as_by); return send(res, r.error ? 400 : 200, r);
+      }
       if (sub === 'ack' && req.method === 'POST') { const b = await body(req); MON.ack(+b.id, me); return send(res, 200, { ok: true }); }
+      if (sub === 'phone' && req.method === 'POST') { if (me.as_by || !(isMgr(me) || me.unit === 'camera')) return send(res, 403, { error: 'للمدير وحساب الكاميرا بس' }); const r = MON.phoneFrame(await body(req, 5e5)); return send(res, r.error ? 400 : 200, r); }
       if (!isMgr(me) || me.as_by) return send(res, 403, { error: 'إعدادات الكاميرات للمدير ومدير المنظومة بس' });
       if (sub === 'snap') return img(MON.snapPath(q.get('cam')));
       if (sub === 'settings') { if (req.method === 'POST') return send(res, 200, MON.save(await body(req), me)); return send(res, 200, MON.settings(me)); }
@@ -783,8 +820,9 @@ const handler = async (req, res) => {
     }
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      res.write('retry: 3000\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me), pm: me.patient_mrn || null, rm: me.room_bed || null }; clients.add(c); req.on('close', () => clients.delete(c)); return;
+      res.write('retry: 3000\n\n'); res.write('data: ' + JSON.stringify({ hello: VER }) + '\n\n'); const c = { res, user: me.username, uid: me.id, keys: keysOf(me), pm: me.patient_mrn || null, rm: me.room_bed || null }; clients.add(c); req.on('close', () => clients.delete(c)); return;
     }
+    if (p === '/api/changes') return send(res, 200, changesSince({ keys: keysOf(me), pm: me.patient_mrn || null, rm: me.room_bed || null }, Math.max(0, +url.searchParams.get('since') || 0)));
     if (p === '/api/online') return send(res, 200, [...clients].map(c => c.user));
 
     /* ---------- إدارة الحسابات (مدير المنظومة) ---------- */
@@ -838,7 +876,7 @@ const handler = async (req, res) => {
         audit(me, 'user-new', 'users', un + (superU ? ' (حساب أعلى)' : ''), req); return send(res, 200, { ok: true, pw });
       }
       if (p === '/api/admin/video' && req.method === 'POST') { const b = await body(req), srv = String(b.server || 'https://meet.jit.si').trim().replace(/\/+$/, ''); if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(srv)) return send(res, 400, { error: 'رابط سيرفر الفيديو لازم يكون https' }); meta('video', JSON.stringify({ on: !!b.on, server: srv })); audit(me, 'video-' + (b.on ? 'on' : 'off'), 'integrations', srv, req); return send(res, 200, { ok: true }); }
-      if (p === '/api/admin/ai') { const r = req.method === 'POST' ? AI.save(await body(req), me) : AI.info(); return send(res, r.error ? 400 : 200, r); }
+      if (p === '/api/admin/ai') { const r = req.method === 'POST' ? await AI.save(await body(req), me) : await AI.info(); return send(res, r.error ? 400 : 200, r); }
       if (p === '/api/admin/integrations') { if (req.method === 'POST') INT.save(await body(req), me); return send(res, 200, INT.info()); }
       if (p === '/api/admin/wa-test' && req.method === 'POST') { const b = await body(req); return send(res, 200, await INT.testSend(String(b.phone || ''), String(b.text || ''), me)); }
       if (p === '/api/admin/att-import' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'الملف فاضي' }); return send(res, 200, INT.importRows(b.rows.slice(0, 50000), me)); }

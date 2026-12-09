@@ -7,6 +7,7 @@
 const fs = require('fs'), path = require('path');
 
 const MODEL = 'claude-opus-5-5';
+const LOCAL_URL = process.env.OLLAMA_URL && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(process.env.OLLAMA_URL) ? process.env.OLLAMA_URL : 'http://127.0.0.1:11434', LOCAL_MODEL = 'gemma3:4b'; // مجاني ومحلي: البيانات ما تطلعش من الجهاز
 const PER_USER = 40, PER_DAY = 300; // حد يومي للأسئلة باش ما تتفاجأوش بالفاتورة
 // الأقسام الطبية بس هي اللي تقدر ترفق ملف مريض
 const CLINICAL = ['clinic.html', 'doc.html', 'wards.html', 'nursing.html', 'triage.html', 'icu.html', 'er.html', 'lab.html', 'pacs.html', 'pharmacy.html', 'surgery.html'];
@@ -20,29 +21,35 @@ const SYSTEM = `أنت مساعد داخل منظومة مستشفى في ليب
 module.exports = function ({ dir, HD, ACCESS, state, keysOf, audit, getS, setS }) {
   const KF = path.join(dir, 'ai.key');
   const key = () => { try { return fs.readFileSync(KF, 'utf8').trim(); } catch (e) { return ''; } };
-  const cfg = () => getS('ai', { on: false, approvedBy: '', approvedAt: 0 });
+  const cfg = () => Object.assign({ provider: 'local', localModel: LOCAL_MODEL }, getS('ai', { on: false, approvedBy: '', approvedAt: 0 }));
+  const local = c => c.provider !== 'claude';
   const day = () => new Date().toISOString().slice(0, 10);
   let used = { d: day(), all: 0, by: {} };
   const tally = () => { if (used.d !== day()) used = { d: day(), all: 0, by: {} }; return used; };
   const url = () => { const t = process.env.AI_TEST_URL; return t && /^http:\/\/127\.0\.0\.1:\d+\//.test(t) ? t : 'https://api.anthropic.com/v1/messages'; };
   const clinical = me => me.admin || (me.pagesArr || []).some(p => CLINICAL.includes(p.split('?')[0]));
 
-  const status = me => { const c = cfg(); return { on: !!(c.on && key()), admin: !!me.admin, patients: clinical(me) }; };
-  const info = () => { const c = cfg(), k = key(); return { on: !!c.on, hasKey: !!k, tail: k ? k.slice(-4) : '', approvedBy: c.approvedBy, approvedAt: c.approvedAt, model: MODEL, today: tally().all, perUser: PER_USER, perDay: PER_DAY }; };
+  const status = me => { const c = cfg(); return { on: !!(c.on && (local(c) || key())), admin: !!me.admin, patients: clinical(me) }; };
+  const localUp = async c => { try { const r = await fetch(LOCAL_URL + '/api/tags', { signal: AbortSignal.timeout(2500) }), j = await r.json(); return (j.models || []).some(m => m.name === c.localModel || m.name.split(':')[0] === String(c.localModel).split(':')[0]); } catch (e) { return false; } };
+  const info = async () => { const c = cfg(), k = key(); return { provider: local(c) ? 'local' : 'claude', localModel: c.localModel, localReady: await localUp(c), on: !!c.on, hasKey: !!k, tail: k ? k.slice(-4) : '', approvedBy: c.approvedBy, approvedAt: c.approvedAt, model: MODEL, today: tally().all, perUser: PER_USER, perDay: PER_DAY }; };
   function save(b, me) {
     const c = cfg();
+    if (b.provider === 'local' || b.provider === 'claude') c.provider = b.provider;
     if (b.removeKey) { try { fs.unlinkSync(KF); } catch (e) {} c.on = false; }
     if (typeof b.key === 'string' && b.key.trim()) {
       if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(b.key.trim())) return { error: 'المفتاح شكله مش صحيح (يبدا بـ sk-ant-)' };
       fs.writeFileSync(KF, b.key.trim(), { mode: 0o600 });
     }
     if (b.on === true) {
+      if (local(c)) { /* محلي: ما فيه إرسال خارجي، بس لازم النموذج يكون شغّال */ }
+      else {
       if (!key()) return { error: 'دخّل المفتاح الأول' };
       if (!b.approved) return { error: 'لازم تقر إن إدارة المستشفى موافقة' };
+      }
       c.on = true; c.approvedBy = me.name || me.username; c.approvedAt = Date.now();
     }
     if (b.on === false) c.on = false;
-    setS('ai', c); audit(me, 'ai-settings', 'ai', c.on ? 'مفعّل' : 'مطفي');
+    setS('ai', c); audit(me, 'ai-settings', 'ai', (c.on ? 'مفعّل ' : 'مطفي ') + (local(c) ? 'محلي' : 'Claude'));
     return info();
   }
 
@@ -83,7 +90,7 @@ module.exports = function ({ dir, HD, ACCESS, state, keysOf, audit, getS, setS }
 
   async function ask(me, b) {
     const c = cfg(), k = key();
-    if (!c.on || !k) return { status: 400, error: 'المساعد الذكي مش مفعّل' };
+    if (!c.on || (!local(c) && !k)) return { status: 400, error: 'المساعد الذكي مش مفعّل' };
     const q = String((b && b.question) || '').trim().slice(0, 2000), mrn = String((b && b.mrn) || '');
     if (!q) return { status: 400, error: 'اكتب سؤالك' };
     if (mrn && !clinical(me)) return { status: 403, error: 'حسابك ما يقدرش يرفق ملف مريض' };
@@ -93,6 +100,15 @@ module.exports = function ({ dir, HD, ACCESS, state, keysOf, audit, getS, setS }
     const { text, people } = context(me, mrn);
     const content = `<data>\n${scrub(text, people)}\n</data>\n\nالقسم: ${me.unit || ''}\nالسؤال: ${scrub(q, people)}`;
     audit(me, 'ai-ask', 'ai', mrn ? 'مع ملف مريض ' + mrn : 'بدون ملف مريض');
+    if (local(c)) {
+      try {
+        const rr = await fetch(LOCAL_URL + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(240000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: c.localModel, stream: false, keep_alive: '30m', options: { num_ctx: 8192, temperature: 0.3 }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content }] }) });
+        const jj = await rr.json();
+        if (!rr.ok) return { status: 502, error: jj && jj.error && /not found/i.test(jj.error) ? 'النموذج المحلي مش منزّل — شغّل: ollama pull ' + c.localModel : 'المساعد المحلي ردّ بخطأ' };
+        const ans = String((jj.message && jj.message.content) || '').trim();
+        return ans ? { answer: ans } : { status: 502, error: 'ما وصلش رد، جرّب مرة ثانية' };
+      } catch (e) { return { status: 502, error: 'المساعد المحلي مش شغّال — شغّل برنامج Ollama على الجهاز' }; }
+    }
     let r, j;
     try {
       r = await fetch(url(), {

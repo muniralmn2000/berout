@@ -34,7 +34,9 @@
   const TABBED = { 'finance.html': 'tr', 'director.html': 'dash', 'security.html': 'sec', 'support.html': 'it', 'lab.html': 'lab', 'medrec.html': 'rec' };
   function can(href) {
     const M = window.ME; if (!M) return true;
-    if (M.admin || (M.pages || []).includes('*')) return true;
+    if (M.admin) return true;
+    if (href === 'users.html') return false; // إدارة المستخدمين للحساب الأعلى بس
+    if ((M.pages || []).includes('*')) return true;
     let [f, q] = String(href).split('?'); f = f.replace(/^\//, '');
     let t = q && new URLSearchParams(q).get('t'); if (!t && TABBED[f]) t = TABBED[f];
     return M.pages.some(p => { let [pf, pq] = p.split('?'); let pt = pq && new URLSearchParams(pq).get('t'); if (!pt && TABBED[pf]) pt = TABBED[pf]; return pf === f && (!pt || pt === t); });
@@ -144,7 +146,7 @@
   const close = () => { const m = document.getElementById('modal'); if (m) m.classList.remove('open'); };
   // أول مرة البيانات تتجهز تتحفظ وحدها، باش كل الصفحات (والمساعد الذكي) يشوفوا نفس الأرقام
   // إعدادات الجهاز نفسه (أي سرير هذا التابلت، أي قسم هذي الممرضة) تبقى على الجهاز — والباقي كله في قاعدة البيانات المشتركة
-  const LOCAL_KEYS = ['hosp.fee.file', 'hosp.patient.seen', 'hosp.room.bed', 'hosp.nurse.ward', 'hosp.mar.me', 'hosp.nurse.pro', 'hosp.tele.doc', 'hosp.clinic.doc']; // إعدادات الجهاز نفسه (ما تتشاركش بين الأجهزة)
+  const LOCAL_KEYS = ['hosp.fee.file', 'hosp.patient.seen', 'hosp.room.bed', 'hosp.room.ctl', 'hosp.nurse.ward', 'hosp.mar.me', 'hosp.nurse.pro', 'hosp.tele.doc', 'hosp.clinic.doc']; // إعدادات الجهاز نفسه (ما تتشاركش بين الأجهزة)
   const shared = k => window.AB && !LOCAL_KEYS.includes(k) && !String(k).startsWith('hosp.dev.');
   // التشغيل الفعلي: القيم الافتراضية التجريبية ما ترجعش — السجلات تبدا فاضية، والمخزون والعدّادات صفر لين يتدخل الجرد الحقيقي
   const zero = v => Array.isArray(v) ? v.map(zero) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, zero(b)])) : typeof v === 'number' ? 0 : v;
@@ -383,7 +385,7 @@ if (!window.PWA && !document.querySelector('script[src$="pwa.js"]')) { const s =
       if (j.n > N && N >= 0 && j.last && !isOpen()) { window.UI && UI.toast('📨 ' + j.last.from_name + ': ' + String(j.last.text).slice(0, 60)); window.UI && UI.beep && UI.beep(880); }
       N = j.n; badge(N); if (isOpen()) { await load(); draw(); } } catch (e) {}
   }
-  function start() { if (timer) return; N = -1; poll().then(() => { if (N < 0) N = 0; }); timer = setInterval(poll, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }
+  function start() { if (timer) return; N = -1; poll().then(() => { if (N < 0) N = 0; }); timer = setInterval(poll, 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }
   async function load() { const r = await fetch('/api/dm'); if (r.ok) D = await r.json(); }
   async function open(w) { await load(); if (!D) return UI.toast('⚠ ما قدرناش نفتحوا المراسلات'); CH = w || null; UI.modal('messages-square', 't-accent', 'المراسلات الداخلية', 'بين أقسام المستشفى — كل قسم يشوف محادثاته بس', '<div id="dmPanel"></div>', window.PWA && PWA.push ? '<button class="btn" data-dmpush><i data-lucide="bell"></i>إشعارات على الجهاز هذا</button>' : ''); const b = document.getElementById('mbox'); if (b) b.style.maxWidth = '820px'; draw(); }
   function draw() {

@@ -57,7 +57,7 @@ const FULL = window.ME && (ME.admin || (ME.pages || []).includes('*')), HRV = FU
 const TY = { wait: ['hourglass', 'انتظار'], desk: ['armchair', 'مكتب'], forbidden: ['ban', 'ممنوعة'] };
 const ST = { ok: 'شغالة', warn: 'فيها مشكلة', down: 'متوقفة', never: 'ما اتصلتش', off: 'موقوفة' };
 const mins = s => s >= 60 ? Math.round(s / 60) + ' د' : s + ' ث';
-if (HRV) $('hbtn').innerHTML = '<a class="btn" href="report-day.html"><i data-lucide="file-text"></i>التقرير اليومي</a>' + (FULL ? '<a class="btn" href="cameras.html"><i data-lucide="settings"></i>الكاميرات</a>' : '');
+if (HRV) $('hbtn').innerHTML = '<a class="btn" href="report-day.html"><i data-lucide="file-text"></i>التقرير اليومي</a>' + (FULL ? '<a class="btn" href="phonecam.html"><i data-lucide="smartphone"></i>كاميرا التلفون</a><a class="btn" href="cameras.html"><i data-lucide="settings"></i>الكاميرات</a>' : '');
 let L = null, B = null;
 async function load() {
   try {
@@ -90,6 +90,9 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-ack]'); if (b) { await fetch('/api/mon/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: +b.dataset.ack }) }); load(); }
 });
 load(); setInterval(load, 10000);
+</script>
+<script src="js/camview.js"></script>
+<script>CamView.card(document.querySelector('header.ph'));
 </script>
 </body>
 </html>

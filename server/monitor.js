@@ -25,6 +25,7 @@ module.exports = function (ctx) {
   const zoneName = (cid, zid) => { const c = cfg().cameras.find(x => x.id === cid); const z = c && (c.zones || []).find(x => x.id === zid); return z ? z.name : zid; };
 
   /* ===== الحالة الحية لكل كاميرا (في الذاكرة) ===== */
+  const MANUAL = ['webcam', 'phone']; // كاميرات تتشغّل يدوي: ما فيش تنبيه «متوقفة» لما تكون مسكّرة
   const LIVE = {}; // cam -> { at, ok, err, fps, people, zones, lastFrame }
   const snapMeta = () => getS('monitor_snaps', {});
   const dayKey = t => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -77,10 +78,67 @@ module.exports = function (ctx) {
     const s = snapMeta(); s[cam] = { at: Date.now(), w: b.w, h: b.h }; setS('monitor_snaps', s); return { ok: true };
   }
 
+  /* ===== كاميرا التلفون (صفحة phonecam): آخر صورة في الذاكرة بس، ما تتحفظش ===== */
+  const PH = { seq: 0, raw: '', at: 0, view: '', vat: 0, people: 0, inZone: false };
+  const JPG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+  function phoneFrame(b) {
+    const s = String(b.jpeg || ''); if (s.length > 4e5 || !JPG.test(s)) return { error: 'صورة غير صالحة' };
+    const seq = +b.seq || 0; if (seq && seq < PH.seq && Date.now() - PH.at < 3000) return { ok: true }; // صورة قديمة وصلت متأخرة
+    PH.seq = seq; PH.raw = s; PH.at = Date.now();
+    const c = cfg();
+    if (!c.cameras.some(x => x.url === 'phone')) { // أول مرة: تنضاف كاميرا التلفون بخط ومنطقة ممنوعة (تتعدل من شاشة الكاميرات)
+      c.cameras.push({ id: 'phone', name: 'كاميرا التلفون', url: 'phone', place: 'other', enabled: true, fps: 2, snapReq: 0,
+        lines: [{ id: 'Lp', name: 'خط', a: [0.42, 0], b: [0.42, 1.2], flip: false }],
+        zones: [{ id: 'Zp', name: 'منطقة ممنوعة (يمين الصورة)', type: 'forbidden', poly: [[0.68, 0], [1, 0], [1, 1.2], [0.68, 1.2]], limitMin: null }] });
+      setS('monitor', c);
+    }
+    return { ok: true };
+  }
+  const phoneRaw = () => Date.now() - PH.at < 6000 ? { jpeg: PH.raw, at: PH.at } : { jpeg: '', at: PH.at };
+  function phoneAnnotated(b) { const s = String(b.jpeg || ''); if (s.length > 6e5 || !JPG.test(s)) return { error: 'صورة غير صالحة' }; PH.view = s; PH.vat = Date.now(); PH.people = b.people | 0; PH.inZone = !!b.inZone;
+    const nums = (a, n) => (Array.isArray(a) ? a : []).slice(0, 30).map(x => (Array.isArray(x) ? x : []).slice(0, n).map(Number));
+    PH.boxes = nums(b.boxes, 6); PH.lines = nums(b.lines, 4); PH.polys = (Array.isArray(b.polys) ? b.polys : []).slice(0, 10).map(p => nums(p, 2)); return { ok: true }; }
+  const phoneView = lite => { const now = Date.now(), fresh = now - PH.vat < 6000; const day = dayKey(now), n = db.prepare("SELECT COALESCE(SUM(inn),0) i, COALESCE(SUM(outn),0) o FROM mon_counts WHERE day=? AND cam='phone'").get(day), al = db.prepare("SELECT COUNT(*) n FROM mon_events WHERE cam='phone' AND at>=?").get(new Date(now).setHours(0, 0, 0, 0)).n;
+    return { jpeg: now - PH.at < 6000 && !lite ? PH.raw : '', inn: n.i, out: n.o, alerts: al, age: now - PH.vat, rawAge: now - PH.at, people: PH.people, inZone: PH.inZone, boxes: PH.boxes || [], lines: PH.lines || [], polys: PH.polys || [] }; };
+  /* خدمة ترحيل الفيديو (TURN من Cloudflare): لما التلفون والشاشة ما يقدروش يتصلوا ببعض مباشرة.
+     المفتاح في ملف داخل مجلد البيانات، وما يطلعش من السيرفر — المتصفح ياخذ بيانات دخول مؤقتة (24 ساعة) بس. */
+  const TURN_FILE = path.join(DATA, 'مفتاح-الترحيل.txt'), STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+  if (!fs.existsSync(TURN_FILE)) fs.writeFileSync(TURN_FILE, ['# مفتاح خدمة الترحيل من Cloudflare (باش فيديو كاميرا التلفون يمشي سلس من أي شبكة)',
+    '# من لوحة Cloudflare: Realtime ثم TURN Server ثم أنشئ مفتاح. انسخ القيمتين بعد علامة = واحفظ الملف.',
+    '# ما تبعتش القيمتين لأي حد.', 'KEY_ID=', 'API_TOKEN=', ''].join('\r\n'));
+  let turnCache = { key: '', at: 0, res: null };
+  async function ice() {
+    let txt = ''; try { txt = fs.readFileSync(TURN_FILE, 'utf8'); } catch (e) {}
+    const val = k => ((txt.match(new RegExp('^\\s*' + k + '[ \\t]*=[ \\t]*([\\w.-]+)', 'm')) || [])[1] || '');
+    const id = val('KEY_ID'), token = val('API_TOKEN'); if (!id || !token) return { iceServers: STUN, relay: false };
+    const key = id + ':' + token;
+    if (turnCache.key === key && Date.now() - turnCache.at < (turnCache.res.relay ? 6 * 36e5 : 30000)) return turnCache.res;
+    let res;
+    try {
+      const r = await fetch((process.env.TURN_API || 'https://rtc.live.cloudflare.com') + '/v1/turn/keys/' + encodeURIComponent(id) + '/credentials/generate-ice-servers',
+        { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }), signal: AbortSignal.timeout(8000) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !Array.isArray(j.iceServers)) res = { iceServers: STUN, relay: false, error: r.status === 401 || r.status === 403 || r.status === 404 ? 'مفتاح الترحيل غير صحيح' : 'خدمة الترحيل ما ردتش (' + r.status + ')' };
+      else res = { iceServers: j.iceServers, relay: true };
+    } catch (e) { res = { iceServers: STUN, relay: false, error: 'ما قدرناش نوصلوا لخدمة الترحيل' }; }
+    turnCache = { key, at: Date.now(), res }; return res;
+  }
+  /* تعارف الاتصال المباشر بين التلفون والشاشة (WebRTC) — عناوين اتصال بس، الفيديو ما يمرش من هنا */
+  const RTC = new Map();
+  const rtcClean = () => { for (const [k, v] of RTC) if (Date.now() - v.at > 20000) RTC.delete(k); };
+  function rtcPost(b, canAnswer, canOffer) {
+    rtcClean(); const id = String(b.id || ''); if (!/^v[a-z0-9]{4,12}$/.test(id)) return { error: 'طلب غير صالح' };
+    const sdp = s => typeof s === 'string' && s.startsWith('v=0') && s.length < 20000;
+    if (sdp(b.offer) && canOffer) { if (RTC.size >= 8) return { error: 'مشاهدين واجد' }; RTC.set(id, { offer: b.offer, answer: '', at: Date.now() }); return { ok: true }; }
+    if (sdp(b.answer) && canAnswer && RTC.has(id)) { RTC.get(id).answer = b.answer; return { ok: true }; }
+    return { error: 'طلب غير صالح' };
+  }
+  function rtcGet(id, canAnswer) { rtcClean(); if (id) return { answer: (RTC.get(id) || {}).answer || '' }; return { offers: canAnswer ? [...RTC].filter(([, v]) => !v.answer).map(([k, v]) => ({ id: k, offer: v.offer })) : [] }; }
+
   /* ===== نبضة الصحة: كاميرا وقفت أكثر من 5 دقايق ← تنبيه ===== */
   setInterval(() => {
     const c = cfg(), lim = (c.thresholds.downMin || 5) * 60000, now = Date.now();
-    for (const cam of c.cameras.filter(x => x.enabled !== false)) {
+    for (const cam of c.cameras.filter(x => x.enabled !== false && !MANUAL.includes(x.url))) {
       const L = LIVE[cam.id] || (LIVE[cam.id] = { since: now, at: 0, ok: false });
       // آخر مرة الكاميرا كانت شغالة صح (أو من وقت ما انضافت لو عمرها ما اشتغلت)
       if (!L.downAlerted && now - (L.lastOkAt || L.since) > lim) {
@@ -101,7 +159,7 @@ module.exports = function (ctx) {
     const totIn = counts.reduce((s, x) => s + x.i, 0), totOut = counts.reduce((s, x) => s + x.o, 0);
     return { now, totIn, totOut, inside: Math.max(0, totIn - totOut), hours,
       cameras: c.cameras.map(cam => { const L = LIVE[cam.id] || {}; const fresh = L.at && now - L.at < 60000; return { id: cam.id, name: cam.name, place: cam.place || '', enabled: cam.enabled !== false, demo: !cam.url || cam.url === 'demo',
-        status: cam.enabled === false ? 'off' : !L.at ? 'never' : fresh && L.ok ? 'ok' : L.downAlerted ? 'down' : 'warn', at: L.at || 0, fps: L.fps || 0, people: fresh ? L.people : 0, err: L.err || '',
+        status: cam.enabled === false || (MANUAL.includes(cam.url) && !fresh) ? 'off' : !L.at ? 'never' : fresh && L.ok ? 'ok' : L.downAlerted ? 'down' : 'warn', at: L.at || 0, fps: L.fps || 0, people: fresh ? L.people : 0, err: L.err || '',
         zones: (cam.zones || []).map(z => { const s = (L.zones || {})[z.id] || {}, th = c.thresholds, lim = (z.limitMin || th[z.type + 'Min'] || 15) * 60; let lvl = 'ok';
           if (z.type === 'wait') lvl = s.maxWait > lim ? 'bad' : s.maxWait > lim * 0.6 ? 'mid' : 'ok'; else if (z.type === 'desk') lvl = s.emptyFor > lim ? 'bad' : s.emptyFor > lim * 0.5 ? 'mid' : 'ok'; else if (z.type === 'forbidden') lvl = s.count > 0 ? 'bad' : 'ok';
           return { id: z.id, name: z.name, type: z.type, count: fresh ? s.count || 0 : 0, maxWait: s.maxWait || 0, emptyFor: s.emptyFor || 0, limit: lim, level: fresh ? lvl : 'off' }; }),
@@ -131,5 +189,5 @@ module.exports = function (ctx) {
     return { day: d, hours: db.prepare('SELECT hour, SUM(inn) i, SUM(outn) o FROM mon_counts WHERE day=? GROUP BY hour ORDER BY hour').all(d), zones: db.prepare('SELECT cam, zone, hour, maxWait, sumCount, n, emptyMax FROM mon_zones WHERE day=? ORDER BY hour').all(d).map(z => Object.assign(z, { camName: camName(z.cam), zoneName: zoneName(z.cam, z.zone) })),
       events: db.prepare("SELECT at, cam, zone, type, level, msg FROM mon_events WHERE at BETWEEN ? AND ? ORDER BY at").all(new Date(d + 'T00:00:00').getTime(), new Date(d + 'T23:59:59').getTime()).map(e => Object.assign(e, { camName: camName(e.cam) })) };
   }
-  return { serviceAuth, serviceConfig, ingest, snapshot, live, events, thumbPath, snapPath, ack, settings, save, telegram, day, cfg, LIVE };
+  return { serviceAuth, serviceConfig, ingest, snapshot, live, events, thumbPath, snapPath, ack, settings, save, telegram, day, cfg, LIVE, phoneFrame, phoneRaw, phoneAnnotated, phoneView, rtcPost, rtcGet, ice };
 };
