@@ -52,6 +52,7 @@
     ['devices.html', 'أعطال أجهزة طبية', 'cpu', d => N(d, 'faults', x => x.status === 'new' || x.status === 'working'), 1],
     ['complaints.html', 'شكاوي جديدة ما اتوزعتش', 'inbox', d => N(d, 'feedback', x => x.status === 'new')],
     ['quality.html', 'حوادث سلامة مرضى جديدة', 'shield-alert', d => N(d, 'incidents', x => x.status === 'new'), 1],
+    ['expiry.html', 'ثلاجات حرارتها برا المسموح', 'thermometer', d => window.AB && d.fridge ? AB.fridgeBad(d).length : 0, 1],
     ['infection.html', 'حالات عدوى مفتوحة', 'bug', d => N(d, 'hai', x => x.status === 'open'), 1],
     ['hr.html?t=lic', 'رخص مزاولة تنتهي خلال شهر أو منتهية', 'id-card', () => (window.HD && HD.STAFF || []).filter(s => s.lic && s.lic <= 1).length, 1],
     ['certs.html', 'إجازات مرضية طالعة اليوم', 'file-badge', d => N(d, 'medcerts', x => x.kind === 'sick' && !x.revoked && today(x.at))],

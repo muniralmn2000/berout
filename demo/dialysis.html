@@ -48,7 +48,7 @@
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
 let shift = AB.read().seeded === 'live' ? ((h => h < 12 ? 1 : h < 17 ? 2 : 3)(new Date().getHours())) : 2; // في العرض نبدوا بالوردية اللي فيها أجهزة شغالة
-const MACH = Array.from({ length: 8 }, (_, i) => 'HD-0' + (i + 1));
+const MACH = Array.from({ length: HD.PLACES.hd }, (_, i) => 'HD-' + String(i + 1).padStart(2, '0'));
 const jit = (s, k, a) => Math.round(s + Math.sin(Date.now() / 7000 + k) * a);
 function vit(s) { const [sy, di] = s.bp.split('/').map(Number), drop = s.alarm ? 38 : 0; return { sys: jit(sy - drop, s.preW, 4), dia: jit(di - drop / 2, s.uf, 3), hr: jit(78 + (s.alarm ? 22 : 0), s.preW, 3), qb: 300 + Math.round(s.uf * 10) }; }
 /* التشغيل الفعلي: ما فيش أجهزة غسيل مربوطة بالمنظومة — القياسات يسجلها التمريض، والجلسة 4 ساعات، والجلسات حسب اليوم.
@@ -87,7 +87,7 @@ function renderLive(d) {
   const S = todayS(d), on = S.filter(x => x.status === 'on'), done = S.filter(x => x.status === 'done');
   document.querySelectorAll('#sh button').forEach(b => b.classList.toggle('on', +b.dataset.s === shift));
   document.querySelector('.ph p').textContent = MACH.length + ' أجهزة • 3 ورديات — القياسات يسجلها التمريض، والجلسة تنحسب في فاتورة المريض عند الإنهاء';
-  UI.kpis($('kpis'), [['activity', 't-accent', 'جلسات اليوم', `${S.length}`, `${on.length} في الجلسة توا`], ['circle-check', 't-green', 'خلصت اليوم', done.length, 'انحسبت في الفواتير'], ['cpu', 't-blue', 'الأجهزة', MACH.length, 'HD-01 … HD-0' + MACH.length], ['banknote', 't-gold', 'دخل الوحدة اليوم', UI.money(done.reduce((t, x) => t + (+x.fee || 0), 0)), 'من الجلسات اللي خلصت']]);
+  UI.kpis($('kpis'), [['activity', 't-accent', 'جلسات اليوم', `${S.length}`, `${on.length} في الجلسة توا`], ['circle-check', 't-green', 'خلصت اليوم', done.length, 'انحسبت في الفواتير'], ['cpu', 't-blue', 'الأجهزة', MACH.length, MACH.length ? MACH[0] + ' … ' + MACH[MACH.length - 1] : '—'], ['banknote', 't-gold', 'دخل الوحدة اليوم', UI.money(done.reduce((t, x) => t + (+x.fee || 0), 0)), 'من الجلسات اللي خلصت']]);
   $('mx').innerHTML = MACH.map(m => cardLive(d, m)).join('');
   const all = d.dialysis, pts = [...new Set(all.map(x => x.mrn))];
   $('pts').innerHTML = pts.map(m => { const p = AB.person(d, m), L = all.filter(x => x.mrn === m), last = L.filter(x => x.status === 'done').sort((a, b) => (b.end || 0) - (a.end || 0))[0], cur = L.find(x => x.day === TODAY() || x.status === 'on');

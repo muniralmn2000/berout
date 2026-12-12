@@ -2,14 +2,15 @@
 /* القوائم الأساسية للمستشفى: أسعار التحاليل والأشعة، شركات التأمين، الأجهزة الطبية،
    الشركاء (مختبرات/صيدليات/مراكز)، باقات الفحص، ومقدّمي الرعاية المنزلية.
    تتخزن في meta 'catalog' وتنحقن في js/data.js لكل الشاشات (نفس فكرة الموظفين والأدوية). */
-module.exports = function ({ HD, meta, audit, kv }) {
-  const SECTIONS = ['prices', 'insurers', 'devices', 'partners', 'packages', 'carepros', 'wards', 'units', 'teams', 'tests'];
+module.exports = function ({ HD, meta, audit, kv, items }) {
+  const SECTIONS = ['prices', 'insurers', 'devices', 'partners', 'packages', 'carepros', 'wards', 'units', 'teams', 'tests', 'places', 'ors'];
   // الأقسام الأساسية مربوطة بشاشات (العناية، الحضانة…) — ما تنمسحش، تتقفل بعدد أسرّة 0
   const CORE_WARDS = (HD.WARDS || []).map(w => w.id), WARD0 = Object.fromEntries((HD.WARDS || []).map(w => [w.id, Object.assign({}, w)]));
   const COLORS = ['#0891b2', '#16a34a', '#9333ea', '#c2410c', '#0f766e', '#be123c', '#4f46e5', '#a16207'];
   const FLOORS = Object.keys(HD.FLOOR_N || {});
   const UKIND = ['ALS — عناية متقدمة', 'BLS — إسعاف أساسي', 'حضانة متنقلة — أطفال'];
   const TDOES = { visit: 'طبيب + ممرض', nurse: 'تمريض منزلي', lab: 'سحب عينات' };
+  const dayKey = t => { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
   const people = v => (Array.isArray(v) ? v : String(v == null ? '' : v).split(/[،,]/)).map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 6);
   const isCustomTest = id => /^x[lr]\d+$/.test(id || '');
   const get = () => { try { return JSON.parse(meta('catalog') || '{}') || {}; } catch (e) { return {}; } };
@@ -31,6 +32,12 @@ module.exports = function ({ HD, meta, audit, kv }) {
         seen.add(id); const d = WARD0[id] || {};
         out.push({ id, name, short: str(r.short, 20) || name.split(' ').pop(), floor: FLOORS.includes(r.floor) ? r.floor : (d.floor || FLOORS[1] || 'الدور الأول'), beds: Math.round(num(r.beds, 0, 300)), rate: num(r.rate, 0, 100000), c: d.c || COLORS[out.length % COLORS.length] }); }
       for (const id of CORE_WARDS) if (!seen.has(id)) out.push(Object.assign({}, WARD0[id], { beds: 0 })); // الأساسي ما يختفيش
+      return out; },
+    places: rows => { const v = id => Math.round(num(((rows || []).find(r => r.id === id) || {}).n, 0, 99)); return { er: v('er'), hd: v('hd') }; },
+    ors: rows => { const out = [], seen = new Set(); let n = 0;
+      for (const r of rows || []) { let id = String(r.id || ''); const name = str(r.name, 60); if (!id && !name) continue;
+        if (!/^OR-\d{1,2}$/.test(id) || seen.has(id)) { do { id = 'OR-' + (++n); } while (seen.has(id) || (rows || []).some(x => x.id === id)); }
+        seen.add(id); out.push({ id, name }); }
       return out; },
     units: rows => { const out = [], seen = new Set(); let n = 0; const A = HD.AREAS || [];
       for (const r of rows || []) { const plate = str(r.plate, 20); let id = String(r.id || ''); if (!id && !plate && !people(r.crew).length) continue; // صف جديد فاضي
@@ -62,6 +69,14 @@ module.exports = function ({ HD, meta, audit, kv }) {
     if (section === 'wards' && kv) { const B = kv('beds') || {}, keep = new Set(v.flatMap(w => Array.from({ length: w.beds }, (_, i) => w.id + '-' + (i + 1))));
       const busy = Object.keys(B).filter(b => B[b] && B[b].status === 'occ' && !keep.has(b));
       if (busy.length) return { error: 'ما ينفعش تنقّص الأسرّة — فيه مرضى منوّمين في: ' + busy.slice(0, 5).map(b => (HD.bedLabel ? HD.bedLabel(b) : b)).join('، ') + ' — خرّجهم أو انقلهم أول' }; }
+    if (section === 'places' && items) { // ما ننقّصوش مكان فيه مريض توّا
+      const no = x => +String(x || '').split('-')[1] || 0;
+      const er = items('er').filter(e => ['waiting', 'treating', 'obs', 'incoming'].includes(e.status) && Math.max(no(e.bed), no(e.bedReady)) > v.er), hd = items('dialysis').filter(s => no(s.machine) > v.hd && (s.status === 'on' || (s.status === 'sched' && s.day === dayKey(Date.now()))));
+      if (er.length) return { error: 'ما ينفعش تنقّص أسرّة الطوارئ — فيه مرضى على: ' + er.slice(0, 5).map(e => e.bed || e.bedReady).join('، ') };
+      if (hd.length) return { error: 'ما ينفعش تنقّص أجهزة الغسيل — فيه جلسات على: ' + hd.slice(0, 5).map(s => s.machine).join('، ') }; }
+    if (section === 'ors' && kv) { const ids = new Set(v.map(x => x.id)), t0 = new Date(), used = new Set();
+      for (let i = 0; i < 60; i++) { const t = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + i, 12); for (const o of kv('ls:hosp.or.' + dayKey(t)) || []) if (!o.off && (o.st == null || o.st < 4) && !ids.has(o.room)) used.add(o.room); }
+      if (used.size) return { error: 'ما ينفعش تحذف غرفة عمليات عليها عمليات مجدولة: ' + [...used].join('، ') }; }
     if (section === 'tests') { const gone = Object.assign({}, C.testsGone); (C.tests || []).filter(x => !v.some(y => y.id === x.id)).forEach(x => { gone[x.id] = { name: x.name, kind: x.kind }; }); v.forEach(x => delete gone[x.id]); C.testsGone = gone; if (C.prices) { v.forEach(x => { C.prices[x.id] = x.price; }); Object.keys(gone).forEach(id => delete C.prices[id]); } }
     C[section] = v; C._at = Object.assign({}, C._at, { [section]: Date.now() });
     meta('catalog', JSON.stringify(C)); apply(HD);
@@ -84,7 +99,7 @@ module.exports = function ({ HD, meta, audit, kv }) {
       (R.tests || []).forEach(t => (t.kind === 'rad' ? HD.RAD : HD.LAB).push(t.kind === 'rad' ? [t.id, t.name, t.price, t.mins] : [t.id, t.name, t.price, t.mins, t.ref || '—'])); HD.TEST_GONE = R.testsGone || {}; }
     if (R.prices) { (HD.LAB || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); (HD.RAD || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); (HD.SVC || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); }
     const sp = (a, b) => { if (a && b) a.splice(0, a.length, ...b); };
-    sp(HD.WARDS, R.wards); if (R.wards && HD.reRoom) HD.reRoom(); sp(HD.UNITS, R.units); sp(HD.HOME_TEAMS, R.teams);
+    sp(HD.WARDS, R.wards); if (R.wards && HD.reRoom) HD.reRoom(); sp(HD.ORS, R.ors); if (R.places) Object.assign(HD.PLACES, R.places); sp(HD.UNITS, R.units); sp(HD.HOME_TEAMS, R.teams);
     sp(HD.INSURERS, R.insurers); sp(HD.DEVICES, R.devices); sp(HD.PARTNERS, R.partners); sp(HD.PACKAGES, R.packages); sp(HD.CARE_PROS, R.carepros);
     HD.CATALOG_REAL = Object.keys(R).filter(k => k !== 'testsGone');
   };

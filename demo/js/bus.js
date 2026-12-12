@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const KEY = 'hosp.bus.v1';
-  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth', 'medcerts', 'surgreq', 'meetings', 'admreq', 'drugreq', 'rounds'];
+  const LISTS = ['bookings', 'sos', 'er', 'orders', 'rx', 'invoices', 'nurse', 'announce', 'events', 'notes', 'meals', 'visits', 'blood', 'tele', 'homecare', 'faults', 'feedback', 'incidents', 'checkups', 'dialysis', 'wa', 'care', 'fu', 'refs', 'assist', 'comp', 'refills', 'vax', 'ws', 'mar', 'pt', 'approvals', 'corr', 'posts', 'gate', 'visitors', 'tix', 'payv', 'je', 'bank', 'diffs', 'reqs', 'pos2', 'arch', 'contr', 'hai', 'adm', 'claims', 'preauth', 'medcerts', 'surgreq', 'meetings', 'admreq', 'drugreq', 'rounds', 'hhaud', 'fridge'];
   let mem = null;
   const norm = d => {
     d = d && typeof d === 'object' ? d : {};
@@ -374,7 +374,7 @@
     }
     if (to === 'arrived') {
       st.x = HD.HOSP_POS[0]; st.y = HD.HOSP_POS[1]; st.status = 'free'; st.mission = null; s.arrived = now; s.leg = null;
-      const e = d.er.find(x => x.sos === s.id); if (e) { e.arrivedAt = now; if (e.bedReady) { e.bed = e.bedReady; e.status = 'treating'; } else e.status = 'waiting'; }
+      const e = d.er.find(x => x.sos === s.id); if (e) { e.arrivedAt = now; if (e.bedReady) { e.bed = e.bedReady; e.status = 'treating'; e.takenAt = now; } else e.status = 'waiting'; }
       log(d, 'hospital', `${s.name} وصل الطوارئ بالسيارة ${s.unit}`, 'sos');
     }
     if (to === 'cancel') { st.status = 'free'; st.mission = null; s.leg = null; }
@@ -639,8 +639,23 @@
   }
 
   /* ===== العلاج الطبيعي: جلسات وتذكير قبل وبعد ===== */
+  /* مؤشرات الجودة محسوبة من شغل المستشفى (من وقت a لوقت b). null = ما فيش بيانات كافية */
+  function qErWait(d, a, b) { const L = d.er.filter(e => e.takenAt >= a && e.takenAt < b); return L.length ? Math.round(L.reduce((s, e) => s + Math.max(0, e.takenAt - (e.arrivedAt || e.at)), 0) / L.length / 6e4) : null; }
+  function qLab(d, a, b) { const L = d.orders.filter(o => o.kind === 'lab' && o.ready >= a && o.ready < b); return L.length ? Math.round(L.reduce((s, o) => s + (o.ready - o.at), 0) / L.length / 6e4) : null; }
+  function qHand(d, a, b, dept) { const L = d.hhaud.filter(x => x.at >= a && x.at < b && (!dept || x.dept === dept)), n = L.reduce((s, x) => s + x.opp, 0); return n ? Math.round(L.reduce((s, x) => s + x.ok, 0) / n * 100) : null; }
+  function bedDays(d, a, b) { return d.adm.reduce((s, x) => s + Math.max(0, Math.min(x.out || Date.now(), b) - Math.max(x.at, a)), 0) / 864e5; }
+  function qHai(d, a, b) { const days = bedDays(d, a, b); return days >= 30 ? +(d.hai.filter(h => h.at >= a && h.at < b).length / days * 1000).toFixed(1) : null; } // أقل من 30 يوم تنويم: الرقم يكون مضلل
+  function qReadm(d, a, b) { const L = d.adm.filter(x => x.status === 'discharged' && x.out >= a && x.out < b && !/وفا/.test(x.outcome || '')); return L.length ? +(L.filter(x => d.adm.some(y => y.id !== x.id && y.mrn === x.mrn && y.at >= x.out && y.at - x.out < 30 * 864e5)).length / L.length * 100).toFixed(1) : null; }
+  // آخر 6 شهور — الشهور اللي فيها بيانات بس
+  function qMonths(fn) { const n = new Date(), out = []; for (let i = 5; i >= 0; i--) { const a = new Date(n.getFullYear(), n.getMonth() - i, 1), v = fn(a.getTime(), new Date(n.getFullYear(), n.getMonth() - i + 1, 1).getTime()); if (v != null) out.push([a.toLocaleDateString('ar-LY-u-nu-latn', { month: 'long' }), v]); } return out; }
+  const last30 = () => [Date.now() - 30 * 864e5, Date.now() + 1e3];
+  // الثلاجات: [الرمز، الاسم، أقل حرارة، أعلى حرارة] — القراءة يسجلها الموظف
+  const FRIDGES = [['vax', 'ثلاجة التطعيمات', 2, 8], ['blood', 'ثلاجة بنك الدم', 2, 6], ['pharm', 'ثلاجة الصيدلية', 2, 8], ['plasma', 'فريزر البلازما', -40, -25], ['store', 'غرفة تخزين الأدوية', 15, 25]];
+  function fridgeLast(d, id) { return d.fridge.filter(x => x.f === id).sort((a, b) => b.at - a.at)[0] || null; }
+  function fridgeBad(d) { return FRIDGES.filter(([id, , lo, hi]) => { const r = fridgeLast(d, id); return r && (r.t < lo || r.t > hi); }); }
+
   function ptSession(d, o) {
-    const p = person(d, o.mrn), x = { id: uid('PT'), no: nextNo(d.pt, 'PT-', 300), mrn: o.mrn, plan: o.plan, where: o.where || 'clinic', ther: o.ther || 'أخصائي مراد', at: o.at, n: o.n || 1, of: o.of || 10, status: o.status || 'sched', painB: o.painB, painA: o.painA, rom: o.rom };
+    const p = person(d, o.mrn), x = { id: uid('PT'), no: nextNo(d.pt, 'PT-', 300), mrn: o.mrn, plan: o.plan, where: o.where || 'clinic', ther: o.ther || (d.seeded === 'live' ? 'قسم العلاج الطبيعي' : 'أخصائي مراد'), at: o.at, n: o.n || 1, of: o.of || 10, status: o.status || 'sched', painB: o.painB, painA: o.painA, rom: o.rom };
     d.pt.push(x); return x;
   }
 
@@ -910,7 +925,7 @@
 
   // أرقام العرض التجريبي: في التشغيل الفعلي (seeded = live) تصير صفر، والشاشات تعرض الأرقام الحقيقية بس
   const pad0 = n => (read().seeded === 'live' ? 0 : n);
-  window.AB = { finDayOf, finToday, chargeDrugReq, visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
+  window.AB = { qErWait, qLab, qHand, qHai, qReadm, qMonths, bedDays, last30, FRIDGES, fridgeLast, fridgeBad, finDayOf, finToday, chargeDrugReq, visitQR, findVisit, visitPaid, callVisit, docFor, allPatients, newMrn, nextNo, invNo, pay, payRequest, discharge, transfer, admFor, hist, need, patientHistory, isHot, adopt, pad: pad0, geoSet, geoHtml, mapsUrl, haversine, KEY, read, update, on, emit, log, uid, fmt, ago, todayKey, dayName, dateLabel, patName, person, charge, invTotal, invSplit, book, ticket, checkin, callNext, order, result, prescribe, sos, dispatch, advance, nearestUnit, unitPos, legPos, etaMin, tick, live, SOS_ST, admit, nurseCall, raise, CODES, seed, bloodReq, feedback, FB_SLA, fault, incident, tele, homeReq, homeAdvance, dialysisStart, dialysisEnd, HD_DUR, wa, waTick, careBook, careAdvance, punch, SHIFT_START, FU_TPL, analyze, fuPlan, fuSend, fuReply, refer, refAdvance, ASSIST, assist, companion, refill, refillAdvance, VAX, vaccinate, EDU, eduMark, eduReady, giveDose, ptSession, jentry };
   seed();
   addEventListener('DOMContentLoaded', () => renderAlert(read()));
   if (document.readyState !== 'loading') renderAlert(read());

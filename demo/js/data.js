@@ -98,6 +98,9 @@
   ].map(([name, form, price, stock, min, exp]) => ({ name, form, price, stock, min, exp }));
 
   /* الأسرّة والأقسام الداخلية */
+  /* أماكن بعدد ثابت تتعدل من شاشة القوائم: أسرّة الطوارئ، أجهزة الغسيل، غرف العمليات */
+  const PLACES = { er: 12, hd: 8 };
+  const ORS = [{ id: 'OR-1', name: 'جراحة عامة' }, { id: 'OR-2', name: 'عظام' }, { id: 'OR-3', name: 'نساء وولادة' }, { id: 'OR-4', name: 'قسطرة القلب' }];
   const WARDS = [
     { id: 'icu', name: 'العناية المركزة', short: 'ICU', floor: 'الدور الأول', beds: 8, rate: 1500, c: '#dc2626' },
     { id: 'ccu', name: 'عناية القلب', short: 'CCU', floor: 'الدور الأول', beds: 6, rate: 1400, c: '#ea580c' },
@@ -257,5 +260,5 @@
   window.HOSP = HOSP;
   const SVC = [['S-ER', 'كشف طوارئ', 50], ['S-BLOOD', 'وحدة دم (سعر الوحدة)', 150], ['S-HD', 'جلسة غسيل كلى', 450]]; // أسعار الخدمات — تتعدل من شاشة الأسعار
   const svc = id => +((SVC.find(x => x[0] === id) || [])[2] || 0);
-  window.HD = { SVC, svc, reRoom, FLOOR_N, roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
+  window.HD = { PLACES, ORS, SVC, svc, reRoom, FLOOR_N, roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
 })();

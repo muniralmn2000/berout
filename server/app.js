@@ -424,7 +424,7 @@ if (process.env.PUBLIC_URL && /^https:\/\//.test(process.env.PUBLIC_URL) && meta
 const NTF = require('./notify.js')({ db, PUSH, HD: HDATA, itemOf: (c, id) => itemOf(c, id), kv: k => kvOf(k) });
 /* المراسلات الداخلية بين الأقسام */
 const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
-const CAT = require('./catalog.js')({ HD: HDATA, meta, kv: kvOf, audit: (u, a, c, r) => audit(u, a, c, r) });
+const CAT = require('./catalog.js')({ HD: HDATA, meta, kv: kvOf, items: c => db.prepare('SELECT v FROM items WHERE coll=?').all(c).map(r => JSON.parse(r.v)), audit: (u, a, c, r) => audit(u, a, c, r) });
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
 const ROOM = require('./rooms.js')({ db, kv: k => kvOf(k), HD: HDATA });
