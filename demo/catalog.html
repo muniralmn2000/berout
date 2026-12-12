@@ -28,7 +28,7 @@
 <div class="shell">
   <aside class="side" id="side"></aside>
   <main class="page" style="max-width:1200px">
-    <header class="ph"><div><h1>القوائم الأساسية</h1><p>بيانات المستشفى الحقيقية اللي تعتمد عليها كل الشاشات: الأسعار، شركات التأمين، الأجهزة، الشركاء، الباقات</p></div>
+    <header class="ph"><div><h1>القوائم الأساسية</h1><p>بيانات المستشفى الحقيقية اللي تعتمد عليها كل الشاشات: الأقسام والأسرّة، التحاليل والأشعة وأسعارها، شركات التأمين، الأجهزة، الإسعاف والرعاية المنزلية، الشركاء، الباقات</p></div>
       <div class="end"><button class="btn primary" id="save"><i data-lucide="save"></i>احفظ القسم هذا</button></div></header>
     <div class="seg" id="tab" style="margin-bottom:14px;flex-wrap:wrap"></div>
     <section class="card"><div class="card-h"><h3 id="ttl"></h3><span id="stt"></span></div><div class="card-b">
@@ -45,7 +45,22 @@ const esc = UI.esc;
 let INFO = null, tab = new URLSearchParams(location.search).get('t') || 'prices', ROWS = [];
 const PT = Object.entries(HD.PTYPE).map(([k, v]) => [k, v[0]]);
 const TESTS = () => HD.LAB.map(x => [x[0], x[1]]).concat(HD.RAD.map(x => [x[0], x[1]]));
+const CORE = ['icu', 'ccu', 'med', 'surg', 'obg', 'ped', 'nicu', 'vip'];
+const FLOORS = Object.keys(HD.FLOOR_N || {}).map(x => [x, x]);
+const CUSTOM = id => /^x[lr]\d+$/.test(id);
 const S = {
+  wards: { ic: 'bed-double', name: 'الأقسام الداخلية والأسرّة', hint: 'كل قسم تنويم: عدد الأسرّة (كل سرير غرفة) وسعر الليلة. أرقام الغرف تتحسب وحدها من الدور. الأقسام الأساسية ما تنمسحش — لو القسم مش موجود عندكم خلّي أسرّته 0. ما ينفعش تنقّص أسرّة فيها مرضى منوّمين. ⚠ تغيير عدد الأسرّة يعاود ترقيم الغرف اللي بعدها في نفس الدور — ظبطوا الأعداد قبل ما تبدوا الشغل الفعلي.',
+    cols: [['name', 'القسم', 'text'], ['short', 'الاختصار (يطلع على الشاشات)', 'text'], ['floor', 'الدور', 'sel', FLOORS], ['beds', 'عدد الأسرّة', 'num'], ['rate', 'سعر الليلة (د.ل)', 'num']],
+    nodel: r => CORE.includes(r.id), rows: () => HD.WARDS.map(x => Object.assign({}, x)), blank: { name: '', short: '', floor: 'الدور الأول', beds: 4, rate: 300 } },
+  tests: { ic: 'flask-conical', name: 'تحاليل وأشعة إضافية', hint: 'لو عندكم تحليل أو أشعة مش في القائمة الأساسية أضيفوها هنا — تطلع للطبيب في الطلبات وفي المختبر والأشعة. أسعار القائمة الأساسية تتعدل من تبويب الأسعار.',
+    cols: [['kind', 'النوع', 'sel', [['lab', 'تحليل'], ['rad', 'أشعة']]], ['name', 'الاسم', 'text'], ['price', 'السعر (د.ل)', 'num'], ['mins', 'المدة (دقيقة)', 'num'], ['ref', 'المعدل الطبيعي (للتحاليل)', 'text']],
+    rows: () => HD.LAB.filter(x => CUSTOM(x[0])).map(x => ({ id: x[0], kind: 'lab', name: x[1], price: x[2], mins: x[3], ref: x[4] === '—' ? '' : x[4] })).concat(HD.RAD.filter(x => CUSTOM(x[0])).map(x => ({ id: x[0], kind: 'rad', name: x[1], price: x[2], mins: x[3], ref: '' }))), blank: { kind: 'lab', name: '', price: 0, mins: 30, ref: '' } },
+  units: { ic: 'ambulance', name: 'سيارات الإسعاف', hint: 'كل سيارة إسعاف: اللوحة والنوع ونقطة التمركز والطاقم (افصل الأسماء بفاصلة). تطلع في مركز الإسعاف وتطبيق المسعف.',
+    cols: [['id', 'الرمز', 'ro'], ['plate', 'اللوحة', 'text'], ['kind', 'النوع', 'sel', ['ALS — عناية متقدمة', 'BLS — إسعاف أساسي', 'حضانة متنقلة — أطفال'].map(x => [x, x])], ['base', 'نقطة التمركز', 'sel', [['', 'المستشفى']].concat(HD.AREAS.map(a => [a[0], a[0]]))], ['crew', 'الطاقم', 'text']],
+    rows: () => HD.UNITS.map(x => ({ id: x.id, plate: x.plate === '—' ? '' : x.plate, kind: x.kind, base: x.area || (HD.AREAS.find(a => ('نقطة ' + a[0]) === x.base) || [''])[0], crew: (x.crew || []).join('، ') })), blank: { id: '', plate: '', kind: 'BLS — إسعاف أساسي', base: '', crew: '' } },
+  teams: { ic: 'house-plus', name: 'فرق الرعاية المنزلية', hint: 'الفرق اللي تطلع للبيوت: نوع الزيارة اللي ياخذها الفريق، الطاقم (افصل بفاصلة)، ولوحة السيارة. الطلب الجديد يروح أوتوماتيك لأول فريق فاضي من نفس النوع.',
+    cols: [['id', 'الرمز', 'ro'], ['name', 'اسم الفريق', 'text'], ['does', 'يطلع لـ', 'sel', [['visit', 'زيارة طبيب'], ['nurse', 'تمريض منزلي'], ['lab', 'سحب عينات']]], ['crew', 'الطاقم', 'text'], ['car', 'لوحة السيارة', 'text']],
+    rows: () => HD.HOME_TEAMS.map(x => ({ id: x.id, name: x.name, does: x.does || ({ H1: 'visit', H2: 'nurse', H3: 'lab' })[x.id] || 'visit', crew: (x.crew || []).join('، '), car: x.car === '—' ? '' : x.car })), blank: { id: '', name: '', does: 'visit', crew: '', car: '' } },
   prices: { ic: 'banknote', name: 'أسعار التحاليل والأشعة والخدمات', hint: 'السعر اللي ينزل على فاتورة المريض لما الطبيب يطلب الفحص (بالدينار). اتركه زي ما هو لو صحيح.', fixed: true,
     cols: [['name', 'الفحص', 'ro'], ['kind', 'النوع', 'ro'], ['ref', 'الطبيعي', 'ro'], ['price', 'السعر (د.ل)', 'num']],
     rows: () => HD.LAB.map(x => ({ id: x[0], name: x[1], kind: 'تحليل', ref: x[4] || '', price: x[2] })).concat(HD.RAD.map(x => ({ id: x[0], name: x[1], kind: 'أشعة', ref: '', price: x[2] })), (HD.SVC || []).map(x => ({ id: x[0], name: x[1], kind: 'خدمة', ref: '', price: x[2] }))) },
@@ -77,7 +92,7 @@ function render() {
   $('tab').innerHTML = Object.entries(S).map(([k, v]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}"><i data-lucide="${v.ic}" class="sm"></i>${v.name.split(':')[0]}</button>`).join('');
   $('ttl').innerHTML = `<i data-lucide="${s.ic}"></i>${s.name}`; $('hint').textContent = s.hint;
   $('stt').innerHTML = sec && sec.real ? `<span class="st ok"><i data-lucide="circle-check" class="sm"></i>الحقيقية — آخر حفظ ${sec.at ? AB.ago(sec.at) : ''}</span>` : '<span class="st todo"><i data-lucide="triangle-alert" class="sm"></i>لسه القائمة التجريبية — عدّلها واحفظ</span>';
-  $('tb').innerHTML = `<tr>${s.cols.map(c => `<th>${c[1]}</th>`).join('')}${s.fixed ? '' : '<th></th>'}</tr>` + ROWS.map((r, i) => `<tr>${s.cols.map(c => cell(c, r, i)).join('')}${s.fixed ? '' : `<td><button class="btn sm icon x" data-del="${i}" title="احذف"><i data-lucide="trash-2"></i></button></td>`}</tr>`).join('');
+  $('tb').innerHTML = `<tr>${s.cols.map(c => `<th>${c[1]}</th>`).join('')}${s.fixed ? '' : '<th></th>'}</tr>` + ROWS.map((r, i) => `<tr>${s.cols.map(c => cell(c, r, i)).join('')}${s.fixed ? '' : s.nodel && s.nodel(r) ? '<td><span class="muted" style="font-size:12px">أساسي</span></td>' : `<td><button class="btn sm icon x" data-del="${i}" title="احذف"><i data-lucide="trash-2"></i></button></td>`}</tr>`).join('');
   $('foot').innerHTML = (s.fixed ? '' : '<button class="btn" id="add"><i data-lucide="plus"></i>أضف صف</button>') + (!s.fixed && ROWS.length ? '<button class="btn" id="clr"><i data-lucide="eraser"></i>فضّي القائمة (نبدا من الصفر)</button>' : '');
   UI.icons(); }
 function readRows() { document.querySelectorAll('#tb [data-k]').forEach(el => { const r = ROWS[+el.dataset.i]; if (!r) return; const k = el.dataset.k; r[k] = el.type === 'checkbox' ? el.checked : el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value; }); }

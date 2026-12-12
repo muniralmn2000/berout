@@ -86,7 +86,7 @@
     ['cxr', 'أشعة صدر', 60, 20], ['us', 'سونار بطن وحوض', 120, 30], ['echo', 'إيكو القلب', 200, 40], ['ct', 'أشعة مقطعية', 450, 45],
     ['mri', 'رنين مغناطيسي', 650, 60], ['mammo', 'ماموغرام', 250, 30], ['xbone', 'أشعة عظام', 50, 15], ['dexa', 'كثافة العظام', 180, 25],
   ];
-  const test = id => { const l = LAB.find(x => x[0] === id); if (l) return { id, kind: 'lab', name: l[1], price: l[2], mins: l[3], ref: l[4] }; const r = RAD.find(x => x[0] === id); return r ? { id, kind: 'rad', name: r[1], price: r[2], mins: r[3] } : null; };
+  const test = id => { const g = (window.HD && HD.TEST_GONE || {})[id]; if (g) return { id, kind: g.kind, name: g.name, price: 0, mins: 0, ref: '' }; const l = LAB.find(x => x[0] === id); if (l) return { id, kind: 'lab', name: l[1], price: l[2], mins: l[3], ref: l[4] }; const r = RAD.find(x => x[0] === id); return r ? { id, kind: 'rad', name: r[1], price: r[2], mins: r[3] } : null; };
 
   /* الأدوية: [الاسم، الشكل، السعر، المخزون، الحد الأدنى، أشهر لانتهاء الصلاحية] */
   const DRUGS = [
@@ -110,8 +110,10 @@
   ];
   const bedIds = () => WARDS.flatMap(w => Array.from({ length: w.beds }, (_, i) => `${w.id}-${i + 1}`));
   // رقم الغرفة: رقم الدور + تسلسل (ICU غرف 101–108، عناية القلب 109–114، الباطنة 201–216…) — كل غرفة سرير واحد
-  const FLOOR_N = { 'الدور الأول': 1, 'الدور الثاني': 2, 'الدور الثالث': 3, 'الدور الرابع': 4, 'الدور الخامس': 5 };
-  const ROOM_NO = (() => { const m = {}, c = {}; WARDS.forEach(w => { const fl = FLOOR_N[w.floor] || 9; for (let i = 1; i <= w.beds; i++) { c[fl] = (c[fl] || 0) + 1; m[`${w.id}-${i}`] = fl * 100 + c[fl]; } }); return m; })();
+  const FLOOR_N = { 'الدور الأرضي': 0, 'الدور الأول': 1, 'الدور الثاني': 2, 'الدور الثالث': 3, 'الدور الرابع': 4, 'الدور الخامس': 5, 'الدور السادس': 6, 'الدور السابع': 7, 'الدور الثامن': 8 };
+  let ROOM_NO = {}; // يتعاود حسابه لو المستشفى عدّل الأقسام والأسرّة من شاشة القوائم
+  const reRoom = () => { ROOM_NO = (() => { const m = {}, c = {}; WARDS.forEach(w => { const fl = FLOOR_N[w.floor] || 9; for (let i = 1; i <= w.beds; i++) { c[fl] = (c[fl] || 0) + 1; m[`${w.id}-${i}`] = fl * 100 + c[fl]; } }); return m; })(); };
+  reRoom();
   const roomNo = id => ROOM_NO[id] || id;
   const bedLabel = id => { const [w] = id.split('-'); const W = WARDS.find(x => x.id === w); return W ? `${W.short} • غرفة ${roomNo(id)}` : id; };
 
@@ -146,9 +148,9 @@
 
   /* فرق الرعاية المنزلية */
   const HOME_TEAMS = [
-    { id: 'H1', name: 'فريق 1', crew: ['د. سلمى', 'ممرض خالد'], kind: 'طبيب + ممرض', car: '7-2201', x: 450, y: 265 },
-    { id: 'H2', name: 'فريق 2', crew: ['ممرضة أسماء'], kind: 'تمريض منزلي', car: '7-2202', x: 450, y: 265 },
-    { id: 'H3', name: 'فريق 3', crew: ['فني مختبر عماد'], kind: 'سحب عينات', car: '7-2203', x: 450, y: 265 },
+    { id: 'H1', name: 'فريق 1', crew: ['د. سلمى', 'ممرض خالد'], does: 'visit', kind: 'طبيب + ممرض', car: '7-2201', x: 450, y: 265 },
+    { id: 'H2', name: 'فريق 2', crew: ['ممرضة أسماء'], does: 'nurse', kind: 'تمريض منزلي', car: '7-2202', x: 450, y: 265 },
+    { id: 'H3', name: 'فريق 3', crew: ['فني مختبر عماد'], does: 'lab', kind: 'سحب عينات', car: '7-2203', x: 450, y: 265 },
   ];
   const HOME_SVC = { visit: ['زيارة طبيب للبيت', 150, 'stethoscope'], nurse: ['ممرض للبيت (غيار، حقن، محلول)', 80, 'syringe'], lab: ['سحب دم بالبيت', 25, 'test-tube'], elder: ['متابعة كبار السن', 120, 'heart-handshake'] };
 
@@ -255,5 +257,5 @@
   window.HOSP = HOSP;
   const SVC = [['S-ER', 'كشف طوارئ', 50], ['S-BLOOD', 'وحدة دم (سعر الوحدة)', 150], ['S-HD', 'جلسة غسيل كلى', 450]]; // أسعار الخدمات — تتعدل من شاشة الأسعار
   const svc = id => +((SVC.find(x => x[0] === id) || [])[2] || 0);
-  window.HD = { SVC, svc, roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
+  window.HD = { SVC, svc, reRoom, FLOOR_N, roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
 })();

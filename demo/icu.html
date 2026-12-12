@@ -41,7 +41,7 @@ body{background:#060d1c}
 <script>
 const $ = id => document.getElementById(id);
 UI.sidebar($('side'));
-const BEDS = Array.from({ length: 8 }, (_, i) => 'icu-' + (i + 1));
+const BEDS = HD.bedIds().filter(b => b.startsWith('icu-')); // العدد من شاشة القوائم الأساسية
 const base = i => ({ hr: 78 + i * 6, sys: 118 + (i % 3) * 9, dia: 72 + i % 4 * 3, spo2: 97 - (i % 4), rr: 16 + i % 5, t: 36.8 + (i % 3) * .3 });
 let tick = 0;
 function vit(i) { const b = base(i), s = Math.sin(Date.now() / 1800 + i), crit = i === 1; return { hr: Math.round(b.hr + s * 3 + (crit ? 42 : 0)), sys: Math.round(b.sys + s * 2 - (crit ? 30 : 0)), dia: Math.round(b.dia + s - (crit ? 14 : 0)), spo2: Math.round(b.spo2 - (crit ? 9 : 0) + (s > .8 ? 1 : 0)), rr: b.rr + (crit ? 10 : 0), t: (b.t + (crit ? 1.4 : 0)).toFixed(1) }; }
@@ -68,7 +68,7 @@ function renderLive(d) {
 function render() {
   if (LIVE()) return renderLive(AB.read());
   const d = AB.read(), occ = BEDS.filter(b => d.beds[b] && d.beds[b].status === 'occ');
-  UI.kpis($('kpis'), [['bed', 't-red', 'الأسرّة المشغولة', occ.length + '<small>/ 8</small>', 'العناية الفائقة العامة'], ['siren', 't-amber', 'إنذارات نشطة', occ.includes('icu-2') ? 1 : 0, 'تبلّغ الطبيب المناوب'], ['wind', 't-blue', 'على التنفس الصناعي', 3, 'VEN-03، VEN-04 + جهاز احتياطي'], ['user-round', 't-green', 'التمريض', '1 : 2', 'ممرضة لكل سريرين']]);
+  UI.kpis($('kpis'), [['bed', 't-red', 'الأسرّة المشغولة', occ.length + '<small>/ ' + BEDS.length + '</small>', 'العناية الفائقة العامة'], ['siren', 't-amber', 'إنذارات نشطة', occ.includes('icu-2') ? 1 : 0, 'تبلّغ الطبيب المناوب'], ['wind', 't-blue', 'على التنفس الصناعي', 3, 'VEN-03، VEN-04 + جهاز احتياطي'], ['user-round', 't-green', 'التمريض', '1 : 2', 'ممرضة لكل سريرين']]);
   $('mons').innerHTML = BEDS.map((b, i) => { const x = d.beds[b]; if (!x || x.status !== 'occ') return `<div class="mon"><div class="h"><b>ICU-${i + 1}</b><span style="margin-inline-start:auto;color:#475569">${x && x.status === 'clean' ? 'يتنظف' : 'فاضي'}</span></div><div class="empty-b">— لا يوجد مريض —</div></div>`;
     const p = AB.person(d, x.mrn), v = vit(i), crit = i === 1;
     return `<div class="mon ${crit ? 'al' : ''}"><div class="h"><b>ICU-${i + 1}</b><span style="color:#94a3b8">${UI.esc(p.name)} • ${UI.esc(x.dx || '')}</span>${crit ? '<span class="chip red" style="margin-inline-start:auto">إنذار</span>' : ''}</div><canvas data-ecg="${i}"></canvas><div class="vv"><div>HR نبض<b class="${crit ? 'r' : 'g'}" data-v="hr${i}">${v.hr}</b></div><div>SpO₂<b class="${v.spo2 < 92 ? 'r' : 'c'}" data-v="sp${i}">${v.spo2}%</b></div><div>ضغط<b class="${crit ? 'r' : 'w'}" data-v="bp${i}">${v.sys}/${v.dia}</b></div><div>حرارة • تنفس<b class="y">${v.t}° • ${v.rr}</b></div></div>${crit ? `<button class="btn sm danger on" data-call="${b}"><i data-lucide="phone-call" class="sm"></i>نادي الطبيب المناوب</button>` : `<div style="font-size:11.5px;color:#64748b">${HD.doc(x.doctor).name} • نقاط الخطورة SOFA: ${3 + i % 4}</div>`}</div>`; }).join('');

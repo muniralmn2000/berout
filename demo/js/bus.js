@@ -167,8 +167,10 @@
   async function patientHistory(mrn) { if (!SERVER || !mrn) return; await hist({ c: PAT_COLLS.join(','), mrns: [mrn], mrn: 1, limit: 2000, soft: 1 }); emit(); }
   /* التشغيل الفعلي: سيارات الإسعاف وفرق الرعاية المنزلية من غير أسماء طواقم ولا لوحات مصطنعة (الطاقم يتحدد في الوردية) */
   let liveFixed = false;
-  function liveFix(d) { if (liveFixed || !d || d.seeded !== 'live' || !window.HD) return d; liveFixed = true;
-    (HD.UNITS || []).forEach(u => { u.crew = []; u.plate = '—'; }); (HD.HOME_TEAMS || []).forEach(t => { t.crew = []; t.car = '—'; }); return d; }
+  function liveFix(d) { if (liveFixed || !d || d.seeded !== 'live' || !window.HD) return d; liveFixed = true; const R = HD.CATALOG_REAL || []; // لو المستشفى دخّل سياراته وفرقه من شاشة القوائم تقعد زي ما هي
+    if (!R.includes('units')) (HD.UNITS || []).forEach(u => { u.crew = []; u.plate = '—'; }); if (!R.includes('teams')) (HD.HOME_TEAMS || []).forEach(t => { t.crew = []; t.car = '—'; }); return d; }
+  // حالة السيارة: لو سيارة جديدة انضافت من شاشة القوائم وما عندهاش حالة لسه، تبدا من نقطة تمركزها وجاهزة
+  function uSt(d, id) { d.units = d.units || {}; const U = HD.UNITS.find(u => u.id === id) || { x: HD.HOSP_POS[0], y: HD.HOSP_POS[1] }; return d.units[id] || (d.units[id] = { status: 'free', x: U.x, y: U.y, mission: null }); }
   function read() { return liveFix(SERVER ? structuredClone(mem) : (() => { try { return norm(JSON.parse(localStorage.getItem(KEY))); } catch { return mem; } })()); }
   function write(d, opt) {
     // على السيرفر ما فيش أي قص: كل فاتورة وقيد وحجز يبقى محفوظ (القص القديم كان يمسح أقدم السجلات من قاعدة البيانات)
@@ -317,7 +319,7 @@
   const DUR = { go: 50e3, scene: 35e3, back: 50e3, auto: 20e3, accept: 6e3 };  // العرض مسرّع: دقايق حقيقية تطلع ثواني
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   function legPos(l, t = Date.now()) { if (!l) return null; const p = Math.min(1, Math.max(0, (t - l.t0) / l.dur)); const e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; return { x: l.fx + (l.tx - l.fx) * e, y: l.fy + (l.ty - l.fy) * e, p }; }
-  function unitPos(d, id) { const u = d.units[id] || {}; const s = u.mission && d.sos.find(x => x.id === u.mission); if (s && s.leg && (s.status === 'enroute' || s.status === 'transport')) return legPos(s.leg); return { x: u.x, y: u.y, p: 0 }; }
+  function unitPos(d, id) { const u = uSt(d, id); const s = u.mission && d.sos.find(x => x.id === u.mission); if (s && s.leg && (s.status === 'enroute' || s.status === 'transport')) return legPos(s.leg); return { x: u.x, y: u.y, p: 0 }; }
   function etaMin(s) { if (!s.leg) return null; const lp = legPos(s.leg); return Math.max(1, Math.round((1 - lp.p) * s.leg.mins)); }
   /* موقع المريض الحقيقي (GPS من موبايله): يتحسب بعده الحقيقي عن المستشفى، ويتحط على الخريطة بالاتجاه والمسافة */
   const PX_KM = 45; // بكسل على الخريطة لكل كيلومتر
@@ -350,17 +352,17 @@
     log(d, 'siren', `${s.kind === 'sos' ? 'زر طوارئ' : 'طلب إسعاف'} من ${s.name} — ${s.area}: ${s.reason}`, 'sos');
     return s;
   }
-  function nearestUnit(d, s) { return HD.UNITS.filter(u => (d.units[u.id] || {}).status !== 'busy').map(u => ({ u, km: dist([d.units[u.id].x, d.units[u.id].y], [s.x, s.y]) })).sort((a, b) => a.km - b.km)[0]; }
+  function nearestUnit(d, s) { return HD.UNITS.filter(u => (d.units[u.id] || {}).status !== 'busy').map(u => ({ u, km: dist([uSt(d, u.id).x, uSt(d, u.id).y], [s.x, s.y]) })).sort((a, b) => a.km - b.km)[0]; }
   function dispatch(d, sosId, unitId, auto) {
     const s = d.sos.find(x => x.id === sosId); if (!s || s.status !== 'new') return;
     const n = unitId ? { u: HD.UNITS.find(u => u.id === unitId) } : nearestUnit(d, s); if (!n) return;
-    const st = d.units[n.u.id]; st.status = 'busy'; st.mission = s.id;
+    const st = uSt(d, n.u.id); st.status = 'busy'; st.mission = s.id;
     s.unit = n.u.id; s.status = 'assigned'; s.assigned = Date.now(); s.auto = !!auto;
     log(d, 'ambulance', `${auto ? 'إرسال آلي' : 'مركز الإسعاف'}: السيارة ${n.u.id} (${n.u.plate}) طالعة لـ ${s.name} — ${s.area}`, 'sos');
   }
   function advance(d, sosId, to, extra) {
     const s = d.sos.find(x => x.id === sosId); if (!s) return;
-    const st = d.units[s.unit] || {}, now = Date.now();
+    const st = s.unit ? uSt(d, s.unit) : {}, now = Date.now();
     if (to === 'enroute') { const m = Math.max(3, Math.round(dist([st.x, st.y], [s.x, s.y]) / SPEED + 2)); s.leg = { fx: st.x, fy: st.y, tx: s.x, ty: s.y, t0: now, dur: DUR.go, mins: m }; s.enroute = now; }
     if (to === 'onscene') { st.x = s.x; st.y = s.y; s.onscene = now; s.leg = null; }
     if (to === 'transport') {
@@ -390,7 +392,7 @@
     if (!work.length && !hw.length && !dw.length && !cw.length) return;
     update(x => {
       hw.forEach(w => { const h = x.homecare.find(y => y.id === w.id); if (!h) return;
-        if (h.status === 'new') { const busy = x.homecare.filter(y => ['enroute', 'onsite'].includes(y.status)).map(y => y.team); const T = HD.HOME_TEAMS.find(t => t.id === (h.kind === 'lab' ? 'H3' : h.kind === 'nurse' ? 'H2' : 'H1') && !busy.includes(t.id)) || HD.HOME_TEAMS.find(t => !busy.includes(t.id)); if (T) homeAdvance(x, h.id, 'enroute', T.id); }
+        if (h.status === 'new') { const busy = x.homecare.filter(y => ['enroute', 'onsite'].includes(y.status)).map(y => y.team); const T = HD.HOME_TEAMS.find(t => (t.does || { H1: 'visit', H2: 'nurse', H3: 'lab' }[t.id]) === (h.kind === 'lab' ? 'lab' : h.kind === 'nurse' ? 'nurse' : 'visit') && !busy.includes(t.id)) || HD.HOME_TEAMS.find(t => !busy.includes(t.id)); if (T) homeAdvance(x, h.id, 'enroute', T.id); }
         else if (h.status === 'enroute') homeAdvance(x, h.id, 'onsite'); else homeAdvance(x, h.id, 'done'); });
       cw.forEach(w => careAdvance(x, w.id, 'atdoor'));
       dw.forEach(w => { const s = x.dialysis.find(y => y.id === w.id); if (s && s.status === 'on') dialysisEnd(x, s); });

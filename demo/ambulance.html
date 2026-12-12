@@ -38,6 +38,8 @@
 const $ = id => document.getElementById(id);
 let unit = UI.load('hosp.amb.unit', 'A3'), triage = 2, dx = '';
 function render() {
+  if (!HD.UNITS.length) { $('main').innerHTML = '<div class="m-card" style="margin:40px 16px;padding:20px;text-align:center">ما فيش سيارات إسعاف مسجلة — الإدارة تضيفها من شاشة «القوائم الأساسية»</div>'; return; }
+  if (!HD.UNITS.some(u => u.id === unit)) unit = HD.UNITS[0].id; // السيارة المحفوظة انحذفت من القائمة
   const d = AB.read(), U = HD.UNITS.find(u => u.id === unit), st = d.units[unit] || {}, s = st.mission && d.sos.find(x => x.id === st.mission);
   const head = `<div class="top"><span class="id">${unit}</span><div><select id="usel">${HD.UNITS.map(u => `<option value="${u.id}" ${u.id === unit ? 'selected' : ''}>سيارة ${u.id} — ${u.plate}</option>`).join('')}</select><small>${U.crew.length ? U.crew.join(' • ') + ' • ' : ''}${U.kind}</small></div></div>`;
   if (!s) { $('main').innerHTML = head + `<div class="state" style="background:linear-gradient(135deg,#047857,#059669)"><span style="display:flex;gap:10px;align-items:center"><i data-lucide="circle-check"></i><b>متاحين — في انتظار مهمة</b></span><small>أول ما يجي بلاغ قريب منكم يطلع هنا بصوت تنبيه</small></div>
@@ -62,7 +64,7 @@ document.addEventListener('change', e => { if (e.target.id === 'usel') { unit = 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-go],[data-tri]'); if (!t) return;
   if (t.dataset.tri) { triage = +t.dataset.tri; document.querySelectorAll('[data-tri]').forEach(b => b.classList.toggle('on', b === t)); return; }
-  const to = t.dataset.go, d0 = AB.read(), id = d0.units[unit].mission;
+  const to = t.dataset.go, d0 = AB.read(), id = (d0.units[unit] || {}).mission;
   let extra;
   if (to === 'transport') extra = { triage, dx: $('vdx').value, vitals: { hr: +$('vhr').value, bp: $('vbp').value, spo2: +$('vsp').value, temp: +$('vt').value, rr: +$('vrr').value, gcs: +$('vg').value } };
   AB.update(d => AB.advance(d, id, to, extra));

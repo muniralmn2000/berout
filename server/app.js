@@ -424,7 +424,7 @@ if (process.env.PUBLIC_URL && /^https:\/\//.test(process.env.PUBLIC_URL) && meta
 const NTF = require('./notify.js')({ db, PUSH, HD: HDATA, itemOf: (c, id) => itemOf(c, id), kv: k => kvOf(k) });
 /* المراسلات الداخلية بين الأقسام */
 const DM = require('./dm.js')({ db, audit: (u, a, c, r) => audit(u, a, c, r) });
-const CAT = require('./catalog.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r) });
+const CAT = require('./catalog.js')({ HD: HDATA, meta, kv: kvOf, audit: (u, a, c, r) => audit(u, a, c, r) });
 const DRG = require('./drugs.js')({ HD: HDATA, meta, audit: (u, a, c, r) => audit(u, a, c, r), serverOps, getKv: k => { const r = db.prepare('SELECT v FROM kv WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; } });
 /* دخول المريض لتطبيقه (رقم الملف + رمز) — يشوف ملفه هو وعيلته بس */
 const ROOM = require('./rooms.js')({ db, kv: k => kvOf(k), HD: HDATA });
@@ -439,11 +439,14 @@ function ensureRoomAccounts() {
   const made = [];
   for (const b of (HDATA.bedIds ? HDATA.bedIds() : [])) {
     const no = HDATA.roomNo(b), un = 'room-' + no;
-    if (db.prepare('SELECT 1 FROM users WHERE username=?').get(un)) { db.prepare("UPDATE users SET pages=?, home='room.html', room_bed=? WHERE username=? AND unit='rooms'").run('["room.html"]', b, un); continue; }
+    if (db.prepare('SELECT 1 FROM users WHERE username=?').get(un)) { db.prepare("UPDATE users SET active=1 WHERE username=? AND unit='rooms' AND room_bed='off'").run(un); db.prepare("UPDATE users SET pages=?, home='room.html', room_bed=? WHERE username=? AND unit='rooms'").run('["room.html"]', b, un); continue; }
     const pw = genPw(), salt = crypto.randomBytes(16).toString('hex'), W = (HDATA.WARDS || []).find(w => b.startsWith(w.id + '-'));
     ins.run(un, 'غرفة ' + no + (W ? ' — ' + W.name : ''), '["room.html"]', salt, hashPw(pw, salt), Date.now(), b);
     made.push([un, pw, no, W ? W.name : '']);
   }
+  // غرفة ما عادش موجودة (عدد الأسرّة تنقّص): حسابها يتقفل
+  const nos = new Set((HDATA.bedIds ? HDATA.bedIds() : []).map(b => 'room-' + HDATA.roomNo(b)));
+  if (nos.size) for (const u of db.prepare("SELECT id, username FROM users WHERE unit='rooms' AND room_bed IS NOT NULL AND room_bed!='off'").all()) if (!nos.has(u.username)) { db.prepare("UPDATE users SET active=0, room_bed='off' WHERE id=?").run(u.id); db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); }
   if (made.length) {
     const f = path.join(process.env.DATA_DIR ? DATA : ROOT, 'حسابات-الغرف.txt');
     const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : String.fromCharCode(0xfeff) + 'حسابات تابلتات الغرف — كل غرفة بحسابها، وتشوف غرفتها بس' + NL + 'سجّل الدخول على التابلت بالحساب، وهو يفتح شاشة الغرفة مباشرة. احتفظ بالملف في مكان آمن.' + NL;
@@ -765,7 +768,7 @@ const handler = async (req, res) => {
       const sub = p.slice(13);
       if (!(me.admin || isMgr(me) || canPage(me, 'catalog.html'))) return send(res, 403, { error: 'للإدارة بس' });
       if (sub === 'get') return send(res, 200, CAT.info());
-      if (sub === 'save' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'ما فيش صفوف' }); const r = CAT.save(String(b.section || ''), b.rows.slice(0, 2000), me); return send(res, r.error ? 400 : 200, r); }
+      if (sub === 'save' && req.method === 'POST') { const b = await body(req); if (!Array.isArray(b.rows)) return send(res, 400, { error: 'ما فيش صفوف' }); const r = CAT.save(String(b.section || ''), b.rows.slice(0, 2000), me); if (!r.error && b.section === 'wards') { ensureRoomAccounts(); setTimeout(() => broadcast({ ver: VER, reload: true }), 1500); } return send(res, r.error ? 400 : 200, r); }
       if (sub === 'reset' && req.method === 'POST') { const b = await body(req); if (liveNow()) return send(res, 400, { error: 'المنظومة في التشغيل الفعلي — ما ترجعش للقوائم التجريبية' }); return send(res, 200, CAT.reset(String(b.section || ''), me)); }
       return send(res, 404, { error: 'مش موجود' });
     }
