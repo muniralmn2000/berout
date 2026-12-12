@@ -48,6 +48,12 @@ const CAT = { drug: ['الأدوية', 'pill', 't-green'], blood: ['بنك ال�
 function items() {
   let S; try { S = UI.load('hosp.pharm.stock', null); } catch (e) {} S = S || HD.DRUGS;
   const L = [];
+  if (AB.read().seeded === 'live') { // الحقيقي بس: الأدوية اللي لها تاريخ صلاحية من الجرد، والأجهزة، ورخص الموظفين
+    S.filter(x => x.expDate).forEach((x, i) => L.push({ id: 'd' + i + x.name, n: x.name + (x.batch ? ' — ' + x.batch : ''), c: 'drug', where: 'الصيدلية والمخزن', q: ((+x.stock || 0) + (+x.store || 0)) + ' ' + (x.form || ''), left: Math.round((Date.parse(x.expDate) - Date.now()) / D), val: (+x.price || 0) * ((+x.stock || 0) + (+x.store || 0)) }));
+    (HD.CATALOG_REAL || []).includes('devices') && HD.DEVICES.forEach((x, i) => { const l = x.every - x.last; if (l < 60) L.push({ id: 'dv' + i, n: 'صيانة / معايرة ' + x.name + ' (' + x.id + ')', c: 'dev', where: x.dept, q: '1 جهاز', left: l, val: 0 }); });
+    HD.STAFF.filter(x => x.lic && x.lic <= 4).forEach((x, i) => L.push({ id: 'l' + i, n: 'رخصة مزاولة — ' + x.name, c: 'lic', where: x.dept, q: '—', left: x.lic * 30 - 10, val: 0 }));
+    return L.filter(x => !DONE[x.id]).sort((a, b) => a.left - b.left);
+  }
   S.forEach((x, i) => L.push({ id: 'd' + i, n: x.name, c: 'drug', where: 'الصيدلية الرئيسية', q: x.stock + ' ' + x.form, left: x.exp * 30 - 20 + (i * 7) % 15, val: x.price * x.stock }));
   [['RBC — O+ (BB-24137)', 1], ['صفائح A+ (BB-24174)', 2], ['RBC — B+ (BB-24211)', 3], ['بلازما O- (BB-24248)', 3], ['RBC — A- (BB-24301)', 12]].forEach(([n, l], i) => L.push({ id: 'b' + i, n, c: 'blood', where: 'ثلاجة بنك الدم', q: '1 كيس', left: l, val: 150 }));
   [['كاشف TSH — Cobas', 9, 'جهاز Cobas e411', '2 علبة'], ['كاشف السكر التراكمي', 21, 'المختبر', '4 علب'], ['محلول معايرة CBC', -2, 'جهاز Sysmex', '1 علبة'], ['شرائح البول', 45, 'المختبر', '6 علب'], ['كاشف Troponin', 60, 'المختبر', '3 علب']].forEach(([n, l, w, q], i) => L.push({ id: 'r' + i, n, c: 'reag', where: w, q, left: l, val: 400 }));
@@ -63,6 +69,7 @@ const FR = [['ثلاجة التطعيمات', 2, 8, 4.6, 'syringe'], ['ثلاج�
 let power = null;
 function temps() { return FR.map(([n, lo, hi, base, ic], i) => { let t = base + Math.sin(Date.now() / 9000 + i) * .35; if (power && i < 3) t += Math.min(9, (Date.now() - power) / 1300); return { n, lo, hi, t: +t.toFixed(1), ic, bad: t < lo || t > hi }; }); }
 function drawFR() {
+  if (AB.read().seeded === 'live') { $('fr').innerHTML = '<div class="card" style="grid-column:1/-1;padding:12px 14px;font-size:13px" ><i data-lucide="thermometer" class="sm"></i> حرارة الثلاجات: ما فيش حساسات مربوطة بالمنظومة لسه — الحرارة تتقاس وتتسجل في دفتر كل ثلاجة.</div>'; return UI.icons(); }
   const T = temps();
   $('fr').innerHTML = T.map(x => `<div class="fz ${x.bad ? 'al' : ''}"><div style="display:flex;gap:8px;align-items:center"><span class="ico ${x.bad ? 't-red' : 't-blue'}"><i data-lucide="${x.ic}" class="sm"></i></span><b style="font-size:13px">${x.n}</b></div><span class="t" style="color:${x.bad ? 'var(--red)' : 'var(--text)'}">${x.t}°</span><small>المسموح ${x.lo}° — ${x.hi}° • ${x.bad ? 'إنذار! المسؤول تبلّغ' : 'مستقر • حساس كل دقيقة'}</small></div>`).join('');
   UI.icons();
@@ -70,7 +77,7 @@ function drawFR() {
 }
 function render() {
   const L = items(), W = L.filter(x => x.left <= win && (cat === 'all' || x.c === cat));
-  UI.kpis($('kpis'), [['calendar-x', 't-red', 'منتهي الصلاحية', L.filter(x => x.left < 0).length, 'لازم يتسحب اليوم'], ['clock-alert', 't-amber', 'ينتهي خلال 30 يوم', L.filter(x => x.left >= 0 && x.left <= 30).length, 'استعمل أول أو رجّع للمورد'], ['calendar-clock', 't-blue', 'خلال 90 يوم', L.filter(x => x.left > 30 && x.left <= 90).length, 'في خطة الاستهلاك'], ['banknote', 't-green', 'قيمة معرضة للهدر', UI.money(L.filter(x => x.left <= 30).reduce((s, x) => s + x.val, 0)), 'وفّرنا 14,200 د.ل هذا العام']]);
+  UI.kpis($('kpis'), [['calendar-x', 't-red', 'منتهي الصلاحية', L.filter(x => x.left < 0).length, 'لازم يتسحب اليوم'], ['clock-alert', 't-amber', 'ينتهي خلال 30 يوم', L.filter(x => x.left >= 0 && x.left <= 30).length, 'استعمل أول أو رجّع للمورد'], ['calendar-clock', 't-blue', 'خلال 90 يوم', L.filter(x => x.left > 30 && x.left <= 90).length, 'في خطة الاستهلاك'], ['banknote', 't-green', 'قيمة معرضة للهدر', UI.money(L.filter(x => x.left <= 30).reduce((s, x) => s + x.val, 0)), AB.read().seeded === 'live' ? 'قيمة اللي ينتهي خلال 30 يوم' : 'وفّرنا 14,200 د.ل هذا العام']]);
   $('cats').innerHTML = `<button data-c="all" class="${cat === 'all' ? 'on' : ''}">الكل <em>${L.filter(x => x.left <= win).length}</em></button>` + Object.entries(CAT).map(([k, [n, ic]]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}"><i data-lucide="${ic}" class="sm"></i>${n} <em>${L.filter(x => x.c === k && x.left <= win).length}</em></button>`).join('');
   $('tb').innerHTML = W.map(x => { const C = CAT[x.c], exp = new Date(now + x.left * D); return `<tr><td><b style="font-weight:600">${x.n}</b></td><td><span class="chip">${C[0]}</span></td><td class="muted">${x.where}</td><td>${x.q}</td><td>${exp.getDate()}/${exp.getMonth() + 1}/${exp.getFullYear()}</td><td>${x.left < 0 ? `<span class="chip red">منتهي من ${-x.left} يوم</span>` : x.left <= 7 ? `<span class="chip red">${x.left} أيام</span>` : x.left <= 30 ? `<span class="chip amber">${x.left} يوم</span>` : `<span class="chip">${x.left} يوم</span>`}</td><td>${x.c === 'lic' || x.c === 'dev' || x.c === 'safe' ? `<button class="btn sm" data-do="${x.id}:renew">${x.c === 'lic' ? 'ذكّر بالتجديد' : x.c === 'dev' ? 'احجز معايرة' : 'جدول الصيانة'}</button>` : x.left < 0 ? `<button class="btn sm danger" data-do="${x.id}:waste">إتلاف بمحضر</button>` : `<button class="btn sm" data-do="${x.id}:first">استعمل أول</button> <button class="btn sm" data-do="${x.id}:ret">رجّع للمورد</button>`}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty"><i data-lucide="circle-check"></i>ما فيش حاجة تنتهي في المدة هذي</div></td></tr>';
   drawFR();

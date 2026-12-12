@@ -43,7 +43,7 @@ let tab = 'in', sel = 'G9002';
 const D = 864e5, NURSE = AB.read().seeded === 'live' ? [...new Set([(window.ME && ME.name) || '', ...HD.STAFF.filter(s => s.role === 'nurse').map(s => s.name)].filter(Boolean))] : ['ممرضة سلوى', 'ممرضة هاجر', 'ممرضة إيمان'];
 const KIDS = ['G9002', 'G9003', 'G9004', 'G9005', '100612', '100492'];
 // في التشغيل الفعلي: الأطفال المسجلين حقيقياً (بتاريخ ميلاد) واللي عندهم تطعيمات — مش القائمة التجريبية
-const kids = d => d.seeded === 'live' ? [...new Set([...Object.keys(d.guests || {}).filter(m => (d.guests[m] || {}).born), ...d.vax.map(x => x.mrn)])] : KIDS;
+const kids = d => d.seeded === 'live' ? [...new Set([...Object.keys(d.guests || {}).filter(m => { const b = Date.parse((d.guests[m] || {}).born); return b && Date.now() - b < 18 * 365.25 * 864e5; }), ...d.vax.map(x => x.mrn)])] : KIDS;
 const born = (d, m) => ((d.guests || {})[m] || {}).born || Date.now() - (AB.person(d, m).age || 0) * 365 * D;
 const ageTxt = days => days < 31 ? `${Math.floor(days)} يوم` : days < 365 ? `${Math.floor(days / 30)} شهور` : `${Math.floor(days / 365)} سنة${days % 365 > 60 ? ' و' + Math.floor(days % 365 / 30) + ' شهور' : ''}`;
 function sched(d, m) { const b = born(d, m), age = (Date.now() - b) / D, got = d.vax.filter(x => x.mrn === m); return AB.VAX.map(v => { const g = got.find(x => x.vac === v.id), due = b + v.day * D; return { v, g, due, st: g ? 'done' : v.day <= age - 14 ? 'late' : v.day <= age + 3 ? 'due' : 'next' }; }); }
@@ -52,7 +52,7 @@ const TRAV = [['الحمى الشوكية ACWY', 'الحج والعمرة — إ
 function render() {
   const d = AB.read(), S = kids(d).map(m => ({ m, s: sched(d, m) })), late = S.filter(x => x.s.some(y => y.st === 'late')), due = S.filter(x => x.s.some(y => y.st === 'due'));
   document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-  UI.kpis($('kpis'), [['syringe', 't-blue', 'جرعات هذا الشهر', d.vax.filter(x => Date.now() - x.at < 30 * D).length + AB.pad(412), 'داخل وخارج المستشفى'], ['calendar-check', 't-green', 'مستحقة هذا الأسبوع', due.length + AB.pad(23), 'الأهل وصلهم تذكير'], ['calendar-x', 't-red', 'متأخرة', late.length + AB.pad(4), 'رسالة متابعة أوتوماتيك'], ['thermometer', 't-accent', 'ثلاجة التطعيمات', '4.6°', 'ضمن 2–8° • مراقبة لحظية']]);
+  UI.kpis($('kpis'), [['syringe', 't-blue', 'جرعات هذا الشهر', d.vax.filter(x => Date.now() - x.at < 30 * D).length + AB.pad(412), 'داخل وخارج المستشفى'], ['calendar-check', 't-green', 'مستحقة هذا الأسبوع', due.length + AB.pad(23), 'الأهل وصلهم تذكير'], ['calendar-x', 't-red', 'متأخرة', late.length + AB.pad(4), 'رسالة متابعة أوتوماتيك'], ['thermometer', 't-accent', 'ثلاجة التطعيمات', d.seeded === 'live' ? '—' : '4.6°', d.seeded === 'live' ? 'ما فيش حساس حرارة مربوط' : 'ضمن 2–8° • مراقبة لحظية']]);
   if (tab === 'in' && !S.length) { $('body').innerHTML = '<div class="card"><div class="card-h"><h3><i data-lucide="baby"></i>الأطفال</h3><button class="btn sm end" id="addk"><i data-lucide="plus"></i>طفل جديد</button></div><div class="card-b muted" style="padding:30px;text-align:center">ما فيش أطفال مسجلين لسه — اضغط «طفل جديد» وسجّل تاريخ الميلاد، وجدول التطعيمات يتحسب وحده.</div></div>'; return UI.icons(); }
   if (tab === 'in') {
     const k = S.find(x => x.m === sel) || S[0], p = AB.person(d, k.m), age = (Date.now() - born(d, k.m)) / D;

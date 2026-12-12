@@ -69,7 +69,7 @@ function render() {
   const d = AB.read(), today = d.sos.filter(s => AB.todayKey(s.at) === AB.todayKey());
   const act = today.filter(s => ACT.includes(s.status)), free = HD.UNITS.filter(u => (d.units[u.id] || {}).status !== 'busy');
   const done = today.filter(s => s.status === 'arrived'), resp = done.filter(s => s.onscene).map(s => (s.onscene - s.at) / 60000);
-  UI.kpis($('kpis'), [['siren', 't-red', 'بلاغات نشطة', act.length, `${act.filter(s => s.status === 'new').length} تنتظر سيارة`], ['ambulance', 't-green', 'سيارات متاحة', `${free.length}<small>/ ${HD.UNITS.length}</small>`, 'جاهزة للانطلاق'], ['timer', 't-amber', 'متوسط زمن الوصول', '7.4<small>دقيقة</small>', 'الهدف أقل من 10'], ['circle-check', 't-blue', 'مهام اليوم', today.length + AB.pad(11), `${done.length + AB.pad(11)} وصلت الطوارئ`]]);
+  UI.kpis($('kpis'), [['siren', 't-red', 'بلاغات نشطة', act.length, `${act.filter(s => s.status === 'new').length} تنتظر سيارة`], ['ambulance', 't-green', 'سيارات متاحة', `${free.length}<small>/ ${HD.UNITS.length}</small>`, 'جاهزة للانطلاق'], ['timer', 't-amber', 'متوسط زمن الوصول', (() => { if (AB.read().seeded !== 'live') return '7.4<small>دقيقة</small>'; const A = AB.read().sos.filter(s => s.arrived && s.at); return A.length ? (A.reduce((t, s) => t + (s.arrived - s.at), 0) / A.length / 6e4).toFixed(1) + '<small>دقيقة</small>' : '—'; })(), 'من البلاغ للوصول — الهدف أقل من 10'], ['circle-check', 't-blue', 'مهام اليوم', today.length + AB.pad(11), `${done.length + AB.pad(11)} وصلت الطوارئ`]]);
   const L = (flt === 'act' ? act : today).slice().sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.at - a.at);
   if (!sel && L.length) sel = L[0].id;
   $('calls').innerHTML = L.map(s => { const st = AB.SOS_ST[s.status], eta = AB.etaMin(s);
@@ -78,7 +78,7 @@ function render() {
       ${s.status === 'new' ? `<div style="display:flex;gap:6px"><button class="btn sm primary" data-send="${s.id}"><i data-lucide="send"></i>أرسل أقرب سيارة</button><small style="align-self:center">إرسال آلي بعد ${Math.max(0, 20 - Math.round((Date.now() - s.at) / 1000))} ث</small></div>` : ''}</div>`; }).join('') || '<div class="empty"><i data-lucide="shield-check"></i>ما فيش بلاغات نشطة</div>';
   const busyN = HD.UNITS.length - free.length; $('um').textContent = `${free.length} متاحة • ${busyN} في مهمة`;
   $('units').innerHTML = HD.UNITS.map(u => { const st = d.units[u.id] || {}, m = st.mission && d.sos.find(s => s.id === st.mission);
-    return `<div class="unit"><span class="id ${st.status === 'busy' ? 't-amber' : 't-green'}">${u.id}</span><div><b>${u.plate} • ${u.kind.split('—')[0]}</b><small>${m ? AB.SOS_ST[m.status][0] + ' — ' + m.area : 'متاحة — ' + u.base}</small></div><small style="margin-inline-start:auto">${u.crew[0].split(' ')[1]}</small></div>`; }).join('');
+    return `<div class="unit"><span class="id ${st.status === 'busy' ? 't-amber' : 't-green'}">${u.id}</span><div><b>${u.plate} • ${u.kind.split('—')[0]}</b><small>${m ? AB.SOS_ST[m.status][0] + ' — ' + m.area : 'متاحة — ' + u.base}</small></div><small style="margin-inline-start:auto">${u.crew.length ? u.crew[0].split(' ')[1] : ''}</small></div>`; }).join('');
   detail(d); drawMap(d); UI.icons();
   const nn = d.sos.filter(s => s.status === 'new').length; if (nn > lastNew) UI.beep(740); lastNew = nn;
 }

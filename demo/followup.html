@@ -68,7 +68,7 @@ function render() {
   const d = AB.read(), F = d.fu.slice().sort((a, b) => ({ high: 0, med: 1, low: 2 })[a.risk] - ({ high: 0, med: 1, low: 2 })[b.risk]);
   if (!sel || !F.find(f => f.id === sel)) sel = (F[0] || {}).id;
   const sent = F.reduce((s, f) => s + f.steps.filter(x => x.status === 'sent').length, 0), rep = F.reduce((s, f) => s + f.steps.filter(x => x.reply).length, 0);
-  UI.kpis($('kpis'), [['bot', 't-violet', 'مرضى تحت المتابعة', F.length + AB.pad(128), 'كسور، عمليات، ولادة، قلب، سكري'], ['message-circle', 't-green', 'نسبة الرد', Math.round(rep / Math.max(1, sent) * 100) + '%', `${sent + 940} رسالة هذا الشهر`], ['triangle-alert', 't-red', 'تنبيهات للأطباء', F.filter(f => f.risk === 'high').length, 'اكتشاف مبكر قبل ما الحالة تسوء'], ['calendar-check', 't-accent', 'الالتزام بالمراجعة', '96%', 'كان 71% قبل التذكيرات']]);
+  UI.kpis($('kpis'), [['bot', 't-violet', 'مرضى تحت المتابعة', F.length + AB.pad(128), 'كسور، عمليات، ولادة، قلب، سكري'], ['message-circle', 't-green', 'نسبة الرد', Math.round(rep / Math.max(1, sent) * 100) + '%', `${sent + AB.pad(940)} رسالة هذا الشهر`], ['triangle-alert', 't-red', 'تنبيهات للأطباء', F.filter(f => f.risk === 'high').length, 'اكتشاف مبكر قبل ما الحالة تسوء'], ['calendar-check', 't-accent', 'الالتزام بالمراجعة', d.seeded === 'live' ? (F.filter(f => f.appt < Date.now()).length ? Math.round(F.filter(f => f.appt < Date.now() && (d.bookings.find(b => b.id === f.booking) || {}).arrived).length / F.filter(f => f.appt < Date.now()).length * 100) + '%' : '—') : '96%', d.seeded === 'live' ? 'اللي حضروا مراجعتهم' : 'كان 71% قبل التذكيرات']]);
   $('pl').innerHTML = F.map(f => { const p = AB.person(d, f.mrn); return `<div class="pt ${f.id === sel ? 'on' : ''}" data-f="${f.id}">${UI.av(p.name)}<div style="flex:1;min-width:0"><b>${UI.esc(p.name)}</b><small>${UI.esc(f.dx)}</small><small>اليوم ${dayN(f, Date.now())} • المراجعة ${AB.dateLabel(f.appt)}</small></div><span class="rk ${f.risk}">${RK[f.risk]}</span></div>`; }).join('');
   const f = F.find(x => x.id === sel); if (!f) return UI.icons();
   const p = AB.person(d, f.mrn), D = HD.doc(f.doctor);
@@ -83,7 +83,8 @@ function render() {
   });
   $('chat').innerHTML = html;
   requestAnimationFrame(() => { $('chat').scrollTop = 1e9; });
-  $('qr').innerHTML = QUICK.map(q => `<button data-q="${q}">${q}</button>`).join('');
+  $('qr').innerHTML = d.seeded === 'live' ? '' : QUICK.map(q => `<button data-q="${q}">${q}</button>`).join(''); // ردود جاهزة للعرض التجريبي بس
+  if (d.seeded === 'live') $('rep').placeholder = 'سجّل رد المريض (لو ردّ بالتلفون أو الواتساب)…';
   const pains = f.steps.filter(x => x.ai && x.ai.pain != null).map(x => x.ai.pain), done = Math.min(100, Math.round(dayN(f, Date.now()) / dayN(f, f.appt) * 100));
   const nextSt = f.steps.find(x => x.status !== 'sent' && x.kind !== 'appt');
   $('side2').innerHTML = `${f.alert && f.risk === 'high' ? `<div class="alert"><b style="display:flex;gap:8px;align-items:center;font-size:15px"><i data-lucide="siren"></i>تنبيه عاجل للطبيب</b><span style="font-size:13px;opacity:.95">${f.alert.text} — ${D.full} وصله إشعار ${AB.ago(f.alert.at)}</span><div style="display:flex;gap:8px"><button class="btn sm" data-early style="flex:1">قدّم الموعد لبكرة</button><a class="btn sm" style="flex:1" href="tel:${UI.esc((AB.person(AB.read(), f.mrn) || {}).phone || '')}"><i data-lucide="phone"></i>اتصل</a></div></div>` : ''}

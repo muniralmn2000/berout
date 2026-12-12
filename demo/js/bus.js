@@ -165,7 +165,11 @@
   // الملف الطبي: كل تاريخ المريض (زيارات، تحاليل، وصفات، فواتير، تنويم…) مهما كان قديم
   const PAT_COLLS = ['bookings', 'orders', 'rx', 'invoices', 'adm', 'er', 'mar', 'tele', 'dialysis', 'vax', 'blood', 'refills', 'fu', 'refs', 'homecare', 'checkups', 'pt', 'arch', 'sos', 'care', 'feedback'];
   async function patientHistory(mrn) { if (!SERVER || !mrn) return; await hist({ c: PAT_COLLS.join(','), mrns: [mrn], mrn: 1, limit: 2000, soft: 1 }); emit(); }
-  function read() { return SERVER ? structuredClone(mem) : (() => { try { return norm(JSON.parse(localStorage.getItem(KEY))); } catch { return mem; } })(); }
+  /* التشغيل الفعلي: سيارات الإسعاف وفرق الرعاية المنزلية من غير أسماء طواقم ولا لوحات مصطنعة (الطاقم يتحدد في الوردية) */
+  let liveFixed = false;
+  function liveFix(d) { if (liveFixed || !d || d.seeded !== 'live' || !window.HD) return d; liveFixed = true;
+    (HD.UNITS || []).forEach(u => { u.crew = []; u.plate = '—'; }); (HD.HOME_TEAMS || []).forEach(t => { t.crew = []; t.car = '—'; }); return d; }
+  function read() { return liveFix(SERVER ? structuredClone(mem) : (() => { try { return norm(JSON.parse(localStorage.getItem(KEY))); } catch { return mem; } })()); }
   function write(d, opt) {
     // على السيرفر ما فيش أي قص: كل فاتورة وقيد وحجز يبقى محفوظ (القص القديم كان يمسح أقدم السجلات من قاعدة البيانات)
     if (!SERVER) { for (const k of LISTS) d[k] = (d[k] || []).slice(-500); try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { } mem = d; return emit(); }

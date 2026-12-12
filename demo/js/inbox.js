@@ -275,7 +275,7 @@
   }
   let tries = 0;
   (function wait() {
-    if (window.ME && ME.username && document.body) return fetch('/api/ai/status').then(r => r.ok ? r.json() : null).then(s => { if (s && (s.on || s.admin)) build(s); }).catch(() => {});
+    if (window.ME && ME.username && !ME.room_bed && !ME.patient_mrn && document.body) return fetch('/api/ai/status').then(r => r.ok ? r.json() : null).then(s => { if (s && (s.on || s.admin)) build(s); }).catch(() => {});
     if (tries++ < 100) setTimeout(wait, 200);
   })();
 })();
