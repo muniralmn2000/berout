@@ -253,5 +253,7 @@
   const partner = id => PARTNERS.find(p => p.id === id) || { id, type: 'lab', name: 'جهة محذوفة من القائمة', area: '', disc: 0, wait: '', rating: 0 };
 
   window.HOSP = HOSP;
-  window.HD = { roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
+  const SVC = [['S-ER', 'كشف طوارئ', 50], ['S-BLOOD', 'وحدة دم (سعر الوحدة)', 150], ['S-HD', 'جلسة غسيل كلى', 450]]; // أسعار الخدمات — تتعدل من شاشة الأسعار
+  const svc = id => +((SVC.find(x => x[0] === id) || [])[2] || 0);
+  window.HD = { SVC, svc, roomNo, HOSP, DEPTS, dept, DOCTORS, doc, INSURERS, ins, PATIENTS, pat, ME, LAB, RAD, test, DRUGS, WARDS, bedIds, bedLabel, AREAS, HOSP_POS, UNITS, mapSvg, HOME_TEAMS, HOME_SVC, DEVICES, PACKAGES, BLOOD_GROUPS, BLOOD_OK, ROLES, USERS, STAFF, staff, who, CARE_SVC, careSvc, CARE_PROS, carePro, PARTNERS, PTYPE, partner };
 })();

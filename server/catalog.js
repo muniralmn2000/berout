@@ -8,7 +8,7 @@ module.exports = function ({ HD, meta, audit }) {
   const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 120);
   const num = (v, lo, hi) => { const x = +String(v == null ? '' : v).replace(/[^\d.]/g, ''); return isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo; };
   const DAY = 864e5;
-  const testIds = () => (HD.LAB || []).map(x => x[0]).concat((HD.RAD || []).map(x => x[0]));
+  const testIds = () => (HD.LAB || []).map(x => x[0]).concat((HD.RAD || []).map(x => x[0]), (HD.SVC || []).map(x => x[0]));
   const slug = (s, i, p) => p + (i + 1);
   // تنظيف كل قسم قبل الحفظ — ما ينحفظ إلا اللي نعرفوه
   const CLEAN = {
@@ -42,7 +42,7 @@ module.exports = function ({ HD, meta, audit }) {
   }
   // نفس الكود يتطبق في المتصفح وفي السيرفر
   const APPLY = function (HD, R) {
-    if (R.prices) { (HD.LAB || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); (HD.RAD || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); }
+    if (R.prices) { (HD.LAB || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); (HD.RAD || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); (HD.SVC || []).forEach(x => { if (R.prices[x[0]] != null) x[2] = R.prices[x[0]]; }); }
     const sp = (a, b) => { if (a && b) a.splice(0, a.length, ...b); };
     sp(HD.INSURERS, R.insurers); sp(HD.DEVICES, R.devices); sp(HD.PARTNERS, R.partners); sp(HD.PACKAGES, R.packages); sp(HD.CARE_PROS, R.carepros);
     HD.CATALOG_REAL = Object.keys(R);

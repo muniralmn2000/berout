@@ -46,9 +46,9 @@ let INFO = null, tab = new URLSearchParams(location.search).get('t') || 'prices'
 const PT = Object.entries(HD.PTYPE).map(([k, v]) => [k, v[0]]);
 const TESTS = () => HD.LAB.map(x => [x[0], x[1]]).concat(HD.RAD.map(x => [x[0], x[1]]));
 const S = {
-  prices: { ic: 'banknote', name: 'أسعار التحاليل والأشعة', hint: 'السعر اللي ينزل على فاتورة المريض لما الطبيب يطلب الفحص (بالدينار). اتركه زي ما هو لو صحيح.', fixed: true,
+  prices: { ic: 'banknote', name: 'أسعار التحاليل والأشعة والخدمات', hint: 'السعر اللي ينزل على فاتورة المريض لما الطبيب يطلب الفحص (بالدينار). اتركه زي ما هو لو صحيح.', fixed: true,
     cols: [['name', 'الفحص', 'ro'], ['kind', 'النوع', 'ro'], ['ref', 'الطبيعي', 'ro'], ['price', 'السعر (د.ل)', 'num']],
-    rows: () => HD.LAB.map(x => ({ id: x[0], name: x[1], kind: 'تحليل', ref: x[4] || '', price: x[2] })).concat(HD.RAD.map(x => ({ id: x[0], name: x[1], kind: 'أشعة', ref: '', price: x[2] }))) },
+    rows: () => HD.LAB.map(x => ({ id: x[0], name: x[1], kind: 'تحليل', ref: x[4] || '', price: x[2] })).concat(HD.RAD.map(x => ({ id: x[0], name: x[1], kind: 'أشعة', ref: '', price: x[2] })), (HD.SVC || []).map(x => ({ id: x[0], name: x[1], kind: 'خدمة', ref: '', price: x[2] }))) },
   insurers: { ic: 'shield-check', name: 'شركات التأمين والجهات المتعاقدة', hint: 'نسبة التغطية = كم في المية تدفع الشركة من الفاتورة، والباقي على المريض. "نقدي" موجود ديما.',
     cols: [['name', 'اسم الشركة / الجهة', 'text'], ['cover', 'نسبة التغطية %', 'num'], ['limit', 'سقف سنوي (د.ل)', 'num']],
     rows: () => HD.INSURERS.filter(x => x.id !== 'cash').map(x => Object.assign({}, x)), blank: { name: '', cover: 80, limit: '' } },

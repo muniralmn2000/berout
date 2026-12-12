@@ -18,7 +18,7 @@ function publish(url) {
   for (let i = 1; i <= 5; i++) {
     try { execFileSync(WR, ['kv', 'key', 'put', 'target', url, '--namespace-id', cfg.kv, '--remote'], { cwd: CF, stdio: 'ignore', shell: true, timeout: 60000 });
       console.log('\n  ✅ العنوان الثابت جاهز (ما يتبدلش):\n\n     ' + cfg.url + '\n\n  (وراه توّا: ' + url + ')\n'); return; }
-    catch (e) { say('ما قدرناش نحدّثوا العنوان الثابت (محاولة ' + i + ') — نعاودوا'); execFileSync('cmd', ['/c', 'timeout', '/t', '5', '>nul'], { stdio: 'ignore' }); }
+    catch (e) { say('ما قدرناش نحدّثوا العنوان الثابت (محاولة ' + i + ') — نعاودوا'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); }
   }
   say('⚠ العنوان الثابت ما اتحدثش — استعمل الرابط المؤقت: ' + url);
 }
